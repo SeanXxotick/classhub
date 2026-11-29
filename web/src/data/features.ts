@@ -117,12 +117,22 @@ export function useClaims(db: Firestore, classId: string, uid: string, enabled: 
 
 // ---------------------------------------------------------------- Announcements
 
+export interface SharedAnnouncementClassLink {
+  name: string;
+  tag: string;
+  courseId?: string;
+  pinned?: boolean;
+  accentColor?: string;
+}
+
 export interface Announcement {
   id: string;
   title: string;
   body: string;
   pinned: boolean;
   createdByUid: string;
+  /** Stored on cross-class shared announcements so partner classes see who wrote it. */
+  createdByName?: string;
   createdAtMillis: number;
   editedAtMillis: number;
   /** How many comments and replies were ever added (removed ones keep their place, so they count). */
@@ -132,6 +142,11 @@ export interface Announcement {
   commentsOff: boolean;
   /** The tag: a course id, or '' for General (and for announcements from before tags). */
   courseId: string;
+  /** True when this announcement is shared across trusted partner classes (/sharedAnnouncements/{id}). */
+  shared?: boolean;
+  hostClassId?: string;
+  linkedClassIds?: string[];
+  linkedClasses?: Record<string, SharedAnnouncementClassLink>;
 }
 
 export const newAnnouncement = (a: Partial<Announcement>): Announcement => ({
@@ -141,7 +156,13 @@ export const newAnnouncement = (a: Partial<Announcement>): Announcement => ({
 export const announcementsCol = (db: Firestore, classId: string) => sub(db, classId, 'announcements');
 
 /** Posts a new announcement, or saves an edited one (ANNOUNCEMENTS_MANAGE). Returns its id. */
-export async function saveAnnouncement(db: Firestore, actorUid: string, classId: string, post: Announcement): Promise<string> {
+export async function saveAnnouncement(
+  db: Firestore,
+  actorUid: string,
+  classId: string,
+  post: Announcement,
+  notifyOwnClass = true,
+): Promise<string> {
   const title = post.title.trim().slice(0, 120);
   if (!title) throw new UserError('NAME_MISSING', 'Give the announcement a title.');
   const body = post.body.trim().slice(0, 4000);
@@ -154,7 +175,9 @@ export async function saveAnnouncement(db: Firestore, actorUid: string, classId:
       ),
     );
     // A course tag tells only the students taking that course.
-    void queueNotice(db, actorUid, classId, { kind: 'ANNOUNCEMENT', audience: post.courseId ? 'COURSE' : 'CLASS', audienceId: post.courseId, title: `Announcement: ${title}`, body });
+    if (notifyOwnClass) {
+      void queueNotice(db, actorUid, classId, { kind: 'ANNOUNCEMENT', audience: post.courseId ? 'COURSE' : 'CLASS', audienceId: post.courseId, title: `Announcement: ${title}`, body });
+    }
     return id;
   }
   // A change to the title or text goes in the History log, and so does pinning (the comments switch does not).
@@ -248,6 +271,9 @@ export interface Comment {
   createdAtMillis: number;
   /** Not 0 once removed: the text is gone but the comment keeps its place. */
   removedAtMillis: number;
+  /** Set on comments inside cross-class shared announcements so everyone sees which class wrote it. */
+  classId?: string;
+  tag?: string;
 }
 
 export const newComment = (c: Partial<Comment>): Comment => ({ id: '', postId: '', parentId: '', uid: '', name: '', text: '', createdAtMillis: 0, removedAtMillis: 0, ...c });
@@ -280,7 +306,11 @@ export const removeComment = (db: Firestore, classId: string, commentId: string,
 
 /** The comments of one announcement, oldest first. Loaded only while its thread is open. */
 export function useComments(db: Firestore, classId: string, postId: string) {
-  const live = useQueryList<Comment>(`v2/comments/${classId}/${postId}`, query(commentsCol(db, classId), where('postId', '==', postId)), (d) => fromDoc(newComment({}), d));
+  const live = useQueryList<Comment>(
+    `v2/comments/${classId}/${postId}`,
+    postId ? query(commentsCol(db, classId), where('postId', '==', postId)) : null,
+    (d) => fromDoc(newComment({}), d),
+  );
   return { ...live, data: live.data ? [...live.data].sort((a, b) => a.createdAtMillis - b.createdAtMillis) : live.data };
 }
 
@@ -314,12 +344,12 @@ export function setVote(db: Firestore, classId: string, uid: string, targetId: s
 export const useVotes = (db: Firestore, classId: string, enabled: boolean) =>
   useQueryList<VoteMarks>(`v2/votes/${classId}/${enabled}`, enabled ? sub(db, classId, 'votes') : null, (d) => fromDoc<VoteMarks>({ id: '', marks: {} }, d));
 
-/** Up and down counts for one target, counting current members only, and what this member chose. */
-export function tally(votes: VoteMarks[], targetId: string, memberIds: Set<string>, myUid: string): { up: number; down: number; mine: number } {
+/** Up and down counts for one target, counting current members only (or all linked-class voters when memberIds is null), and what this member chose. */
+export function tally(votes: VoteMarks[], targetId: string, memberIds: Set<string> | null, myUid: string): { up: number; down: number; mine: number } {
   const result = { up: 0, down: 0, mine: 0 };
   for (const v of votes) {
     const mark = v.marks[targetId];
-    if ((mark !== 1 && mark !== -1) || !memberIds.has(v.id)) continue;
+    if ((mark !== 1 && mark !== -1) || (memberIds && !memberIds.has(v.id))) continue;
     if (mark === 1) result.up++;
     else result.down++;
     if (v.id === myUid) result.mine = mark;

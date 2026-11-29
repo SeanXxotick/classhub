@@ -518,6 +518,124 @@ service cloud.firestore {
         && (ids.size() <= 3 || isTrustedPartner(ids[3], host));
     }
 
+    function sharedAnnouncementPath(postId) {
+      return /databases/$(database)/documents/sharedAnnouncements/$(postId);
+    }
+
+    function sharedCommentPath(postId, id) {
+      return /databases/$(database)/documents/sharedAnnouncements/$(postId)/comments/$(id);
+    }
+
+    // Allows a linked class officer to update only their own class's entry in linkedClasses (pin or course tag).
+    function onlyOwnLinkedClassChanged(before, after, ids) {
+      let diff = after.diff(before).affectedKeys();
+      return diff.size() == 1 && (
+        (ids.size() > 0 && ids[0] in diff && can(ids[0], 'ANNOUNCEMENTS_MANAGE'))
+        || (ids.size() > 1 && ids[1] in diff && can(ids[1], 'ANNOUNCEMENTS_MANAGE'))
+        || (ids.size() > 2 && ids[2] in diff && can(ids[2], 'ANNOUNCEMENTS_MANAGE'))
+        || (ids.size() > 3 && ids[3] in diff && can(ids[3], 'ANNOUNCEMENTS_MANAGE'))
+      );
+    }
+
+    match /sharedAnnouncements/{postId} {
+      allow get: if isSharedGroupingMember(resource.data.linkedClassIds);
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['title', 'body', 'pinned', 'commentsOff', 'commentCount', 'lastCommentId', 'createdByUid', 'createdByName', 'createdAtMillis', 'editedAtMillis', 'hostClassId', 'linkedClassIds', 'linkedClasses'])
+        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'commentsOff', 'commentCount', 'lastCommentId', 'createdByUid', 'createdByName', 'createdAtMillis', 'editedAtMillis', 'hostClassId', 'linkedClassIds', 'linkedClasses', 'id'])
+        && request.resource.data.get('id', '') == ''
+        && can(request.resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE')
+        && isOpen(request.resource.data.hostClassId)
+        && isFilled(request.resource.data.title, 120)
+        && isText(request.resource.data.body, 4000)
+        && request.resource.data.pinned is bool
+        && request.resource.data.commentsOff is bool
+        && request.resource.data.commentCount == 0
+        && request.resource.data.lastCommentId == ''
+        && request.resource.data.createdByUid == uid()
+        && isFilled(request.resource.data.createdByName, 100)
+        && isRecentMillis(request.resource.data.createdAtMillis)
+        && request.resource.data.editedAtMillis == 0
+        && request.resource.data.linkedClassIds is list
+        && request.resource.data.linkedClassIds.size() >= 1
+        && request.resource.data.linkedClassIds.size() <= 4
+        && request.resource.data.linkedClassIds[0] == request.resource.data.hostClassId
+        && partnersTrustedByHost(request.resource.data.linkedClassIds, request.resource.data.hostClassId)
+        && request.resource.data.linkedClasses is map;
+      allow update: if signedIn() && (
+        // Host officer edits announcement content, comments toggle, or own class link.
+        (can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE')
+          && isOpen(resource.data.hostClassId)
+          && changesOnly(['title', 'body', 'pinned', 'commentsOff', 'editedAtMillis', 'linkedClasses'])
+          && isFilled(request.resource.data.title, 120)
+          && isText(request.resource.data.body, 4000)
+          && request.resource.data.pinned is bool
+          && request.resource.data.commentsOff is bool
+          && request.resource.data.editedAtMillis is int
+          && request.resource.data.linkedClasses is map
+          && request.resource.data.linkedClasses.keys().hasOnly(resource.data.linkedClasses.keys())
+          && resource.data.linkedClasses.keys().hasOnly(request.resource.data.linkedClasses.keys()))
+        // Any linked class officer may pin/unpin or set their own class's course tag.
+        || (isSharedPollManager(resource.data.linkedClassIds)
+          && changesOnly(['linkedClasses'])
+          && request.resource.data.linkedClasses is map
+          && request.resource.data.linkedClasses.keys().hasOnly(resource.data.linkedClasses.keys())
+          && resource.data.linkedClasses.keys().hasOnly(request.resource.data.linkedClasses.keys())
+          && onlyOwnLinkedClassChanged(resource.data.linkedClasses, request.resource.data.linkedClasses, resource.data.linkedClassIds))
+        // Any member of a linked class raises commentCount by 1 in the same batch that adds their comment.
+        || (isSharedGroupingMember(resource.data.linkedClassIds)
+          && resource.data.get('commentsOff', false) == false
+          && changesOnly(['commentCount', 'lastCommentId'])
+          && request.resource.data.commentCount == resource.data.get('commentCount', 0) + 1
+          && request.resource.data.lastCommentId is string
+          && !exists(sharedCommentPath(postId, request.resource.data.lastCommentId))
+          && getAfter(sharedCommentPath(postId, request.resource.data.lastCommentId)).data.postId == postId)
+      );
+      allow delete: if signedIn() && can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE');
+
+      match /comments/{commentId} {
+        allow read: if isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds);
+        allow create: if signedIn()
+          && isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds)
+          && get(sharedAnnouncementPath(postId)).data.get('commentsOff', false) == false
+          && request.resource.data.keys().hasAll(['postId', 'parentId', 'uid', 'name', 'text', 'createdAtMillis', 'removedAtMillis', 'classId', 'tag'])
+          && request.resource.data.keys().hasOnly(['postId', 'parentId', 'uid', 'name', 'text', 'createdAtMillis', 'removedAtMillis', 'classId', 'tag', 'id'])
+          && request.resource.data.get('id', '') == ''
+          && request.resource.data.postId == postId
+          && request.resource.data.uid == uid()
+          && request.resource.data.classId in get(sharedAnnouncementPath(postId)).data.linkedClassIds
+          && isMember(request.resource.data.classId)
+          && request.resource.data.name == get(memberPath(request.resource.data.classId, uid())).data.name
+          && request.resource.data.tag == get(sharedAnnouncementPath(postId)).data.linkedClasses[request.resource.data.classId].tag
+          && isFilled(request.resource.data.text, 500)
+          && isRecentMillis(request.resource.data.createdAtMillis)
+          && request.resource.data.removedAtMillis == 0
+          && isText(request.resource.data.parentId, 128)
+          && (request.resource.data.parentId == ''
+            || (get(sharedCommentPath(postId, request.resource.data.parentId)).data.postId == postId
+              && get(sharedCommentPath(postId, request.resource.data.parentId)).data.parentId == ''))
+          && getAfter(sharedAnnouncementPath(postId)).data.lastCommentId == commentId;
+        allow update: if isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds)
+          && (resource.data.uid == uid() || isSharedPollManager(get(sharedAnnouncementPath(postId)).data.linkedClassIds))
+          && resource.data.removedAtMillis == 0
+          && changesOnly(['text', 'removedAtMillis'])
+          && request.resource.data.text == ''
+          && isRecentMillis(request.resource.data.removedAtMillis);
+        allow delete: if signedIn() && can(get(sharedAnnouncementPath(postId)).data.hostClassId, 'ANNOUNCEMENTS_MANAGE');
+      }
+
+      match /votes/{voterUid} {
+        allow read: if isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds);
+        allow create, update: if isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds)
+          && voterUid == uid()
+          && request.resource.data.keys().hasOnly(['marks'])
+          && request.resource.data.marks is map
+          && request.resource.data.marks.size() <= 500;
+        allow delete: if (signedIn() && voterUid == uid())
+          || (signedIn() && can(get(sharedAnnouncementPath(postId)).data.hostClassId, 'ANNOUNCEMENTS_MANAGE'));
+      }
+    }
+
     match /sharedPolls/{pollId} {
       allow get: if isSharedGroupingMember(resource.data.linkedClassIds);
       allow list: if false;
@@ -1826,6 +1944,21 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['pollId', 'fromClassId', 'linkedAtMillis'])
           && request.resource.data.keys().hasOnly(['pollId', 'fromClassId', 'linkedAtMillis'])
           && request.resource.data.pollId == pollId
+          && isRecentMillis(request.resource.data.linkedAtMillis)
+          && (can(classId, 'ANNOUNCEMENTS_MANAGE')
+            || (isTrustedPartner(classId, request.resource.data.fromClassId) && can(request.resource.data.fromClassId, 'ANNOUNCEMENTS_MANAGE')));
+        allow delete: if can(classId, 'ANNOUNCEMENTS_MANAGE')
+          || isOwnerClosing(classId)
+          || (resource.data.fromClassId is string && resource.data.fromClassId != '' && can(resource.data.fromClassId, 'ANNOUNCEMENTS_MANAGE'));
+      }
+
+      // Pointers to top-level /sharedAnnouncements/{postId} linked to this class.
+      match /sharedAnnouncementLinks/{postId} {
+        allow read: if isMember(classId);
+        allow create: if isOpen(classId)
+          && request.resource.data.keys().hasAll(['postId', 'fromClassId', 'linkedAtMillis'])
+          && request.resource.data.keys().hasOnly(['postId', 'fromClassId', 'linkedAtMillis'])
+          && request.resource.data.postId == postId
           && isRecentMillis(request.resource.data.linkedAtMillis)
           && (can(classId, 'ANNOUNCEMENTS_MANAGE')
             || (isTrustedPartner(classId, request.resource.data.fromClassId) && can(request.resource.data.fromClassId, 'ANNOUNCEMENTS_MANAGE')));

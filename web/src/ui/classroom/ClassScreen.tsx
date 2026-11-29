@@ -7,6 +7,7 @@ import { useAnnouncements, useCommentsSince, useMyComments } from '../../data/fe
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useGroupings } from '../../data/groupings';
 import { usePolls, useSharedPolls } from '../../data/polls';
+import { useSharedAnnouncements } from '../../data/sharedAnnouncements';
 import { forumUnseen } from '../../domain/forumUnseen';
 import { markTabsSeen, useTabsSeen } from '../../data/tabsSeen';
 import { countLabel, groupingAttentionCount, SEEN_TABS, unseenCounts, type SeenTab } from '../../domain/tabCounts';
@@ -116,7 +117,9 @@ function ClassScreen() {
   const hasMe = !!state.me;
   const seen = useTabsSeen(db, state.myUid, state.classId);
   const newsOn = hasMe && tabs.some((t) => t.id === 'NEWS');
-  const posts = useAnnouncements(db, state.classId, newsOn).data ?? [];
+  const localPosts = useAnnouncements(db, state.classId, newsOn).data ?? [];
+  const sharedAnnouncements = useSharedAnnouncements(db, state.classId, newsOn, false);
+  const posts = [...localPosts, ...sharedAnnouncements.posts];
   const localPolls = usePolls(db, state.classId, newsOn).data ?? [];
   const sharedPolls = useSharedPolls(db, state.classId, state.myUid, newsOn, false);
   const allPolls = [...localPolls, ...sharedPolls.polls];

@@ -2465,6 +2465,64 @@ async function main() {
     await assertSucceeds(getDoc(doc(db('ben'), `${T}/math`)));
   });
 
+  await test('Shared announcements: host creates with trusted partner; partner reads, reacts, comments, and pins own class only', async () => {
+    const annData = (ids) => ({
+      title: 'Joint orientation',
+      body: 'Meet at AVR at 9 AM.',
+      pinned: true,
+      commentsOff: false,
+      commentCount: 0,
+      lastCommentId: '',
+      createdByUid: 'gmayor',
+      createdByName: nameOf('gmayor'),
+      createdAtMillis: now(),
+      editedAtMillis: 0,
+      hostClassId: 'grp',
+      linkedClassIds: ids,
+      linkedClasses: { grp: { name: 'G1', tag: 'G1', pinned: true }, grp2: { name: 'G2', tag: 'G2' } },
+    });
+    // Untrusted class is rejected.
+    await assertFails(setDoc(doc(db('gmayor'), 'sharedAnnouncements/sa_bad'), annData(['grp', 'elsewhere'])));
+    // Trusted partner succeeds along with links in both classes.
+    const g = db('gmayor');
+    const b = writeBatch(g);
+    b.set(doc(g, 'sharedAnnouncements/sa1'), annData(['grp', 'grp2']));
+    b.set(doc(g, 'classes/grp/sharedAnnouncementLinks/sa1'), { postId: 'sa1', fromClassId: 'grp', linkedAtMillis: now() });
+    b.set(doc(g, 'classes/grp2/sharedAnnouncementLinks/sa1'), { postId: 'sa1', fromClassId: 'grp', linkedAtMillis: now() });
+    await assertSucceeds(b.commit());
+    // Untrusted outsider cannot create a link in grp2 or read sa1.
+    await assertFails(setDoc(doc(db('xmayor'), 'classes/grp2/sharedAnnouncementLinks/sa_evil'), { postId: 'sa_evil', fromClassId: 'elsewhere', linkedAtMillis: now() }));
+    await assertFails(getDoc(doc(db('eve'), 'sharedAnnouncements/sa1')));
+    // Partner student pam reads, votes, and comments (cannot spoof name/tag).
+    await assertSucceeds(getDoc(doc(db('pam'), 'sharedAnnouncements/sa1')));
+    await assertSucceeds(setDoc(doc(db('pam'), 'sharedAnnouncements/sa1/votes/pam'), { marks: { sa1: 1 } }));
+    await assertFails(setDoc(doc(db('eve'), 'sharedAnnouncements/sa1/votes/eve'), { marks: { sa1: 1 } }));
+    const pamDb = db('pam');
+    const badComment = writeBatch(pamDb);
+    badComment.set(doc(pamDb, 'sharedAnnouncements/sa1/comments/c_bad'), {
+      postId: 'sa1', parentId: '', uid: 'pam', name: nameOf('pam'), text: 'Spoofed tag', createdAtMillis: now(), removedAtMillis: 0, classId: 'grp2', tag: 'G1',
+    });
+    badComment.update(doc(pamDb, 'sharedAnnouncements/sa1'), { commentCount: increment(1), lastCommentId: 'c_bad' });
+    await assertFails(badComment.commit());
+    const goodComment = writeBatch(pamDb);
+    goodComment.set(doc(pamDb, 'sharedAnnouncements/sa1/comments/c1'), {
+      postId: 'sa1', parentId: '', uid: 'pam', name: nameOf('pam'), text: 'See you there!', createdAtMillis: now(), removedAtMillis: 0, classId: 'grp2', tag: 'G2',
+    });
+    goodComment.update(doc(pamDb, 'sharedAnnouncements/sa1'), { commentCount: increment(1), lastCommentId: 'c1' });
+    await assertSucceeds(goodComment.commit());
+    // Partner officer can pin/tag ONLY their own class entry, never host's entry or announcement text, and cannot delete.
+    await assertSucceeds(updateDoc(doc(db('pmayor'), 'sharedAnnouncements/sa1'), { 'linkedClasses.grp2': { name: 'G2', tag: 'G2', pinned: true, courseId: 'math' } }));
+    await assertFails(updateDoc(doc(db('pmayor'), 'sharedAnnouncements/sa1'), { 'linkedClasses.grp': { name: 'G1', tag: 'G1', pinned: false } }));
+    await assertFails(updateDoc(doc(db('pmayor'), 'sharedAnnouncements/sa1'), { title: 'Hijacked title' }));
+    await assertFails(deleteDoc(doc(db('pmayor'), 'sharedAnnouncements/sa1')));
+    // Host officer can edit content and delete comments, votes, post, and links.
+    await assertSucceeds(updateDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1'), { title: 'Joint orientation (updated)', editedAtMillis: now() }));
+    await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1/comments/c1')));
+    await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1/votes/pam')));
+    await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1')));
+    await assertSucceeds(deleteDoc(doc(db('gmayor'), 'classes/grp2/sharedAnnouncementLinks/sa1')));
+  });
+
   await env.cleanup();
 
   // ---------------------------------------------------------------- Report

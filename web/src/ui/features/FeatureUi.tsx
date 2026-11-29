@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
 import {
@@ -72,6 +72,18 @@ import { useClass, type ClassState } from '../classroom/ClassContext';
 import { useSearchParams } from 'react-router-dom';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useMyBallots, usePolls, usePollVotes, useSharedPolls } from '../../data/polls';
+import { usePartnerClasses } from '../../data/partners';
+import {
+  addSharedComment,
+  createSharedAnnouncement,
+  deleteSharedAnnouncement,
+  removeSharedComment,
+  setSharedVote,
+  updateSharedAnnouncement,
+  updateSharedAnnouncementLocalLink,
+  useSharedAnnouncements,
+  useSharedComments,
+} from '../../data/sharedAnnouncements';
 import { isPollOpen } from '../../domain/pollLogic';
 import { forumUnseen } from '../../domain/forumUnseen';
 import { ForumView, TagBadge, TagSelect } from './ForumUi';
@@ -490,9 +502,30 @@ export function StatementCard({ state }: { state: ClassState }) {
 
 // ---------------------------------------------------------------- Announcements
 
+function guessSectionTag(className: string): string {
+  const m = className.match(/\b(G\d+|[A-Z]\d+)\b/i);
+  if (m) return m[1].toUpperCase();
+  return className.trim().slice(0, 12) || 'Sec';
+}
+
+function classTintStyle(state: ClassState, classId: string, storedAccent?: string): CSSProperties | undefined {
+  const personal = myAccent(classId);
+  const localDefault = classId === state.classId ? state.room?.accentColor : undefined;
+  const raw = personal ?? storedAccent ?? localDefault;
+  if (!raw) return undefined;
+  return { '--tag-color': hexColor(raw) } as CSSProperties;
+}
+
 export function NewsTab({ state }: { state: ClassState }) {
   const manage = state.can('ANNOUNCEMENTS_MANAGE');
-  const rawPosts = useAnnouncements(db, state.classId, true).data;
+  const localPosts = useAnnouncements(db, state.classId, true).data;
+  const sharedAnnouncements = useSharedAnnouncements(db, state.classId, true, true);
+  const rawPosts = useMemo(() => {
+    if (!localPosts) return sharedAnnouncements.posts.length > 0 ? sharedAnnouncements.posts : undefined;
+    return [...localPosts, ...sharedAnnouncements.posts].sort(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAtMillis - a.createdAtMillis,
+    );
+  }, [localPosts, sharedAnnouncements.posts]);
   const allPosts = useMemo(
     () => (rawPosts ? (manage ? rawPosts : rawPosts.filter((p) => state.takes(p.courseId))) : undefined),
     [rawPosts, manage, state],
@@ -550,6 +583,7 @@ export function NewsTab({ state }: { state: ClassState }) {
   const run = useRun();
   const [openId, setOpenId] = useState('');
   const [editing, setEditing] = useState<Announcement | null>(null);
+  const [taggingShared, setTaggingShared] = useState<Announcement | null>(null);
   const [seenOf, setSeenOf] = useState<Announcement | null>(null);
   const [deleting, setDeleting] = useState<Announcement | null>(null);
   const mine = seen.find((s) => s.id === state.myUid);
@@ -632,57 +666,109 @@ export function NewsTab({ state }: { state: ClassState }) {
         </div>
       )}
       {posts && posts.length === 0 && <Notice tone="info">{tag === '*' ? 'No announcements yet.' : 'No announcements with this tag.'}</Notice>}
-      {(posts ?? []).map((p) => (
-        <Card key={p.id}>
-          <div className="stack" style={{ gap: 8 }}>
-            <div className="card-head">
-              <div className="stack" style={{ gap: 8 }}>
-                {(p.pinned || p.courseId) && (
-                  <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-                    {p.pinned && (
-                      <Badge tone="primary" icon="pin">
-                        Pinned
-                      </Badge>
-                    )}
-                    <TagBadge state={state} courseId={p.courseId} />
-                  </div>
-                )}
-                <Byline state={state} uid={p.createdByUid} fallback="A former member" when={p.createdAtMillis} edited={!!p.editedAtMillis} size={40} />
+      {(posts ?? []).map((p) => {
+        const isHost = !p.shared || p.hostClassId === state.classId;
+        const linkedList = p.shared
+          ? (p.linkedClassIds ?? []).map((cid, idx) => ({
+              classId: cid,
+              ...(p.linkedClasses?.[cid] ?? { name: cid, tag: `S${idx + 1}` }),
+            }))
+          : [];
+        const hostLink = p.shared && p.hostClassId ? p.linkedClasses?.[p.hostClassId] : undefined;
+        const postVotes = p.shared ? sharedAnnouncements.votesByPost[p.id] ?? [] : votes;
+        const postMemberIds = p.shared ? null : memberIds;
+        const authorFallback =
+          p.createdByName || (hostLink ? `${hostLink.name} officer` : 'A former member');
+        const showHostTag = !!p.shared && !state.members.some((m) => m.id === p.createdByUid) && !!hostLink?.tag;
+        return (
+          <Card key={p.id}>
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="card-head">
+                <div className="stack" style={{ gap: 8 }}>
+                  {(p.pinned || p.courseId || p.shared) && (
+                    <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                      {p.pinned && (
+                        <Badge tone="primary" icon="pin">
+                          Pinned
+                        </Badge>
+                      )}
+                      {p.shared && <Badge tone="primary">Shared announcement</Badge>}
+                      <TagBadge state={state} courseId={p.courseId} />
+                    </div>
+                  )}
+                  <Byline
+                    state={state}
+                    uid={p.createdByUid}
+                    fallback={authorFallback}
+                    when={p.createdAtMillis}
+                    edited={!!p.editedAtMillis}
+                    size={40}
+                    classTag={showHostTag ? hostLink?.tag : undefined}
+                    classTint={showHostTag && p.hostClassId ? classTintStyle(state, p.hostClassId, hostLink?.accentColor) : undefined}
+                  />
+                  {p.shared && linkedList.length > 0 && (
+                    <div className="ch-row ch-wrap ch-gap-1" style={{ alignItems: 'center' }}>
+                      <span className="tiny muted">Classes:</span>
+                      {linkedList.map((c) => (
+                        <span key={c.classId} className="grp-sec-tag" style={classTintStyle(state, c.classId, c.accentColor)}>
+                          {c.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <MoreMenu
+                  label={`More for "${p.title}"`}
+                  title={p.title}
+                  items={[
+                    manage && isHost && { label: 'Edit', icon: 'edit', onClick: () => setEditing(p) },
+                    manage && !isHost && state.courses.length > 0 && { label: 'Change course tag', icon: 'edit', onClick: () => setTaggingShared(p) },
+                    manage && {
+                      label: p.pinned ? 'Unpin' : 'Pin',
+                      icon: 'pin',
+                      onClick: () =>
+                        run(p.pinned ? 'Unpinned.' : 'Pinned.', () =>
+                          p.shared
+                            ? updateSharedAnnouncementLocalLink(db, state.myUid, state.classId, p, { pinned: !p.pinned })
+                            : saveAnnouncement(db, state.myUid, state.classId, { ...p, pinned: !p.pinned }),
+                        ),
+                    },
+                    manage && isHost && { label: 'Delete', icon: 'trash', danger: true, onClick: () => setDeleting(p) },
+                  ]}
+                />
               </div>
-              <MoreMenu
-                label={`More for "${p.title}"`}
-                title={p.title}
-                items={[
-                  manage && { label: 'Edit', icon: 'edit', onClick: () => setEditing(p) },
-                  manage && { label: p.pinned ? 'Unpin' : 'Pin', icon: 'pin', onClick: () => run(p.pinned ? 'Unpinned.' : 'Pinned.', () => saveAnnouncement(db, state.myUid, state.classId, { ...p, pinned: !p.pinned })) },
-                  manage && { label: 'Delete', icon: 'trash', danger: true, onClick: () => setDeleting(p) },
-                ]}
-              />
+              <div className="bold" style={{ fontSize: 18, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                {p.title}
+              </div>
+              {p.body && <div className="prose"><LinkifiedText text={p.body} /></div>}
+              <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                <VoteBar
+                  state={state}
+                  votes={postVotes}
+                  memberIds={postMemberIds}
+                  targetId={p.id}
+                  sharedPostId={p.shared ? p.id : undefined}
+                />
+                {(!p.commentsOff || p.commentCount > 0) && (
+                  <Button size="small" variant={openId === p.id ? 'solid' : 'outline'} icon="comment" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? '' : p.id)}>
+                    {p.commentCount === 0 ? 'Comment' : `${p.commentCount} comment${p.commentCount === 1 ? '' : 's'}`}
+                  </Button>
+                )}
+                <button type="button" className="seen-link" onClick={() => setSeenOf(p)}>
+                  <Icon name="eye" size={16} />
+                  <span>
+                    <span className="seen-word">Seen by </span>
+                    {`${seenBy(p.id)} of ${state.members.length}`}
+                  </span>
+                </button>
+              </div>
+              {openId === p.id && <Thread state={state} post={p} votes={postVotes} memberIds={postMemberIds} />}
             </div>
-            <div className="bold" style={{ fontSize: 18, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
-              {p.title}
-            </div>
-            {p.body && <div className="prose"><LinkifiedText text={p.body} /></div>}
-            <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-              <VoteBar state={state} votes={votes} memberIds={memberIds} targetId={p.id} />
-              {(!p.commentsOff || p.commentCount > 0) && (
-                <Button size="small" variant={openId === p.id ? 'solid' : 'outline'} icon="comment" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? '' : p.id)}>
-                  {p.commentCount === 0 ? 'Comment' : `${p.commentCount} comment${p.commentCount === 1 ? '' : 's'}`}
-                </Button>
-              )}
-              <button type="button" className="seen-link" onClick={() => setSeenOf(p)}>
-                <Icon name="eye" size={16} />
-                <span>
-                  <span className="seen-word">Seen by </span>
-                  {`${seenBy(p.id)} of ${state.members.length}`}
-                </span>
-              </button>
-            </div>
-            {openId === p.id && <Thread state={state} post={p} votes={votes} memberIds={memberIds} />}
-          </div>
-        </Card>
-      ))}
+          </Card>
+        );
+      })}
       {editing && <PostDialog state={state} post={editing} onClose={() => setEditing(null)} />}
+      {taggingShared && <SharedAnnouncementTagDialog state={state} post={taggingShared} onClose={() => setTaggingShared(null)} />}
       {seenOf && (
         <Dialog
           title="Seen by"
@@ -695,7 +781,12 @@ export function NewsTab({ state }: { state: ClassState }) {
         >
           <p className="small muted" style={{ marginTop: 0 }}>{seenOf.title}</p>
           {[true, false].map((did) => {
-            const list = byLastName(state.members).filter((m) => !!seen.find((x) => x.id === m.id)?.announcements[seenOf.id] === did);
+            const eligible = byLastName(
+              seenOf.courseId
+                ? state.members.filter((m) => !m.excludedCourseIds.includes(seenOf.courseId))
+                : state.members.filter((m) => !m.irregular),
+            );
+            const list = eligible.filter((m) => !!seen.find((x) => x.id === m.id)?.announcements[seenOf.id] === did);
             return (
               list.length > 0 && (
                 <Card flush key={String(did)}>
@@ -712,11 +803,24 @@ export function NewsTab({ state }: { state: ClassState }) {
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.title}"?`}
-          text="The announcement and its comments will be removed for everyone in the class."
+          text={
+            deleting.shared
+              ? 'The announcement and its comments will be removed for everyone in all linked classes.'
+              : 'The announcement and its comments will be removed for everyone in the class.'
+          }
           confirm="Delete"
           danger
           onClose={() => setDeleting(null)}
-          onConfirm={() => run('Announcement deleted.', () => deleteAnnouncement(db, state.myUid, state.classId, deleting.id))}
+          onConfirm={() =>
+            run(
+              'Announcement deleted.',
+              () =>
+                deleting.shared
+                  ? deleteSharedAnnouncement(db, state.myUid, state.classId, deleting)
+                  : deleteAnnouncement(db, state.myUid, state.classId, deleting.id),
+              () => setDeleting(null),
+            )
+          }
         />
       )}
     </div>
@@ -725,9 +829,27 @@ export function NewsTab({ state }: { state: ClassState }) {
 
 /**
  * Who wrote something: their photo (or initials in their role colour), name, role when it is not the
- * plain member role, and the date.
+ * plain member role, optional class tag on cross-class posts/comments, and the date.
  */
-function Byline({ state, uid, fallback, when, edited, size }: { state: ClassState; uid: string; fallback: string; when: number; edited?: boolean; size: number }) {
+function Byline({
+  state,
+  uid,
+  fallback,
+  when,
+  edited,
+  size,
+  classTag,
+  classTint,
+}: {
+  state: ClassState;
+  uid: string;
+  fallback: string;
+  when: number;
+  edited?: boolean;
+  size: number;
+  classTag?: string;
+  classTint?: CSSProperties;
+}) {
   const member = state.members.find((m) => m.id === uid);
   const role = member ? state.roles.find((r) => r.id === member.roleId) : undefined;
   const name = member?.name ?? fallback;
@@ -739,6 +861,11 @@ function Byline({ state, uid, fallback, when, edited, size }: { state: ClassStat
       <div className="byline-text">
         <span className="bold comment-name">{name}</span>
         {titled && role && <RoleChip name={role.name} color={role.colorHex} />}
+        {classTag && (
+          <span className="grp-sec-tag" style={classTint}>
+            {classTag}
+          </span>
+        )}
         <span className="ch-small ch-muted">
           {shortDateTime(when)}
           {edited ? ' · edited' : ''}
@@ -749,11 +876,28 @@ function Byline({ state, uid, fallback, when, edited, size }: { state: ClassStat
 }
 
 /** Up and down buttons with their counts. Tapping your own choice again takes the vote back. */
-function VoteBar({ state, votes, memberIds, targetId }: { state: ClassState; votes: VoteMarks[]; memberIds: Set<string>; targetId: string }) {
+function VoteBar({
+  state,
+  votes,
+  memberIds,
+  targetId,
+  sharedPostId,
+}: {
+  state: ClassState;
+  votes: VoteMarks[];
+  memberIds: Set<string> | null;
+  targetId: string;
+  sharedPostId?: string;
+}) {
   const { actions } = useClass();
   const t = tally(votes, targetId, memberIds, state.myUid);
-  const cast = (value: 1 | -1) =>
-    setVote(db, state.classId, state.myUid, targetId, t.mine === value ? 0 : value).catch((e) => actions.showNotice(friendlyMessage(e)));
+  const cast = (value: 1 | -1) => {
+    const next: 1 | -1 | 0 = t.mine === value ? 0 : value;
+    const work = sharedPostId
+      ? setSharedVote(db, sharedPostId, state.myUid, targetId, next)
+      : setVote(db, state.classId, state.myUid, targetId, next);
+    work.catch((e) => actions.showNotice(friendlyMessage(e)));
+  };
   return (
     <div className="vote-bar" role="group" aria-label="Votes">
       <button type="button" className={`vote${t.mine === 1 ? ' on' : ''}`} aria-pressed={t.mine === 1} aria-label={`Upvote, ${t.up} so far`} onClick={() => cast(1)}>
@@ -769,16 +913,29 @@ function VoteBar({ state, votes, memberIds, targetId }: { state: ClassState; vot
 }
 
 /** The comments under one announcement: comments by score, replies under each in the order they came. */
-function Thread({ state, post, votes, memberIds }: { state: ClassState; post: Announcement; votes: VoteMarks[]; memberIds: Set<string> }) {
+function Thread({
+  state,
+  post,
+  votes,
+  memberIds,
+}: {
+  state: ClassState;
+  post: Announcement;
+  votes: VoteMarks[];
+  memberIds: Set<string> | null;
+}) {
   const run = useRun();
-  const comments = useComments(db, state.classId, post.id).data;
+  const localComments = useComments(db, state.classId, post.shared ? '' : post.id).data;
+  const sharedComments = useSharedComments(db, post.id, !!post.shared).data;
+  const comments = post.shared ? sharedComments : localComments;
   const manage = state.can('ANNOUNCEMENTS_MANAGE');
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<{ top: Comment; to: Comment } | null>(null);
   const [replyText, setReplyText] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [removing, setRemoving] = useState<Comment | null>(null);
-  const me ={ uid: state.myUid, name: state.members.find((m) => m.id === state.myUid)?.name ?? '' };
+  const me = { uid: state.myUid, name: state.members.find((m) => m.id === state.myUid)?.name ?? '' };
+  const myTag = post.linkedClasses?.[state.classId]?.tag ?? guessSectionTag(state.room?.name ?? '');
   const nameOf = (c: Comment) => state.members.find((m) => m.id === c.uid)?.name ?? c.name;
   const score = (c: Comment) => {
     const t = tally(votes, c.id, memberIds, state.myUid);
@@ -786,42 +943,75 @@ function Thread({ state, post, votes, memberIds }: { state: ClassState; post: An
   };
   const tops = (comments ?? []).filter((c) => !c.parentId).sort((a, b) => score(b) - score(a) || a.createdAtMillis - b.createdAtMillis);
 
-  const line = (c: Comment, top: Comment) => (
-    <div className="comment" key={c.id}>
-      <div className="card-head">
-        <Byline state={state} uid={c.uid} fallback={c.name} when={c.createdAtMillis} size={28} />
-        {!c.removedAtMillis && (
-          <MoreMenu
-            label={`More for ${nameOf(c)}'s comment`}
-            title={c.text}
-            items={[(c.uid === state.myUid || manage) && { label: 'Remove', icon: 'trash', danger: true, onClick: () => setRemoving(c) }]}
+  const sendComment = (parentId: string, body: string, notifyUid: string) =>
+    post.shared
+      ? addSharedComment(
+          db,
+          me,
+          state.classId,
+          myTag,
+          post,
+          parentId,
+          body,
+          notifyUid,
+          state.members.some((m) => m.id === notifyUid),
+        )
+      : addComment(db, me, state.classId, post, parentId, body, notifyUid);
+
+  const line = (c: Comment, top: Comment) => {
+    const cTag = post.shared ? c.tag || (c.classId ? post.linkedClasses?.[c.classId]?.tag : '') : '';
+    const cTint = post.shared && c.classId ? classTintStyle(state, c.classId, post.linkedClasses?.[c.classId]?.accentColor) : undefined;
+    return (
+      <div className="comment" key={c.id}>
+        <div className="card-head">
+          <Byline
+            state={state}
+            uid={c.uid}
+            fallback={c.name}
+            when={c.createdAtMillis}
+            size={28}
+            classTag={cTag || undefined}
+            classTint={cTint}
           />
+          {!c.removedAtMillis && (
+            <MoreMenu
+              label={`More for ${nameOf(c)}'s comment`}
+              title={c.text}
+              items={[(c.uid === state.myUid || manage) && { label: 'Remove', icon: 'trash', danger: true, onClick: () => setRemoving(c) }]}
+            />
+          )}
+        </div>
+        {c.removedAtMillis ? (
+          <div className="ch-muted" style={{ fontStyle: 'italic' }}>Comment removed</div>
+        ) : (
+          <>
+            <div className="comment-text"><LinkifiedText text={c.text} /></div>
+            <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+              <VoteBar
+                state={state}
+                votes={votes}
+                memberIds={memberIds}
+                targetId={c.id}
+                sharedPostId={post.shared ? post.id : undefined}
+              />
+              {!post.commentsOff && (
+                <button
+                  type="button"
+                  className="btn text"
+                  onClick={() => {
+                    setReplyTo({ top, to: c });
+                    setReplyText(c.id === top.id ? '' : `@${nameOf(c)} `);
+                  }}
+                >
+                  Reply
+                </button>
+              )}
+            </div>
+          </>
         )}
       </div>
-      {c.removedAtMillis ? (
-        <div className="ch-muted" style={{ fontStyle: 'italic' }}>Comment removed</div>
-      ) : (
-        <>
-          <div className="comment-text"><LinkifiedText text={c.text} /></div>
-          <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-            <VoteBar state={state} votes={votes} memberIds={memberIds} targetId={c.id} />
-            {!post.commentsOff && (
-              <button
-                type="button"
-                className="btn text"
-                onClick={() => {
-                  setReplyTo({ top, to: c });
-                  setReplyText(c.id === top.id ? '' : `@${nameOf(c)} `);
-                }}
-              >
-                Reply
-              </button>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="thread">
@@ -833,7 +1023,7 @@ function Thread({ state, post, votes, memberIds }: { state: ClassState; post: An
             <textarea value={text} rows={2} maxLength={500} onChange={(e) => setText(e.target.value)} />
           </Field>
           <div className="ch-row">
-            <Button size="small" disabled={!text.trim() || run.busy} onClick={() => run('Comment posted.', () => addComment(db, me, state.classId, post, '', text, post.createdByUid), () => setText(''))}>
+            <Button size="small" disabled={!text.trim() || run.busy} onClick={() => run('Comment posted.', () => sendComment('', text, post.createdByUid), () => setText(''))}>
               Post comment
             </Button>
           </div>
@@ -866,7 +1056,7 @@ function Thread({ state, post, votes, memberIds }: { state: ClassState; post: An
                         size="small"
                         disabled={!replyText.trim() || run.busy}
                         onClick={() =>
-                          run('Reply posted.', () => addComment(db, me, state.classId, post, top.id, replyText, replying.to.uid), () => {
+                          run('Reply posted.', () => sendComment(top.id, replyText, replying.to.uid), () => {
                             setReplyTo(null);
                             setExpanded({ ...expanded, [top.id]: true });
                           })
@@ -888,49 +1078,154 @@ function Thread({ state, post, votes, memberIds }: { state: ClassState; post: An
       {removing && (
         <ConfirmDialog
           title="Remove this comment?"
-          text="It will be removed for everyone in the class."
+          text={
+            post.shared
+              ? 'It will be removed for everyone in all linked classes.'
+              : 'It will be removed for everyone in the class.'
+          }
           confirm="Remove"
           danger
           onClose={() => setRemoving(null)}
-          onConfirm={() =>
-            run('Comment removed.', () =>
-              removeComment(
-                db, state.classId, removing.id,
-                // Only an officer removing someone else's comment goes in the History log.
-                removing.uid !== state.myUid
-                  ? { actorUid: state.myUid, kind: 'COMMENT_REMOVED', text: `Removed a comment by ${nameOf(removing)} on "${post.title}": "${snippet(removing.text)}"` }
-                  : undefined,
-              ),
-            )
-          }
+          onConfirm={() => {
+            // Only an officer removing someone else's comment goes in the History log.
+            const log =
+              removing.uid !== state.myUid
+                ? { actorUid: state.myUid, kind: 'COMMENT_REMOVED' as const, text: `Removed a comment by ${nameOf(removing)} on "${post.title}": "${snippet(removing.text)}"` }
+                : undefined;
+            run(
+              'Comment removed.',
+              () =>
+                post.shared
+                  ? removeSharedComment(db, state.classId, post.id, removing.id, log)
+                  : removeComment(db, state.classId, removing.id, log),
+              () => setRemoving(null),
+            );
+          }}
         />
       )}
     </div>
   );
 }
 
+function SharedAnnouncementTagDialog({ state, post, onClose }: { state: ClassState; post: Announcement; onClose: () => void }) {
+  const run = useRun();
+  const [courseId, setCourseId] = useState(post.courseId);
+  return (
+    <Dialog
+      title="Course tag for this class"
+      onClose={run.busy ? () => undefined : onClose}
+      actions={
+        <>
+          <button className="btn text" disabled={run.busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn solid"
+            disabled={run.busy}
+            onClick={() =>
+              run(
+                'Course tag updated.',
+                () => updateSharedAnnouncementLocalLink(db, state.myUid, state.classId, post, { courseId }),
+                onClose,
+              )
+            }
+          >
+            Save
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          {`Pick which course in ${state.room?.name || 'this class'} this shared announcement applies to.`}
+        </p>
+        <Field label="Tag">
+          <TagSelect state={state} value={courseId} onChange={setCourseId} label="Tag" />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+
 function PostDialog({ state, post, onClose }: { state: ClassState; post: Announcement; onClose: () => void }) {
   const run = useRun();
+  const isNew = !post.id;
+  const partners = usePartnerClasses(db, state.classId, isNew).data ?? [];
   const [comments, setComments] = useState(!post.commentsOff);
   const [title, setTitle] = useState(post.title);
   const [body, setBody] = useState(post.body);
   const [pinned, setPinned] = useState(post.pinned);
   const [courseId, setCourseId] = useState(post.courseId);
+  const [selectedPartnerIds, setSelectedPartnerIds] = useState<string[]>([]);
+  const [notifyOwnClass, setNotifyOwnClass] = useState(true);
+  const [notifyPartners, setNotifyPartners] = useState(true);
+  const selectedPartners = partners.filter((p) => selectedPartnerIds.includes(p.partnerClassId));
   const course = state.courses.find((c) => c.id === courseId);
+
+  const togglePartner = (partnerClassId: string, on: boolean) => {
+    setSelectedPartnerIds((prev) =>
+      on ? (prev.includes(partnerClassId) ? prev : [...prev, partnerClassId].slice(0, 3)) : prev.filter((id) => id !== partnerClassId),
+    );
+  };
+
+  const submit = () => {
+    if (!title.trim() || run.busy) return;
+    if (isNew && selectedPartners.length > 0) {
+      const hostName = state.room?.name || 'Host class';
+      const actorName = state.members.find((m) => m.id === state.myUid)?.name ?? 'An officer';
+      run(
+        'Shared announcement posted.',
+        () =>
+          createSharedAnnouncement(db, state.myUid, state.classId, {
+            title,
+            body,
+            pinned,
+            commentsOff: !comments,
+            courseId,
+            actorName,
+            partnerClasses: selectedPartners,
+            notifyOwnClass,
+            notifyPartners,
+            hostClassName: hostName,
+            hostTag: guessSectionTag(hostName),
+            hostAccentColor: state.room?.accentColor ?? '',
+          }),
+        onClose,
+      );
+      return;
+    }
+    if (post.shared) {
+      run(
+        'Announcement saved.',
+        () =>
+          updateSharedAnnouncement(db, state.myUid, state.classId, post, {
+            title,
+            body,
+            pinned,
+            commentsOff: !comments,
+            courseId,
+          }),
+        onClose,
+      );
+      return;
+    }
+    run(
+      post.id ? 'Announcement saved.' : 'Announcement posted.',
+      () => saveAnnouncement(db, state.myUid, state.classId, { ...post, title, body, pinned, commentsOff: !comments, courseId }, notifyOwnClass),
+      onClose,
+    );
+  };
+
   return (
     <Dialog
       title={post.id ? 'Edit announcement' : 'New announcement'}
-      onClose={onClose}
+      onClose={run.busy ? () => undefined : onClose}
       actions={
         <>
-          <button className="btn text" onClick={onClose}>
+          <button className="btn text" disabled={run.busy} onClick={onClose}>
             Cancel
           </button>
-          <button
-            className="btn solid"
-            disabled={!title.trim()}
-            onClick={() => run(post.id ? 'Announcement saved.' : 'Announcement posted.', () => saveAnnouncement(db, state.myUid, state.classId, { ...post, title, body, pinned, commentsOff: !comments, courseId }), onClose)}
-          >
+          <button className="btn solid" disabled={!title.trim() || run.busy} onClick={submit}>
             {post.id ? 'Save' : 'Post'}
           </button>
         </>
@@ -944,16 +1239,54 @@ function PostDialog({ state, post, onClose }: { state: ClassState; post: Announc
           <textarea value={body} rows={6} maxLength={4000} onChange={(e) => setBody(e.target.value)} />
         </Field>
         {state.courses.length > 0 && (
-          <Field label="Tag" help={post.id ? undefined : course ? `Only students taking ${course.name} get a notification.` : 'The whole class gets a notification.'}>
+          <Field
+            label="Tag"
+            help={
+              isNew
+                ? course
+                  ? `Only students taking ${course.name} in this class see this tag.`
+                  : 'Shown to all regular members of this class.'
+                : undefined
+            }
+          >
             <TagSelect state={state} value={courseId} onChange={setCourseId} label="Tag" />
           </Field>
         )}
-        <label className="row">
-          <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} /> Pin to the top
-        </label>
-        <label className="row">
-          <input type="checkbox" checked={comments} onChange={(e) => setComments(e.target.checked)} /> Allow comments
-        </label>
+        {isNew && partners.length > 0 && (
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="small semibold muted">Include partner classes</span>
+            {partners.map((p) => (
+              <Switch
+                key={p.partnerClassId}
+                checked={selectedPartnerIds.includes(p.partnerClassId)}
+                onChange={(on) => togglePartner(p.partnerClassId, on)}
+                label={p.name}
+                description="Members in this partner class can view, react to, and comment on this announcement."
+              />
+            ))}
+          </div>
+        )}
+        <Switch checked={pinned} onChange={setPinned} label="Pin to the top" />
+        <Switch checked={comments} onChange={setComments} label="Allow comments" />
+        {isNew && (
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="small semibold muted">Notifications</span>
+            <Switch
+              checked={notifyOwnClass}
+              onChange={setNotifyOwnClass}
+              label={`Notify ${state.room?.name || 'this class'}`}
+              description={course ? `Send a push notification to students taking ${course.name}.` : 'Send a push notification to members of this class.'}
+            />
+            {selectedPartners.length > 0 && (
+              <Switch
+                checked={notifyPartners}
+                onChange={setNotifyPartners}
+                label={selectedPartners.length === 1 ? `Notify ${selectedPartners[0].name}` : 'Notify partner classes'}
+                description="Send a push notification to members of the included partner classes."
+              />
+            )}
+          </div>
+        )}
       </div>
     </Dialog>
   );

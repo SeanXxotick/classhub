@@ -24,6 +24,7 @@ import { newId, newInviteCode, nowMillis } from './dataEnv';
 import { logToBatch } from './history';
 import { cleanupSharedGroupingsForDeletedClass } from './groupings';
 import { cleanupSharedPollsForDeletedClass } from './polls';
+import { cleanupSharedAnnouncementsForDeletedClass } from './sharedAnnouncements';
 import {
   CLASS_SUBCOLLECTIONS,
   classPhotoRef,
@@ -284,9 +285,10 @@ export async function deleteClass(
     await updateDoc(classRef(db, classId), { deletingAtMillis: nowMillis() });
   }
 
-  // Clean up top-level shared groupings, invites, and shared polls before deleting link subcollections.
+  // Clean up top-level shared groupings, invites, shared polls, and shared announcements before deleting link subcollections.
   await cleanupSharedGroupingsForDeletedClass(db, ownerUid, classId);
   await cleanupSharedPollsForDeletedClass(db, classId);
+  await cleanupSharedAnnouncementsForDeletedClass(db, classId);
 
   const keep = new Set<string>([memberRef(db, classId, ownerUid).path]);
   for (let pass = 0; pass < MAX_PASSES; pass++) {
