@@ -1723,6 +1723,23 @@ export function ClassWeekBadge({ state }: { state: ClassState }) {
   );
 }
 
+/** Compact red-tinted calendar date tile for a No classes block (e.g. NOV / 30 or DEC / 7–8). */
+function NoClassDateTile({ firstKey, lastKey }: { firstKey: string; lastKey: string }) {
+  const monthOf = (k: string) =>
+    new Date(`${k}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase();
+  const dayNum = (k: string) => Number(k.slice(8, 10));
+  const same = firstKey === lastKey;
+  const sameMonth = firstKey.slice(0, 7) === lastKey.slice(0, 7);
+  const top = same || sameMonth ? monthOf(firstKey) : `${monthOf(firstKey)}–${monthOf(lastKey)}`;
+  const bottom = same ? String(dayNum(firstKey)) : `${dayNum(firstKey)}–${dayNum(lastKey)}`;
+  return (
+    <span aria-hidden className="nc-date-tile">
+      <span className="nc-date-mon">{top}</span>
+      <span className="nc-date-num">{bottom}</span>
+    </span>
+  );
+}
+
 /** The weekly timetable, in the Schedule tab. Officers with the schedule permission edit it and mark "no classes". */
 export function TimetableCard({ state }: { state: ClassState }) {
   const manage = state.can('SCHEDULE_MANAGE');
@@ -1912,34 +1929,101 @@ export function TimetableCard({ state }: { state: ClassState }) {
           </div>
         </Card>
       )}
-      {comingGroups.length > 0 && (
-        <Card flush>
-          <DayHeader>No classes</DayHeader>
-          {comingGroups.map((group) => {
-            const dates = [...new Set(group.map((k) => k.dateKey))];
-            const affected = group.flatMap((k) =>
-              meetings.filter((m) => meetingOccursOn(m, k.dateKey, weekdayOf(k.dateKey)) && (!k.courseId || (!!m.courseId && k.courseId === m.courseId))),
-            );
-            const which = group.every((k) => !k.courseId) ? 'Whole day' : [...new Set(affected.map((m) => meetingTitle(m)))].join(', ');
-            return (
-              <ListRow
-                key={group[0].id}
-                leading={<TypeIcon icon="ban" tone="danger" />}
-                title={dates.length === 1 ? niceDate(dates[0]) : `${niceDate(dates[0])} to ${niceDate(dates[dates.length - 1])}`}
-                subtitle={`${affected.length} class${affected.length === 1 ? '' : 'es'}${which ? ` · ${which}` : ''}`}
-                children={group[0].reason ? <span className="att-row-badge"><Badge tone="neutral">{group[0].reason}</Badge></span> : undefined}
-                actions={
-                  manage ? (
-                    <Button size="small" variant="text" onClick={() => setRemoving(group)}>
-                      Remove
-                    </Button>
-                  ) : undefined
-                }
-              />
-            );
-          })}
-        </Card>
-      )}
+      {comingGroups.length > 0 && (() => {
+        // Group entries that share the same date (or date range) under one date tile so a day never repeats.
+        const blocks: {
+          key: string;
+          firstDate: string;
+          lastDate: string;
+          entries: {
+            group: NoClassMark[];
+            wholeDay: boolean;
+            affectedCount: number;
+            courses: { id: string; title: string; color?: string }[];
+            reason: string;
+          }[];
+        }[] = [];
+        for (const group of comingGroups) {
+          const dates = [...new Set(group.map((k) => k.dateKey))].sort();
+          const firstDate = dates[0];
+          const lastDate = dates[dates.length - 1];
+          const key = `${firstDate}|${lastDate}`;
+          const affected = group.flatMap((k) =>
+            meetings.filter(
+              (m) =>
+                meetingOccursOn(m, k.dateKey, weekdayOf(k.dateKey)) &&
+                (!k.courseId || (!!m.courseId && k.courseId === m.courseId)),
+            ),
+          );
+          const wholeDay = group.every((k) => !k.courseId);
+          const courseMap = new Map<string, { id: string; title: string; color?: string }>();
+          for (const m of affected) {
+            const title = meetingTitle(m);
+            const cid = m.courseId || title;
+            if (!courseMap.has(cid)) {
+              courseMap.set(cid, { id: cid, title, color: courseColor(m.courseId) || 'var(--accent)' });
+            }
+          }
+          const entry = {
+            group,
+            wholeDay,
+            affectedCount: affected.length,
+            courses: Array.from(courseMap.values()),
+            reason: group[0].reason.trim(),
+          };
+          const existing = blocks.find((b) => b.key === key);
+          if (existing) existing.entries.push(entry);
+          else blocks.push({ key, firstDate, lastDate, entries: [entry] });
+        }
+        return (
+          <Card flush>
+            <DayHeader>No classes</DayHeader>
+            {blocks.map((block) => (
+              <div key={block.key} className="nc-block">
+                <NoClassDateTile firstKey={block.firstDate} lastKey={block.lastDate} />
+                <div className="nc-block-body">
+                  <div className="nc-block-date">
+                    {block.firstDate === block.lastDate
+                      ? niceDate(block.firstDate)
+                      : `${niceDate(block.firstDate)} to ${niceDate(block.lastDate)}`}
+                  </div>
+                  <div className="nc-entries">
+                    {block.entries.map((entry) => (
+                      <div key={entry.group[0].id} className="nc-entry">
+                        <div className="nc-entry-head">
+                          <div className="nc-entry-meta">
+                            {entry.wholeDay && <Badge tone="danger">Whole day</Badge>}
+                            {entry.reason && <span className="nc-entry-reason">{entry.reason}</span>}
+                            {!entry.wholeDay && !entry.reason && <span className="nc-entry-reason">Cancelled</span>}
+                            <span className="ch-small ch-muted">
+                              {`${entry.affectedCount} class${entry.affectedCount === 1 ? '' : 'es'}`}
+                            </span>
+                          </div>
+                          {manage && (
+                            <Button size="small" variant="text" danger onClick={() => setRemoving(entry.group)}>
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                        {!entry.wholeDay && entry.courses.length > 0 && (
+                          <ul className="nc-course-list">
+                            {entry.courses.map((c) => (
+                              <li key={c.id} className="nc-course-item">
+                                <CourseDot color={c.color} />
+                                <span>{c.title}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </Card>
+        );
+      })()}
       {removing && (
         <ConfirmDialog
           title="Classes are back on?"

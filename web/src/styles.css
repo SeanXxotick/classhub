@@ -2393,6 +2393,103 @@ a.list-row:hover {
 .nc-confirm-day { display: flex; flex-direction: column; padding: 8px 0; border-bottom: 1px solid var(--ch-border); font-size: 14px; overflow-wrap: anywhere; }
 .nc-confirm-day:last-child { border-bottom: 0; }
 
+/* No classes card: date tile + grouped entries with one course per line. */
+.nc-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--ch-border);
+}
+.nc-date-tile {
+  flex: none;
+  width: 52px;
+  min-height: 46px;
+  padding: 4px 3px;
+  border-radius: 12px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--ch-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--ch-danger) 28%, transparent);
+  color: var(--ch-danger);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.nc-date-mon {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.nc-date-num {
+  font-size: 15px;
+  font-weight: 800;
+  margin-top: 1px;
+}
+.nc-block-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nc-block-date {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+.nc-entries {
+  display: flex;
+  flex-direction: column;
+}
+.nc-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+.nc-entry:first-child { padding-top: 0; }
+.nc-entry:last-child { padding-bottom: 0; }
+.nc-entry + .nc-entry {
+  border-top: 1px dashed var(--ch-border);
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.nc-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nc-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.nc-entry-reason {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ch-text);
+  overflow-wrap: anywhere;
+}
+.nc-course-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nc-course-item {
+  display: flex;
+  align-items: center;
+  font-size: 13.5px;
+  color: var(--ch-muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 /* ------------------------------------------------------------------ News: Announcements | Forum, tags, Forum */
 .news-switch button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .news-switch button.ch-selected { background: var(--ch-primary-soft); color: var(--ch-primary-text); }
