@@ -216,13 +216,6 @@ function ClassScreen() {
           </nav>
         )}
         {room && state.me && !state.loading && !state.error && <Welcome state={state} />}
-        {room && state.me && !state.loading && !state.error && tab === 'SCHEDULE' && (
-          <div className="stack" style={{ marginBottom: 12 }}>
-            {/* The timetable and attendance are part of the Schedule module. */}
-            <TimetableCard state={state} />
-            <AttendanceCard state={state} />
-          </div>
-        )}
         {state.loading ? (
           <Loading />
         ) : state.error ? (
@@ -249,14 +242,19 @@ function ClassScreen() {
             onRecordPayout={(batchId) => navigate(`${base}/record/EXPENSE?batch=${encodeURIComponent(batchId)}`)}
           />
         ) : tab === 'SCHEDULE' ? (
-          <ScheduleTab
-            state={state}
-            selectedDay={scheduleDay}
-            onSelectDay={setScheduleDay}
-            onEdit={(id) => navigate(`${base}/schedule/${id}`)}
-            onToggleDone={onToggleDone}
-            onSetCancelled={actions.setCancelled}
-          />
+          <div className="stack" style={{ gap: 16 }}>
+            <ScheduleTab
+              state={state}
+              selectedDay={scheduleDay}
+              onSelectDay={setScheduleDay}
+              onEdit={(id) => navigate(`${base}/schedule/${id}`)}
+              onToggleDone={onToggleDone}
+              onSetCancelled={actions.setCancelled}
+            />
+            {/* The timetable and attendance sit below the schedule deliverables. */}
+            <TimetableCard state={state} />
+            <AttendanceCard state={state} />
+          </div>
         ) : (
           <ContentsTab state={state} onEdit={(id) => navigate(`${base}/content/${id}`)} onNotice={actions.showNotice} />
         )}
