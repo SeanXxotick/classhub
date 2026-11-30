@@ -73,6 +73,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useMyBallots, usePolls, usePollVotes, useSharedPolls } from '../../data/polls';
 import { usePartnerClasses } from '../../data/partners';
+import { useAvatars } from '../../data/photoRepo';
 import {
   addSharedComment,
   createSharedAnnouncement,
@@ -587,6 +588,11 @@ export function NewsTab({ state }: { state: ClassState }) {
   const seen = loadedSeen ?? [];
   const votes = useVotes(db, state.classId, true).data ?? [];
   const memberIds = useMemo(() => new Set(state.members.map((m) => m.id)), [state.members]);
+  const sharedAuthorUids = useMemo(
+    () => sharedAnnouncements.posts.map((p) => p.createdByUid).filter((uid) => uid && !memberIds.has(uid)),
+    [sharedAnnouncements.posts, memberIds],
+  );
+  const sharedAuthorAvatars = useAvatars(sharedAuthorUids);
   const run = useRun();
   const [openId, setOpenId] = useState('');
   const [editing, setEditing] = useState<Announcement | null>(null);
@@ -798,6 +804,7 @@ export function NewsTab({ state }: { state: ClassState }) {
                     when={p.createdAtMillis}
                     edited={!!p.editedAtMillis}
                     size={40}
+                    photoOverride={sharedAuthorAvatars.get(p.createdByUid)}
                     classTag={showHostTag ? hostLink?.tag : undefined}
                     classTint={showHostTag && p.hostClassId ? classTintStyle(state, p.hostClassId, hostLink?.accentColor) : undefined}
                   />
@@ -864,71 +871,7 @@ export function NewsTab({ state }: { state: ClassState }) {
       })}
       {editing && <PostDialog state={state} post={editing} onClose={() => setEditing(null)} />}
       {taggingShared && <SharedAnnouncementTagDialog state={state} post={taggingShared} onClose={() => setTaggingShared(null)} />}
-      {seenOf && (() => {
-        const stats = seenStatsOf(seenOf);
-        const notYet = stats.ownEligible.filter((m) => !stats.ownSeenIds.has(m.id));
-        return (
-          <Dialog
-            title="Seen by"
-            onClose={() => setSeenOf(null)}
-            actions={
-              <button className="btn text" onClick={() => setSeenOf(null)}>
-                Close
-              </button>
-            }
-          >
-            <div className="stack">
-              <p className="small muted" style={{ margin: 0 }}>{seenOf.title}</p>
-              {seenOf.shared && stats.perClass.length > 0 && (
-                <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-                  {stats.perClass.map((c) => (
-                    <span
-                      key={c.classId}
-                      className="grp-sec-tag"
-                      style={classTintStyle(state, c.classId, c.accentColor)}
-                    >
-                      {typeof c.eligible === 'number' ? `${c.tag}: ${c.seen} of ${c.eligible}` : `${c.tag}: ${c.seen} seen`}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {stats.allViewers.length > 0 && (
-                <Card flush>
-                  <DayHeader>{`Seen (${stats.allViewers.length})`}</DayHeader>
-                  {stats.allViewers.map((v) => (
-                    <ListRow
-                      key={v.uid}
-                      title={
-                        <span className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-                          <span>{v.name}</span>
-                          {seenOf.shared && v.tag && (
-                            <span
-                              className="grp-sec-tag"
-                              style={classTintStyle(state, v.classId, seenOf.linkedClasses?.[v.classId]?.accentColor)}
-                            >
-                              {v.tag}
-                            </span>
-                          )}
-                        </span>
-                      }
-                    />
-                  ))}
-                </Card>
-              )}
-              {notYet.length > 0 && (
-                <Card flush>
-                  <DayHeader>
-                    {seenOf.shared ? `Not yet in ${state.room?.name || 'this class'} (${notYet.length})` : `Not yet (${notYet.length})`}
-                  </DayHeader>
-                  {notYet.map((m) => (
-                    <ListRow key={m.id} title={listName(m)} />
-                  ))}
-                </Card>
-              )}
-            </div>
-          </Dialog>
-        );
-      })()}
+      {seenOf && <SeenByDialog state={state} post={seenOf} stats={seenStatsOf(seenOf)} onClose={() => setSeenOf(null)} />}
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.title}"?`}
@@ -956,6 +899,100 @@ export function NewsTab({ state }: { state: ClassState }) {
   );
 }
 
+function SeenByDialog({
+  state,
+  post,
+  stats,
+  onClose,
+}: {
+  state: ClassState;
+  post: Announcement;
+  stats: {
+    ownEligible: ClassState['members'];
+    ownSeenIds: Set<string>;
+    allViewers: { uid: string; name: string; classId: string; tag: string }[];
+    perClass: { classId: string; name: string; tag: string; seen: number; eligible?: number; accentColor?: string }[];
+  };
+  onClose: () => void;
+}) {
+  const partnerUids = useMemo(
+    () => stats.allViewers.map((v) => v.uid).filter((uid) => !state.members.some((m) => m.id === uid)),
+    [stats.allViewers, state.members],
+  );
+  const partnerAvatars = useAvatars(partnerUids);
+  const notYet = stats.ownEligible.filter((m) => !stats.ownSeenIds.has(m.id));
+  const avatarFor = (uid: string, name: string, classId: string) => {
+    const member = state.members.find((m) => m.id === uid);
+    const roleColor = member ? state.roleOf(member)?.colorHex : undefined;
+    const partnerColor = post.linkedClasses?.[classId]?.accentColor;
+    const photo = state.avatars.get(uid) ?? partnerAvatars.get(uid);
+    return <Avatar photo={photo} name={member?.name ?? name} color={hexColor(roleColor ?? partnerColor, '#6B768A')} size={32} />;
+  };
+
+  return (
+    <Dialog
+      title="Seen by"
+      onClose={onClose}
+      actions={
+        <button className="btn text" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>{post.title}</p>
+        {post.shared && stats.perClass.length > 0 && (
+          <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+            {stats.perClass.map((c) => (
+              <span
+                key={c.classId}
+                className="grp-sec-tag"
+                style={classTintStyle(state, c.classId, c.accentColor)}
+              >
+                {typeof c.eligible === 'number' ? `${c.tag}: ${c.seen} of ${c.eligible}` : `${c.tag}: ${c.seen} seen`}
+              </span>
+            ))}
+          </div>
+        )}
+        {stats.allViewers.length > 0 && (
+          <Card flush>
+            <DayHeader>{`Seen (${stats.allViewers.length})`}</DayHeader>
+            {stats.allViewers.map((v) => (
+              <ListRow
+                key={v.uid}
+                leading={avatarFor(v.uid, v.name, v.classId)}
+                title={
+                  <span className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                    <span>{v.name}</span>
+                    {post.shared && v.tag && (
+                      <span
+                        className="grp-sec-tag"
+                        style={classTintStyle(state, v.classId, post.linkedClasses?.[v.classId]?.accentColor)}
+                      >
+                        {v.tag}
+                      </span>
+                    )}
+                  </span>
+                }
+              />
+            ))}
+          </Card>
+        )}
+        {notYet.length > 0 && (
+          <Card flush>
+            <DayHeader>
+              {post.shared ? `Not yet in ${state.room?.name || 'this class'} (${notYet.length})` : `Not yet (${notYet.length})`}
+            </DayHeader>
+            {notYet.map((m) => (
+              <ListRow key={m.id} leading={avatarFor(m.id, m.name, state.classId)} title={listName(m)} />
+            ))}
+          </Card>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 /**
  * Who wrote something: their photo (or initials in their role colour), name, role when it is not the
  * plain member role, optional class tag on cross-class posts/comments, and the date.
@@ -967,6 +1004,7 @@ function Byline({
   when,
   edited,
   size,
+  photoOverride,
   classTag,
   classTint,
 }: {
@@ -976,6 +1014,7 @@ function Byline({
   when: number;
   edited?: boolean;
   size: number;
+  photoOverride?: string;
   classTag?: string;
   classTint?: CSSProperties;
 }) {
@@ -986,7 +1025,7 @@ function Byline({
   const titled = !!role && role.id !== (state.room?.defaultRoleId || ROLE_MEMBER);
   return (
     <div className="byline">
-      <Avatar photo={state.avatars.get(uid)} name={name} color={hexColor(role?.colorHex, '#6B768A')} size={size} />
+      <Avatar photo={state.avatars.get(uid) ?? photoOverride} name={name} color={hexColor(role?.colorHex, '#6B768A')} size={size} />
       <div className="byline-text">
         <span className="bold comment-name">{name}</span>
         {titled && role && <RoleChip name={role.name} color={role.colorHex} />}
@@ -1057,6 +1096,11 @@ function Thread({
   const localComments = useComments(db, state.classId, post.shared ? '' : post.id).data;
   const sharedComments = useSharedComments(db, post.id, !!post.shared).data;
   const comments = post.shared ? sharedComments : localComments;
+  const partnerCommenterUids = useMemo(
+    () => (post.shared ? (comments ?? []).map((c) => c.uid).filter((uid) => !state.members.some((m) => m.id === uid)) : []),
+    [post.shared, comments, state.members],
+  );
+  const partnerCommenterAvatars = useAvatars(partnerCommenterUids);
   const manage = state.can('ANNOUNCEMENTS_MANAGE');
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<{ top: Comment; to: Comment } | null>(null);
@@ -1099,6 +1143,7 @@ function Thread({
             fallback={c.name}
             when={c.createdAtMillis}
             size={28}
+            photoOverride={partnerCommenterAvatars.get(c.uid)}
             classTag={cTag || undefined}
             classTint={cTint}
           />
