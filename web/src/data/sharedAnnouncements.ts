@@ -3,7 +3,8 @@
  * classes/{classId}/sharedAnnouncementLinks/{id}). Mirrors sharedPolls in polls.ts:
  * - Host officer creates, edits content, and deletes.
  * - Any linked class officer can pin/unpin or set their own class's course tag.
- * - Members of all linked classes can read, upvote/downvote, and comment in the shared thread.
+ * - Members of all linked classes can read, upvote/downvote, mark seen, and comment in the shared thread.
+ * - Host course tags automatically soft-match to equivalent courses in partner classes unless overridden.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -21,6 +22,7 @@ import {
   writeBatch,
   type Firestore,
 } from 'firebase/firestore';
+import { matchCourseByName } from '../domain/courseMatch';
 import { newId, nowMillis } from './dataEnv';
 import { UserError } from './errors';
 import {
@@ -43,10 +45,21 @@ export const sharedAnnouncementCommentsCol = (db: Firestore, postId: string) =>
   collection(db, 'sharedAnnouncements', postId, 'comments');
 export const sharedAnnouncementVotesCol = (db: Firestore, postId: string) =>
   collection(db, 'sharedAnnouncements', postId, 'votes');
+export const sharedAnnouncementSeenCol = (db: Firestore, postId: string) =>
+  collection(db, 'sharedAnnouncements', postId, 'seen');
 export const sharedAnnouncementLinksCol = (db: Firestore, classId: string) =>
   collection(db, 'classes', classId, 'sharedAnnouncementLinks');
 export const sharedAnnouncementLinkRef = (db: Firestore, classId: string, postId: string) =>
   doc(sharedAnnouncementLinksCol(db, classId), postId);
+
+export interface SharedSeenEntry {
+  id: string;
+  uid: string;
+  name: string;
+  classId: string;
+  tag: string;
+  seenAtMillis: number;
+}
 
 export interface NewSharedAnnouncementInput {
   title: string;
@@ -54,6 +67,8 @@ export interface NewSharedAnnouncementInput {
   pinned: boolean;
   commentsOff: boolean;
   courseId: string;
+  courseName?: string;
+  eligibleCount?: number;
   actorName: string;
   partnerClasses: PartnerClass[];
   notifyOwnClass?: boolean;
@@ -81,13 +96,16 @@ export async function createSharedAnnouncement(
   const hostName = input.hostClassName.trim().slice(0, 100) || 'Host class';
   const hostTag = input.hostTag.trim().slice(0, 24) || hostName.slice(0, 24);
   const actorName = input.actorName.trim().slice(0, 100) || 'An officer';
+  const courseName = (input.courseName ?? '').trim().slice(0, 100);
   const linkedClassIds = [classId, ...partners.map((p) => p.partnerClassId)];
   const linkedClasses: Record<string, SharedAnnouncementClassLink> = {
     [classId]: {
       name: hostName,
       tag: hostTag,
-      ...(input.courseId ? { courseId: input.courseId } : {}),
+      courseId: input.courseId,
+      ...(courseName ? { courseName } : {}),
       ...(input.pinned ? { pinned: true } : {}),
+      ...(input.eligibleCount !== undefined ? { eligibleCount: Math.max(0, Math.trunc(input.eligibleCount)) } : {}),
       ...(input.hostAccentColor ? { accentColor: input.hostAccentColor } : {}),
     },
   };
@@ -160,14 +178,21 @@ export async function updateSharedAnnouncement(
   actorUid: string,
   classId: string,
   post: Announcement,
-  changes: { title: string; body: string; pinned: boolean; commentsOff: boolean; courseId: string },
+  changes: { title: string; body: string; pinned: boolean; commentsOff: boolean; courseId: string; courseName?: string; eligibleCount?: number },
 ): Promise<void> {
   const title = changes.title.trim().slice(0, 120);
   if (!title) throw new UserError('NAME_MISSING', 'Give the announcement a title.');
   const body = changes.body.trim().slice(0, 4000);
   const curLink = post.linkedClasses?.[classId];
+  const courseName = changes.courseId ? (changes.courseName ?? '').trim().slice(0, 100) : '';
   const nextLink: SharedAnnouncementClassLink | undefined = curLink
-    ? { ...curLink, courseId: changes.courseId, pinned: changes.pinned }
+    ? {
+        ...curLink,
+        courseId: changes.courseId,
+        courseName,
+        pinned: changes.pinned,
+        ...(changes.eligibleCount !== undefined ? { eligibleCount: Math.max(0, Math.trunc(changes.eligibleCount)) } : {}),
+      }
     : undefined;
   const changedText = post.title !== title || post.body !== body;
   const changedPin = post.pinned !== changes.pinned;
@@ -201,13 +226,13 @@ export async function updateSharedAnnouncement(
   });
 }
 
-/** Updates only this class's own pin or course tag on a shared announcement (host or partner officer). */
+/** Updates only this class's own pin, course tag, or eligible count on a shared announcement (host or partner officer). */
 export async function updateSharedAnnouncementLocalLink(
   db: Firestore,
   actorUid: string,
   classId: string,
   post: Announcement,
-  patch: { pinned?: boolean; courseId?: string },
+  patch: { pinned?: boolean; courseId?: string; eligibleCount?: number },
 ): Promise<void> {
   const curLink = post.linkedClasses?.[classId];
   if (!curLink) return;
@@ -215,6 +240,7 @@ export async function updateSharedAnnouncementLocalLink(
     ...curLink,
     ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
     ...(patch.courseId !== undefined ? { courseId: patch.courseId } : {}),
+    ...(patch.eligibleCount !== undefined ? { eligibleCount: Math.max(0, Math.trunc(patch.eligibleCount)) } : {}),
   };
   const logNote: LogNote | null =
     patch.pinned !== undefined && patch.pinned !== post.pinned
@@ -231,18 +257,19 @@ export async function updateSharedAnnouncementLocalLink(
   );
 }
 
-/** Deletes a shared announcement, its comments, votes, and links across all linked classes (host officer). */
+/** Deletes a shared announcement, its comments, votes, seen marks, and links across all linked classes (host officer). */
 export async function deleteSharedAnnouncement(
   db: Firestore,
   actorUid: string,
   classId: string,
   post: Announcement,
 ): Promise<void> {
-  const [comments, votes] = await Promise.all([
+  const [comments, votes, seenDocs] = await Promise.all([
     getDocs(sharedAnnouncementCommentsCol(db, post.id)),
     getDocs(sharedAnnouncementVotesCol(db, post.id)),
+    getDocs(sharedAnnouncementSeenCol(db, post.id)),
   ]);
-  const subDocs = [...comments.docs, ...votes.docs];
+  const subDocs = [...comments.docs, ...votes.docs, ...seenDocs.docs];
   for (let i = 0; i < subDocs.length; i += 400) {
     const b = writeBatch(db);
     for (const d of subDocs.slice(i, i + 400)) b.delete(d.ref);
@@ -271,11 +298,12 @@ export async function cleanupSharedAnnouncementsForDeletedClass(db: Firestore, c
     if (!snap?.exists()) continue;
     const data = snap.data() as { hostClassId?: string; linkedClassIds?: string[] };
     if (data.hostClassId !== classId) continue;
-    const [comments, votes] = await Promise.all([
+    const [comments, votes, seenDocs] = await Promise.all([
       getDocs(sharedAnnouncementCommentsCol(db, postId)).catch(() => null),
       getDocs(sharedAnnouncementVotesCol(db, postId)).catch(() => null),
+      getDocs(sharedAnnouncementSeenCol(db, postId)).catch(() => null),
     ]);
-    const subDocs = [...(comments?.docs ?? []), ...(votes?.docs ?? [])];
+    const subDocs = [...(comments?.docs ?? []), ...(votes?.docs ?? []), ...(seenDocs?.docs ?? [])];
     for (let i = 0; i < subDocs.length; i += 400) {
       const b = writeBatch(db);
       for (const s of subDocs.slice(i, i + 400)) b.delete(s.ref);
@@ -288,6 +316,21 @@ export async function cleanupSharedAnnouncementsForDeletedClass(db: Firestore, c
       }
     }
   }
+}
+
+/** Records that this member has opened a shared announcement so all linked classes see cross-class Seen stats. */
+export function markSharedSeen(
+  db: Firestore,
+  postId: string,
+  entry: { uid: string; name: string; classId: string; tag: string },
+): Promise<void> {
+  return setDoc(doc(sharedAnnouncementSeenCol(db, postId), entry.uid), {
+    uid: entry.uid,
+    name: entry.name.trim().slice(0, 100) || 'Member',
+    classId: entry.classId,
+    tag: entry.tag.trim().slice(0, 24),
+    seenAtMillis: nowMillis(),
+  });
 }
 
 /** Adds a comment or reply under a shared announcement and bumps its commentCount in one batch. */
@@ -376,19 +419,32 @@ export function useSharedComments(db: Firestore, postId: string, enabled: boolea
   return { data };
 }
 
-/** Live cross-class shared announcements linked to `classId`, plus their votes when `loadVotes` is true. */
-export function useSharedAnnouncements(db: Firestore, classId: string, enabled: boolean, loadVotes: boolean) {
-  const [posts, setPosts] = useState<Announcement[]>([]);
+/**
+ * Live cross-class shared announcements linked to `classId`, plus votes and cross-class seen records
+ * when `loadExtras` is true. Automatically soft-matches the host's course tag to `localCourses`
+ * unless this class's officer explicitly set a courseId on `linkedClasses[classId]`.
+ */
+export function useSharedAnnouncements(
+  db: Firestore,
+  classId: string,
+  enabled: boolean,
+  loadExtras: boolean,
+  localCourses: { id: string; name: string }[] = [],
+) {
+  const [rawPosts, setRawPosts] = useState<Announcement[]>([]);
   const [votesByPost, setVotesByPost] = useState<Record<string, VoteMarks[]>>({});
+  const [seenByPost, setSeenByPost] = useState<Record<string, SharedSeenEntry[]>>({});
 
   useEffect(() => {
     if (!enabled || !classId) {
-      setPosts([]);
+      setRawPosts([]);
       setVotesByPost({});
+      setSeenByPost({});
       return;
     }
     const postUnsubs = new Map<string, () => void>();
     const voteUnsubs = new Map<string, () => void>();
+    const seenUnsubs = new Map<string, () => void>();
     const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const retryCounts = new Map<string, number>();
     const postsMap = new Map<string, Announcement>();
@@ -396,29 +452,41 @@ export function useSharedAnnouncements(db: Firestore, classId: string, enabled: 
 
     const emitPosts = () => {
       if (disposed) return;
-      setPosts(
-        Array.from(postsMap.values()).sort(
-          (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAtMillis - a.createdAtMillis,
-        ),
-      );
+      setRawPosts(Array.from(postsMap.values()));
     };
 
-    const syncVoteSub = (postId: string) => {
-      if (!loadVotes) {
+    const syncExtraSubs = (postId: string) => {
+      if (!loadExtras) {
         voteUnsubs.get(postId)?.();
         voteUnsubs.delete(postId);
+        seenUnsubs.get(postId)?.();
+        seenUnsubs.delete(postId);
         return;
       }
-      if (voteUnsubs.has(postId)) return;
-      const unsub = onSnapshot(
-        sharedAnnouncementVotesCol(db, postId),
-        (snap) => {
-          const list = snap.docs.map((d) => fromDoc<VoteMarks>({ id: '', marks: {} }, d));
-          setVotesByPost((prev) => ({ ...prev, [postId]: list }));
-        },
-        () => setVotesByPost((prev) => ({ ...prev, [postId]: [] })),
-      );
-      voteUnsubs.set(postId, unsub);
+      if (!voteUnsubs.has(postId)) {
+        const unsubVotes = onSnapshot(
+          sharedAnnouncementVotesCol(db, postId),
+          (snap) => {
+            const list = snap.docs.map((d) => fromDoc<VoteMarks>({ id: '', marks: {} }, d));
+            setVotesByPost((prev) => ({ ...prev, [postId]: list }));
+          },
+          () => setVotesByPost((prev) => ({ ...prev, [postId]: [] })),
+        );
+        voteUnsubs.set(postId, unsubVotes);
+      }
+      if (!seenUnsubs.has(postId)) {
+        const unsubSeen = onSnapshot(
+          sharedAnnouncementSeenCol(db, postId),
+          (snap) => {
+            const list = snap.docs.map((d) =>
+              fromDoc<SharedSeenEntry>({ id: '', uid: '', name: '', classId: '', tag: '', seenAtMillis: 0 }, d),
+            );
+            setSeenByPost((prev) => ({ ...prev, [postId]: list }));
+          },
+          () => setSeenByPost((prev) => ({ ...prev, [postId]: [] })),
+        );
+        seenUnsubs.set(postId, unsubSeen);
+      }
     };
 
     const subscribePost = (id: string) => {
@@ -431,14 +499,15 @@ export function useSharedAnnouncements(db: Firestore, classId: string, enabled: 
             postsMap.delete(id);
             voteUnsubs.get(id)?.();
             voteUnsubs.delete(id);
+            seenUnsubs.get(id)?.();
+            seenUnsubs.delete(id);
           } else {
             const parsed = fromDoc(newAnnouncement({}), docSnap);
             const ownLink = parsed.linkedClasses?.[classId];
             parsed.shared = true;
-            parsed.courseId = ownLink?.courseId ?? '';
             parsed.pinned = ownLink?.pinned ?? false;
             postsMap.set(id, parsed);
-            syncVoteSub(id);
+            syncExtraSubs(id);
           }
           emitPosts();
         },
@@ -466,8 +535,6 @@ export function useSharedAnnouncements(db: Firestore, classId: string, enabled: 
       sharedAnnouncementLinksCol(db, classId),
       { includeMetadataChanges: true },
       (snap) => {
-        // Wait until a newly created link doc is committed on the server before attaching a
-        // per-doc listener to /sharedAnnouncements/{id} to avoid a racing PERMISSION_DENIED.
         const activeIds = new Set(snap.docs.filter((d) => !d.metadata.hasPendingWrites).map((d) => d.id));
         for (const [id, unsub] of postUnsubs) {
           if (!activeIds.has(id)) {
@@ -481,8 +548,16 @@ export function useSharedAnnouncements(db: Firestore, classId: string, enabled: 
             retryCounts.delete(id);
             voteUnsubs.get(id)?.();
             voteUnsubs.delete(id);
+            seenUnsubs.get(id)?.();
+            seenUnsubs.delete(id);
             postsMap.delete(id);
             setVotesByPost((prev) => {
+              if (!(id in prev)) return prev;
+              const next = { ...prev };
+              delete next[id];
+              return next;
+            });
+            setSeenByPost((prev) => {
               if (!(id in prev)) return prev;
               const next = { ...prev };
               delete next[id];
@@ -498,8 +573,9 @@ export function useSharedAnnouncements(db: Firestore, classId: string, enabled: 
         emitPosts();
       },
       () => {
-        setPosts([]);
+        setRawPosts([]);
         setVotesByPost({});
+        setSeenByPost({});
       },
     );
 
@@ -508,9 +584,28 @@ export function useSharedAnnouncements(db: Firestore, classId: string, enabled: 
       unsubLinks();
       for (const unsub of postUnsubs.values()) unsub();
       for (const unsub of voteUnsubs.values()) unsub();
+      for (const unsub of seenUnsubs.values()) unsub();
       for (const timer of retryTimers.values()) clearTimeout(timer);
     };
-  }, [db, classId, enabled, loadVotes]);
+  }, [db, classId, enabled, loadExtras]);
 
-  return useMemo(() => ({ posts, votesByPost }), [posts, votesByPost]);
+  const posts = useMemo(
+    () =>
+      rawPosts
+        .map((p) => {
+          const ownLink = p.linkedClasses?.[classId];
+          const hostCourseName = p.hostClassId ? p.linkedClasses?.[p.hostClassId]?.courseName : undefined;
+          const courseId =
+            ownLink?.courseId !== undefined
+              ? ownLink.courseId
+              : p.hostClassId && p.hostClassId !== classId && hostCourseName
+                ? matchCourseByName(hostCourseName, localCourses)
+                : '';
+          return { ...p, courseId };
+        })
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAtMillis - a.createdAtMillis),
+    [rawPosts, classId, localCourses],
+  );
+
+  return useMemo(() => ({ posts, votesByPost, seenByPost }), [posts, votesByPost, seenByPost]);
 }

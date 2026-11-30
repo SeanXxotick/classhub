@@ -17,6 +17,7 @@ import {
   deletePoll,
   setPollClosed,
   updatePoll,
+  updateSharedPollLocalTag,
   type Poll,
   type PollVote,
 } from '../../data/polls';
@@ -69,6 +70,7 @@ export function PollsView({ state, polls, votes }: { state: ClassState; polls: P
   const [tag, setTag] = useState('*');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<{ poll: Poll; hasVotes: boolean } | null>(null);
+  const [taggingShared, setTaggingShared] = useState<Poll | null>(null);
   const [deleting, setDeleting] = useState<Poll | null>(null);
   const run = useRun();
 
@@ -101,6 +103,7 @@ export function PollsView({ state, polls, votes }: { state: ClassState; polls: P
           votes={votes.filter((v) => v.pollId === poll.id)}
           manage={manage}
           onEdit={(hasVotes) => setEditing({ poll, hasVotes })}
+          onChangeTag={() => setTaggingShared(poll)}
           onToggleClosed={() => {
             const currentlyOpen = isPollOpen(poll, Date.now());
             run(
@@ -120,6 +123,7 @@ export function PollsView({ state, polls, votes }: { state: ClassState; polls: P
           onClose={() => setEditing(null)}
         />
       )}
+      {taggingShared && <SharedPollTagDialog state={state} poll={taggingShared} onClose={() => setTaggingShared(null)} />}
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.question}"?`}
@@ -144,6 +148,7 @@ function PollCard({
   votes,
   manage,
   onEdit,
+  onChangeTag,
   onToggleClosed,
   onDelete,
 }: {
@@ -152,6 +157,7 @@ function PollCard({
   votes: PollVote[];
   manage: boolean;
   onEdit: (hasVotes: boolean) => void;
+  onChangeTag: () => void;
   onToggleClosed: () => void;
   onDelete: () => void;
 }) {
@@ -259,6 +265,7 @@ function PollCard({
             title={poll.question}
             items={[
               manage && isHost && { label: 'Edit poll', icon: 'edit', onClick: () => onEdit(tally.totalVoters > 0) },
+              manage && !isHost && state.courses.length > 0 && { label: 'Change course tag', icon: 'edit', onClick: onChangeTag },
               manage && { label: open ? 'Close poll' : 'Reopen poll', icon: 'lock', onClick: onToggleClosed },
               manage && isHost && { label: 'Delete', icon: 'trash', danger: true, onClick: onDelete },
             ]}
@@ -401,6 +408,7 @@ function NewPollDialog({ state, onClose }: { state: ClassState; onClose: () => v
           question,
           options,
           courseId,
+          courseName: state.courses.find((c) => c.id === courseId)?.name ?? '',
           multi,
           maxChoices,
           anonymous,
@@ -585,6 +593,7 @@ function EditPollDialog({
           question,
           options,
           courseId,
+          courseName: state.courses.find((c) => c.id === courseId)?.name ?? '',
           multi,
           maxChoices,
           closesAtMillis,
@@ -678,6 +687,41 @@ function EditPollDialog({
         )}
         <Field label="Close automatically after (optional)">
           <input type="date" min={toManilaDateInput(Date.now())} value={closeDate} onChange={(e) => setCloseDate(e.target.value)} />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function SharedPollTagDialog({ state, poll, onClose }: { state: ClassState; poll: Poll; onClose: () => void }) {
+  const run = useRun();
+  const [courseId, setCourseId] = useState(poll.courseId);
+  return (
+    <Dialog
+      title="Course tag for this class"
+      onClose={run.busy ? () => undefined : onClose}
+      actions={
+        <>
+          <button type="button" className="btn text" disabled={run.busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn solid"
+            disabled={run.busy}
+            onClick={() => run('Course tag updated.', () => updateSharedPollLocalTag(db, state.classId, poll, courseId), onClose)}
+          >
+            Save
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          {`Pick which course in ${state.room?.name || 'this class'} this shared poll applies to.`}
+        </p>
+        <Field label="Course tag">
+          <TagSelect state={state} value={courseId} onChange={setCourseId} label="Course tag" />
         </Field>
       </div>
     </Dialog>

@@ -23,6 +23,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { newId, nowMillis } from './dataEnv';
+import { matchCourseByName } from '../domain/courseMatch';
 import { UserError } from './errors';
 import { commitLogged, logToBatch } from './history';
 import { fromDoc, useQueryList } from './live';
@@ -38,6 +39,8 @@ export interface SharedPollClassLink {
   name: string;
   tag: string;
   courseId?: string;
+  /** Host course name for automatic soft matching in partner classes. */
+  courseName?: string;
   accentColor?: string;
 }
 
@@ -120,6 +123,7 @@ export interface NewPollInput {
   question: string;
   options: string[];
   courseId: string;
+  courseName?: string;
   multi: boolean;
   maxChoices: number;
   anonymous: boolean;
@@ -152,11 +156,13 @@ export async function createPoll(db: Firestore, actorUid: string, classId: strin
     const hostName = (input.hostClassName ?? '').trim().slice(0, 100) || 'Host class';
     const hostTag = (input.hostTag ?? '').trim().slice(0, 24) || hostName.slice(0, 24);
     const linkedClassIds = [classId, ...partners.map((p) => p.partnerClassId)];
+    const hostCourseName = input.courseId ? (input.courseName ?? '').trim().slice(0, 100) : '';
     const linkedClasses: Record<string, SharedPollClassLink> = {
       [classId]: {
         name: hostName,
         tag: hostTag,
-        ...(input.courseId ? { courseId: input.courseId } : {}),
+        courseId: input.courseId,
+        ...(hostCourseName ? { courseName: hostCourseName } : {}),
         ...(input.hostAccentColor ? { accentColor: input.hostAccentColor } : {}),
       },
     };
@@ -318,6 +324,7 @@ export async function updatePoll(
     question: string;
     options: string[];
     courseId: string;
+    courseName?: string;
     multi: boolean;
     maxChoices: number;
     closesAtMillis: number;
@@ -332,8 +339,9 @@ export async function updatePoll(
   const target = poll.shared ? sharedPollRef(db, poll.id) : doc(pollsCol(db, classId), poll.id);
   if (poll.shared) {
     const curLink = poll.linkedClasses?.[classId];
+    const courseName = input.courseId ? (input.courseName ?? '').trim().slice(0, 100) : '';
     const ownLink: unknown[] = curLink
-      ? [new FieldPath('linkedClasses', classId), { ...curLink, courseId: input.courseId }]
+      ? [new FieldPath('linkedClasses', classId), { ...curLink, courseId: input.courseId, courseName }]
       : [];
     await explainRefusal(db, classId, () =>
       commitLogged(
@@ -368,6 +376,22 @@ export async function updatePoll(
       (b) => b.update(target, patch),
     ),
   );
+}
+
+/** Sets this class's own course tag on a shared poll (host or partner officer). */
+export async function updateSharedPollLocalTag(
+  db: Firestore,
+  classId: string,
+  poll: Poll,
+  courseId: string,
+): Promise<void> {
+  const curLink = poll.linkedClasses?.[classId];
+  if (!curLink) return;
+  await explainRefusal(db, classId, () => {
+    const b = writeBatch(db);
+    b.update(sharedPollRef(db, poll.id), new FieldPath('linkedClasses', classId), { ...curLink, courseId });
+    return b.commit();
+  });
 }
 
 /** Closes or reopens a poll (ANNOUNCEMENTS_MANAGE). Reopening past a close date clears the close date. */
@@ -469,14 +493,24 @@ export const useMyBallots = (db: Firestore, classId: string, uid: string, enable
     (d) => fromDoc(newPollVote({}), d),
   );
 
-/** Live cross-class shared polls linked to `classId`, plus their votes/ballots when `loadVotes` is true. */
-export function useSharedPolls(db: Firestore, classId: string, uid: string, enabled: boolean, loadVotes: boolean) {
-  const [polls, setPolls] = useState<Poll[]>([]);
+/**
+ * Live cross-class shared polls linked to `classId`, plus their votes/ballots when `loadVotes` is true.
+ * Automatically soft-matches the host's course tag to `localCourses` unless this class explicitly set one.
+ */
+export function useSharedPolls(
+  db: Firestore,
+  classId: string,
+  uid: string,
+  enabled: boolean,
+  loadVotes: boolean,
+  localCourses: { id: string; name: string }[] = [],
+) {
+  const [rawPolls, setRawPolls] = useState<Poll[]>([]);
   const [votesByPoll, setVotesByPoll] = useState<Record<string, PollVote[]>>({});
 
   useEffect(() => {
     if (!enabled || !classId) {
-      setPolls([]);
+      setRawPolls([]);
       setVotesByPoll({});
       return;
     }
@@ -490,7 +524,7 @@ export function useSharedPolls(db: Firestore, classId: string, uid: string, enab
 
     const emitPolls = () => {
       if (disposed) return;
-      setPolls(Array.from(pollsMap.values()).sort((a, b) => b.createdAtMillis - a.createdAtMillis));
+      setRawPolls(Array.from(pollsMap.values()));
     };
 
     const syncVoteSub = (pollId: string, anonymous: boolean) => {
@@ -604,7 +638,7 @@ export function useSharedPolls(db: Firestore, classId: string, uid: string, enab
         emitPolls();
       },
       () => {
-        setPolls([]);
+        setRawPolls([]);
         setVotesByPoll({});
       },
     );
@@ -617,6 +651,24 @@ export function useSharedPolls(db: Firestore, classId: string, uid: string, enab
       for (const timer of retryTimers.values()) clearTimeout(timer);
     };
   }, [db, classId, uid, enabled, loadVotes]);
+
+  const polls = useMemo(
+    () =>
+      rawPolls
+        .map((p) => {
+          const ownLink = p.linkedClasses?.[classId];
+          const hostCourseName = p.hostClassId ? p.linkedClasses?.[p.hostClassId]?.courseName : undefined;
+          const courseId =
+            ownLink?.courseId !== undefined
+              ? ownLink.courseId
+              : p.hostClassId && p.hostClassId !== classId && hostCourseName
+                ? matchCourseByName(hostCourseName, localCourses)
+                : '';
+          return { ...p, courseId };
+        })
+        .sort((a, b) => b.createdAtMillis - a.createdAtMillis),
+    [rawPolls, classId, localCourses],
+  );
 
   // The same array until a vote changes, so screens that memoize on it do not recount every poll each render.
   const votes = useMemo(() => Object.values(votesByPoll).flat(), [votesByPoll]);

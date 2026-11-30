@@ -77,6 +77,7 @@ import {
   addSharedComment,
   createSharedAnnouncement,
   deleteSharedAnnouncement,
+  markSharedSeen,
   removeSharedComment,
   setSharedVote,
   updateSharedAnnouncement,
@@ -516,10 +517,16 @@ function classTintStyle(state: ClassState, classId: string, storedAccent?: strin
   return { '--tag-color': hexColor(raw) } as CSSProperties;
 }
 
+function eligibleMembersForCourse(members: ClassState['members'], courseId: string) {
+  return courseId
+    ? members.filter((m) => !m.excludedCourseIds.includes(courseId))
+    : members.filter((m) => !m.irregular);
+}
+
 export function NewsTab({ state }: { state: ClassState }) {
   const manage = state.can('ANNOUNCEMENTS_MANAGE');
   const localPosts = useAnnouncements(db, state.classId, true).data;
-  const sharedAnnouncements = useSharedAnnouncements(db, state.classId, true, true);
+  const sharedAnnouncements = useSharedAnnouncements(db, state.classId, true, true, state.courses);
   const rawPosts = useMemo(() => {
     if (!localPosts) return sharedAnnouncements.posts.length > 0 ? sharedAnnouncements.posts : undefined;
     return [...localPosts, ...sharedAnnouncements.posts].sort(
@@ -546,7 +553,7 @@ export function NewsTab({ state }: { state: ClassState }) {
   const loadedAuthors = useForumAuthors(db, state.classId, state.myUid, manage, true).data;
   const authors = loadedAuthors ?? [];
   const localPolls = usePolls(db, state.classId, true).data;
-  const sharedPolls = useSharedPolls(db, state.classId, state.myUid, true, true);
+  const sharedPolls = useSharedPolls(db, state.classId, state.myUid, true, true, state.courses);
   const polls = useMemo(() => {
     if (!localPolls) return sharedPolls.polls.length > 0 ? sharedPolls.polls : undefined;
     return [...localPolls, ...sharedPolls.polls].sort((a, b) => b.createdAtMillis - a.createdAtMillis);
@@ -601,6 +608,40 @@ export function NewsTab({ state }: { state: ClassState }) {
     if (unseen) markSeen(db, state.classId, state.myUid, unseen.split(',')).catch(() => {});
   }, [unseen, state.classId, state.myUid]);
 
+  // Also record cross-class seen entries for shared announcements this member is eligible to see.
+  const markedSharedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (inForum || inPolls || !state.me) return;
+    const myName = listName(state.me);
+    for (const p of sharedAnnouncements.posts) {
+      if (!state.takes(p.courseId)) continue;
+      const existing = sharedAnnouncements.seenByPost[p.id];
+      if (!existing || existing.some((e) => e.uid === state.myUid)) continue;
+      const key = `${state.classId}:${p.id}`;
+      if (markedSharedRef.current.has(key)) continue;
+      markedSharedRef.current.add(key);
+      const myTag = p.linkedClasses?.[state.classId]?.tag ?? guessSectionTag(state.room?.name ?? '');
+      void markSharedSeen(db, p.id, { uid: state.myUid, name: myName, classId: state.classId, tag: myTag }).catch(() => {
+        markedSharedRef.current.delete(key);
+      });
+    }
+  }, [inForum, inPolls, state, sharedAnnouncements.posts, sharedAnnouncements.seenByPost]);
+
+  // Keep this class's eligible member count synced on shared announcements so all linked classes see accurate totals.
+  const syncedEligibleRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => {
+    if (!manage) return;
+    for (const p of sharedAnnouncements.posts) {
+      const ownLink = p.linkedClasses?.[state.classId];
+      if (!ownLink) continue;
+      const expected = eligibleMembersForCourse(state.members, p.courseId).length;
+      if (ownLink.eligibleCount === expected) continue;
+      if (syncedEligibleRef.current.get(p.id) === expected) continue;
+      syncedEligibleRef.current.set(p.id, expected);
+      void updateSharedAnnouncementLocalLink(db, state.myUid, state.classId, p, { eligibleCount: expected }).catch(() => undefined);
+    }
+  }, [manage, state.classId, state.myUid, state.members, sharedAnnouncements.posts]);
+
   const switcher = (
     <div className="ch-segmented ch-full news-switch" role="group" aria-label="News">
       <button type="button" className={!inForum && !inPolls ? 'ch-selected' : ''} aria-pressed={!inForum && !inPolls} onClick={showAnnouncements}>
@@ -648,7 +689,60 @@ export function NewsTab({ state }: { state: ClassState }) {
     );
   }
 
-  const seenBy = (id: string) => seen.filter((s) => s.announcements[id] && state.members.some((m) => m.id === s.id)).length;
+  const seenStatsOf = (p: Announcement) => {
+    const ownEligible = byLastName(eligibleMembersForCourse(state.members, p.courseId));
+    const ownEligibleMap = new Map(ownEligible.map((m) => [m.id, m]));
+    const ownLocalSeenIds = new Set(seen.filter((s) => s.announcements[p.id] && ownEligibleMap.has(s.id)).map((s) => s.id));
+    if (!p.shared) {
+      return {
+        label: `${ownLocalSeenIds.size} of ${ownEligible.length}`,
+        ownEligible,
+        ownSeenIds: ownLocalSeenIds,
+        allViewers: ownEligible
+          .filter((m) => ownLocalSeenIds.has(m.id))
+          .map((m) => ({ uid: m.id, name: listName(m), classId: state.classId, tag: '' })),
+        perClass: [] as { classId: string; name: string; tag: string; seen: number; eligible?: number; accentColor?: string }[],
+      };
+    }
+    const ownTag = p.linkedClasses?.[state.classId]?.tag ?? guessSectionTag(state.room?.name ?? '');
+    const viewerMap = new Map<string, { uid: string; name: string; classId: string; tag: string }>();
+    for (const e of sharedAnnouncements.seenByPost[p.id] ?? []) {
+      if (e.classId === state.classId && !ownEligibleMap.has(e.uid)) continue;
+      const local = ownEligibleMap.get(e.uid);
+      viewerMap.set(e.uid, {
+        uid: e.uid,
+        name: local ? listName(local) : e.name || 'Classmate',
+        classId: e.classId || state.classId,
+        tag: e.tag || (e.classId ? p.linkedClasses?.[e.classId]?.tag ?? '' : ''),
+      });
+    }
+    for (const uid of ownLocalSeenIds) {
+      if (viewerMap.has(uid)) continue;
+      const m = ownEligibleMap.get(uid);
+      if (m) viewerMap.set(uid, { uid, name: listName(m), classId: state.classId, tag: ownTag });
+    }
+    const allViewers = Array.from(viewerMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const ownSeenIds = new Set<string>(ownLocalSeenIds);
+    for (const v of allViewers) if (ownEligibleMap.has(v.uid)) ownSeenIds.add(v.uid);
+    const linkedIds = p.linkedClassIds ?? [state.classId];
+    const perClass = linkedIds.map((cid, idx) => {
+      const link = p.linkedClasses?.[cid];
+      const count = cid === state.classId ? ownSeenIds.size : allViewers.filter((v) => v.classId === cid).length;
+      const eligible = cid === state.classId ? ownEligible.length : link?.eligibleCount;
+      return {
+        classId: cid,
+        name: link?.name ?? cid,
+        tag: link?.tag ?? `S${idx + 1}`,
+        seen: count,
+        eligible,
+        accentColor: link?.accentColor,
+      };
+    });
+    const allCountsKnown = perClass.every((c) => typeof c.eligible === 'number');
+    const totalEligible = allCountsKnown ? perClass.reduce((sum, c) => sum + (c.eligible ?? 0), 0) : null;
+    const label = totalEligible !== null ? `${allViewers.length} of ${totalEligible}` : `${allViewers.length}`;
+    return { label, ownEligible, ownSeenIds, allViewers, perClass };
+  };
 
   return (
     <div className="stack news-feed">
@@ -680,6 +774,7 @@ export function NewsTab({ state }: { state: ClassState }) {
         const authorFallback =
           p.createdByName || (hostLink ? `${hostLink.name} officer` : 'A former member');
         const showHostTag = !!p.shared && !state.members.some((m) => m.id === p.createdByUid) && !!hostLink?.tag;
+        const seenStats = seenStatsOf(p);
         return (
           <Card key={p.id}>
             <div className="stack" style={{ gap: 8 }}>
@@ -758,7 +853,7 @@ export function NewsTab({ state }: { state: ClassState }) {
                   <Icon name="eye" size={16} />
                   <span>
                     <span className="seen-word">Seen by </span>
-                    {`${seenBy(p.id)} of ${state.members.length}`}
+                    {seenStats.label}
                   </span>
                 </button>
               </div>
@@ -769,37 +864,71 @@ export function NewsTab({ state }: { state: ClassState }) {
       })}
       {editing && <PostDialog state={state} post={editing} onClose={() => setEditing(null)} />}
       {taggingShared && <SharedAnnouncementTagDialog state={state} post={taggingShared} onClose={() => setTaggingShared(null)} />}
-      {seenOf && (
-        <Dialog
-          title="Seen by"
-          onClose={() => setSeenOf(null)}
-          actions={
-            <button className="btn text" onClick={() => setSeenOf(null)}>
-              Close
-            </button>
-          }
-        >
-          <p className="small muted" style={{ marginTop: 0 }}>{seenOf.title}</p>
-          {[true, false].map((did) => {
-            const eligible = byLastName(
-              seenOf.courseId
-                ? state.members.filter((m) => !m.excludedCourseIds.includes(seenOf.courseId))
-                : state.members.filter((m) => !m.irregular),
-            );
-            const list = eligible.filter((m) => !!seen.find((x) => x.id === m.id)?.announcements[seenOf.id] === did);
-            return (
-              list.length > 0 && (
-                <Card flush key={String(did)}>
-                  <DayHeader>{did ? `Seen (${list.length})` : `Not yet (${list.length})`}</DayHeader>
-                  {list.map((m) => (
+      {seenOf && (() => {
+        const stats = seenStatsOf(seenOf);
+        const notYet = stats.ownEligible.filter((m) => !stats.ownSeenIds.has(m.id));
+        return (
+          <Dialog
+            title="Seen by"
+            onClose={() => setSeenOf(null)}
+            actions={
+              <button className="btn text" onClick={() => setSeenOf(null)}>
+                Close
+              </button>
+            }
+          >
+            <div className="stack">
+              <p className="small muted" style={{ margin: 0 }}>{seenOf.title}</p>
+              {seenOf.shared && stats.perClass.length > 0 && (
+                <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                  {stats.perClass.map((c) => (
+                    <span
+                      key={c.classId}
+                      className="grp-sec-tag"
+                      style={classTintStyle(state, c.classId, c.accentColor)}
+                    >
+                      {typeof c.eligible === 'number' ? `${c.tag}: ${c.seen} of ${c.eligible}` : `${c.tag}: ${c.seen} seen`}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {stats.allViewers.length > 0 && (
+                <Card flush>
+                  <DayHeader>{`Seen (${stats.allViewers.length})`}</DayHeader>
+                  {stats.allViewers.map((v) => (
+                    <ListRow
+                      key={v.uid}
+                      title={
+                        <span className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                          <span>{v.name}</span>
+                          {seenOf.shared && v.tag && (
+                            <span
+                              className="grp-sec-tag"
+                              style={classTintStyle(state, v.classId, seenOf.linkedClasses?.[v.classId]?.accentColor)}
+                            >
+                              {v.tag}
+                            </span>
+                          )}
+                        </span>
+                      }
+                    />
+                  ))}
+                </Card>
+              )}
+              {notYet.length > 0 && (
+                <Card flush>
+                  <DayHeader>
+                    {seenOf.shared ? `Not yet in ${state.room?.name || 'this class'} (${notYet.length})` : `Not yet (${notYet.length})`}
+                  </DayHeader>
+                  {notYet.map((m) => (
                     <ListRow key={m.id} title={listName(m)} />
                   ))}
                 </Card>
-              )
-            );
-          })}
-        </Dialog>
-      )}
+              )}
+            </div>
+          </Dialog>
+        );
+      })()}
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.title}"?`}
@@ -1125,7 +1254,11 @@ function SharedAnnouncementTagDialog({ state, post, onClose }: { state: ClassSta
             onClick={() =>
               run(
                 'Course tag updated.',
-                () => updateSharedAnnouncementLocalLink(db, state.myUid, state.classId, post, { courseId }),
+                () =>
+                  updateSharedAnnouncementLocalLink(db, state.myUid, state.classId, post, {
+                    courseId,
+                    eligibleCount: eligibleMembersForCourse(state.members, courseId).length,
+                  }),
                 onClose,
               )
             }
@@ -1182,6 +1315,8 @@ function PostDialog({ state, post, onClose }: { state: ClassState; post: Announc
             pinned,
             commentsOff: !comments,
             courseId,
+            courseName: course?.name ?? '',
+            eligibleCount: eligibleMembersForCourse(state.members, courseId).length,
             actorName,
             partnerClasses: selectedPartners,
             notifyOwnClass,
@@ -1204,6 +1339,8 @@ function PostDialog({ state, post, onClose }: { state: ClassState; post: Announc
             pinned,
             commentsOff: !comments,
             courseId,
+            courseName: course?.name ?? '',
+            eligibleCount: eligibleMembersForCourse(state.members, courseId).length,
           }),
         onClose,
       );

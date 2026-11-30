@@ -2493,10 +2493,16 @@ async function main() {
     // Untrusted outsider cannot create a link in grp2 or read sa1.
     await assertFails(setDoc(doc(db('xmayor'), 'classes/grp2/sharedAnnouncementLinks/sa_evil'), { postId: 'sa_evil', fromClassId: 'elsewhere', linkedAtMillis: now() }));
     await assertFails(getDoc(doc(db('eve'), 'sharedAnnouncements/sa1')));
-    // Partner student pam reads, votes, and comments (cannot spoof name/tag).
+    // Partner student pam reads, votes, marks seen, and comments (cannot spoof name/tag).
     await assertSucceeds(getDoc(doc(db('pam'), 'sharedAnnouncements/sa1')));
     await assertSucceeds(setDoc(doc(db('pam'), 'sharedAnnouncements/sa1/votes/pam'), { marks: { sa1: 1 } }));
     await assertFails(setDoc(doc(db('eve'), 'sharedAnnouncements/sa1/votes/eve'), { marks: { sa1: 1 } }));
+    await assertFails(setDoc(doc(db('pam'), 'sharedAnnouncements/sa1/seen/pam'), { uid: 'pam', name: 'Pam', classId: 'grp2', tag: 'G1', seenAtMillis: now() }));
+    await assertSucceeds(setDoc(doc(db('pam'), 'sharedAnnouncements/sa1/seen/pam'), { uid: 'pam', name: 'Pam', classId: 'grp2', tag: 'G2', seenAtMillis: now() }));
+    await assertFails(setDoc(doc(db('eve'), 'sharedAnnouncements/sa1/seen/eve'), { uid: 'eve', name: 'Eve', classId: 'grp2', tag: 'G2', seenAtMillis: now() }));
+    // Partner officer can also set their own class's course tag on a shared poll, but not host's.
+    await assertSucceeds(updateDoc(doc(db('pmayor'), 'sharedPolls/sp_open'), { 'linkedClasses.grp2': { name: 'G2', tag: 'G2', courseId: 'math' } }));
+    await assertFails(updateDoc(doc(db('pmayor'), 'sharedPolls/sp_open'), { 'linkedClasses.grp': { name: 'G1', tag: 'G1', courseId: 'hacked' } }));
     const pamDb = db('pam');
     const badComment = writeBatch(pamDb);
     badComment.set(doc(pamDb, 'sharedAnnouncements/sa1/comments/c_bad'), {
@@ -2519,6 +2525,7 @@ async function main() {
     await assertSucceeds(updateDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1'), { title: 'Joint orientation (updated)', editedAtMillis: now() }));
     await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1/comments/c1')));
     await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1/votes/pam')));
+    await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1/seen/pam')));
     await assertSucceeds(deleteDoc(doc(db('gmayor'), 'sharedAnnouncements/sa1')));
     await assertSucceeds(deleteDoc(doc(db('gmayor'), 'classes/grp2/sharedAnnouncementLinks/sa1')));
   });

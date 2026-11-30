@@ -118,10 +118,10 @@ function ClassScreen() {
   const seen = useTabsSeen(db, state.myUid, state.classId);
   const newsOn = hasMe && tabs.some((t) => t.id === 'NEWS');
   const localPosts = useAnnouncements(db, state.classId, newsOn).data ?? [];
-  const sharedAnnouncements = useSharedAnnouncements(db, state.classId, newsOn, false);
+  const sharedAnnouncements = useSharedAnnouncements(db, state.classId, newsOn, false, state.courses);
   const posts = [...localPosts, ...sharedAnnouncements.posts];
   const localPolls = usePolls(db, state.classId, newsOn).data ?? [];
-  const sharedPolls = useSharedPolls(db, state.classId, state.myUid, newsOn, false);
+  const sharedPolls = useSharedPolls(db, state.classId, state.myUid, newsOn, false, state.courses);
   const allPolls = [...localPolls, ...sharedPolls.polls];
   const groupings = useGroupings(db, state.classId, hasMe).data ?? [];
   const groupActions = groupingAttentionCount(groupings, state.myUid, state.can('MEMBERS_MANAGE'), state.takes);

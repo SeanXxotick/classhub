@@ -564,9 +564,9 @@ service cloud.firestore {
         && request.resource.data.linkedClasses is map;
       allow update: if signedIn() && (
         // Host officer edits announcement content, comments toggle, or own class link.
-        (can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE')
+        (changesOnly(['title', 'body', 'pinned', 'commentsOff', 'editedAtMillis', 'linkedClasses'])
+          && can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE')
           && isOpen(resource.data.hostClassId)
-          && changesOnly(['title', 'body', 'pinned', 'commentsOff', 'editedAtMillis', 'linkedClasses'])
           && isFilled(request.resource.data.title, 120)
           && isText(request.resource.data.body, 4000)
           && request.resource.data.pinned is bool
@@ -575,17 +575,16 @@ service cloud.firestore {
           && request.resource.data.linkedClasses is map
           && request.resource.data.linkedClasses.keys().hasOnly(resource.data.linkedClasses.keys())
           && resource.data.linkedClasses.keys().hasOnly(request.resource.data.linkedClasses.keys()))
-        // Any linked class officer may pin/unpin or set their own class's course tag.
-        || (isSharedPollManager(resource.data.linkedClassIds)
-          && changesOnly(['linkedClasses'])
+        // Any linked class officer may pin/unpin, set their own class's course tag, or sync eligibleCount.
+        || (changesOnly(['linkedClasses'])
           && request.resource.data.linkedClasses is map
           && request.resource.data.linkedClasses.keys().hasOnly(resource.data.linkedClasses.keys())
           && resource.data.linkedClasses.keys().hasOnly(request.resource.data.linkedClasses.keys())
           && onlyOwnLinkedClassChanged(resource.data.linkedClasses, request.resource.data.linkedClasses, resource.data.linkedClassIds))
         // Any member of a linked class raises commentCount by 1 in the same batch that adds their comment.
-        || (isSharedGroupingMember(resource.data.linkedClassIds)
+        || (changesOnly(['commentCount', 'lastCommentId'])
           && resource.data.get('commentsOff', false) == false
-          && changesOnly(['commentCount', 'lastCommentId'])
+          && isSharedGroupingMember(resource.data.linkedClassIds)
           && request.resource.data.commentCount == resource.data.get('commentCount', 0) + 1
           && request.resource.data.lastCommentId is string
           && !exists(sharedCommentPath(postId, request.resource.data.lastCommentId))
@@ -634,6 +633,22 @@ service cloud.firestore {
         allow delete: if (signedIn() && voterUid == uid())
           || (signedIn() && can(get(sharedAnnouncementPath(postId)).data.hostClassId, 'ANNOUNCEMENTS_MANAGE'));
       }
+
+      match /seen/{viewerUid} {
+        allow read: if isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds);
+        allow create, update: if isSharedGroupingMember(get(sharedAnnouncementPath(postId)).data.linkedClassIds)
+          && viewerUid == uid()
+          && request.resource.data.keys().hasAll(['uid', 'name', 'classId', 'tag', 'seenAtMillis'])
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'classId', 'tag', 'seenAtMillis'])
+          && request.resource.data.uid == uid()
+          && request.resource.data.classId in get(sharedAnnouncementPath(postId)).data.linkedClassIds
+          && isMember(request.resource.data.classId)
+          && request.resource.data.tag == get(sharedAnnouncementPath(postId)).data.linkedClasses[request.resource.data.classId].tag
+          && isFilled(request.resource.data.name, 100)
+          && isRecentMillis(request.resource.data.seenAtMillis);
+        allow delete: if (signedIn() && viewerUid == uid())
+          || (signedIn() && can(get(sharedAnnouncementPath(postId)).data.hostClassId, 'ANNOUNCEMENTS_MANAGE'));
+      }
     }
 
     match /sharedPolls/{pollId} {
@@ -667,13 +682,18 @@ service cloud.firestore {
         && request.resource.data.createdByUid == uid()
         && isRecentMillis(request.resource.data.createdAtMillis);
       allow update: if signedIn() && (
-        (isSharedPollManager(resource.data.linkedClassIds)
-          && changesOnly(['closed', 'closesAtMillis'])
+        (changesOnly(['closed', 'closesAtMillis'])
+          && isSharedPollManager(resource.data.linkedClassIds)
           && request.resource.data.closed is bool
           && request.resource.data.closesAtMillis is int)
-        || (can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE')
+        || (changesOnly(['linkedClasses'])
+          && request.resource.data.linkedClasses is map
+          && request.resource.data.linkedClasses.keys().hasOnly(resource.data.linkedClasses.keys())
+          && resource.data.linkedClasses.keys().hasOnly(request.resource.data.linkedClasses.keys())
+          && onlyOwnLinkedClassChanged(resource.data.linkedClasses, request.resource.data.linkedClasses, resource.data.linkedClassIds))
+        || (changesOnly(['question', 'options', 'multi', 'maxChoices', 'closed', 'closesAtMillis', 'linkedClasses'])
+          && can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE')
           && isOpen(resource.data.hostClassId)
-          && changesOnly(['question', 'options', 'multi', 'maxChoices', 'closed', 'closesAtMillis', 'linkedClasses'])
           && isFilled(request.resource.data.question, 150)
           && request.resource.data.options is list
           && request.resource.data.options.size() >= 2
@@ -685,9 +705,9 @@ service cloud.firestore {
           && request.resource.data.closed is bool
           && request.resource.data.closesAtMillis is int
           && request.resource.data.linkedClasses is map)
-        || (isSharedGroupingMember(resource.data.linkedClassIds)
+        || (changesOnly(['tally', 'voters'])
           && resource.data.get('anonymous', false) == true
-          && changesOnly(['tally', 'voters'])
+          && isSharedGroupingMember(resource.data.linkedClassIds)
           && isSharedPollTallyMatched(pollId))
       );
       allow delete: if signedIn() && can(resource.data.hostClassId, 'ANNOUNCEMENTS_MANAGE');

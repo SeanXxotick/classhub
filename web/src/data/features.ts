@@ -121,7 +121,11 @@ export interface SharedAnnouncementClassLink {
   name: string;
   tag: string;
   courseId?: string;
+  /** Host course name for automatic soft matching in partner classes. */
+  courseName?: string;
   pinned?: boolean;
+  /** Eligible member count for this class (synced by officers for cross-class Seen by totals). */
+  eligibleCount?: number;
   accentColor?: string;
 }
 
