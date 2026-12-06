@@ -6,6 +6,7 @@ import { CONTENT_SORTS, ContentRules, type ContentFormat, type ContentSort } fro
 import { ContentIcons, IconLibrary } from '../../domain/iconStyles';
 import { IconStylePicker } from '../classroom/ManageScreens';
 import { ConfirmDialog, CourseDot, NEUTRAL_ICON, Dialog, Field, PickerField, Spinner, StyledIcon, useBack } from '../common';
+import { setShowContentIcons, showContentIcons, useSettingsVersion } from '../settings';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
 
@@ -129,12 +130,14 @@ function ContentRow({
   item,
   state,
   showCourse,
+  showIcons,
   onEdit,
   onNotice,
 }: {
   item: ContentItem;
   state: ClassState;
   showCourse: boolean;
+  showIcons: boolean;
   onEdit: ((id: string) => void) | null;
   onNotice: (message: string) => void;
 }) {
@@ -146,7 +149,7 @@ function ContentRow({
   const valid = ContentRules.isValidUrl(item.url);
   const inner = (
     <>
-      <ContentBadge item={item} format={format} room={state.room} />
+      {showIcons && <ContentBadge item={item} format={format} room={state.room} />}
       <span className="grow ellipsis-box">
         <span className="title clamp-2">{item.title}</span>
         <span className="sub ellipsis">
@@ -199,11 +202,13 @@ const WEEK_MILLIS = 7 * 24 * 3600 * 1000;
 const NEW_SECTION_MIN_ITEMS = 10;
 
 export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; onEdit: (id: string) => void; onNotice: (message: string) => void }) {
+  useSettingsVersion();
   const [query, setQuery] = useState('');
   const [courseFilter, setCourseFilter] = useState(ALL);
   const [sort, setSort] = useState<ContentSort>('NEWEST');
   const [typeFilter, setTypeFilter] = useState<string>(ALL);
   const [groupByCourse, setGroupByCourse] = useState(true);
+  const showIcons = showContentIcons();
   // Sections opened with "Show all".
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const canManage = state.can('CONTENTS_MANAGE');
@@ -259,7 +264,7 @@ export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; on
         </div>
         <div className="content-rows">
           {(folded ? items.slice(0, FOLDED_ROWS) : items).map((item) => (
-            <ContentRow key={item.id} item={item} state={state} showCourse={mixed} onEdit={canManage ? onEdit : null} onNotice={onNotice} />
+            <ContentRow key={item.id} item={item} state={state} showCourse={mixed} showIcons={showIcons} onEdit={canManage ? onEdit : null} onNotice={onNotice} />
           ))}
         </div>
         {foldable && (
@@ -313,6 +318,14 @@ export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; on
               </>
             )}
           </MenuChip>
+          <button
+            type="button"
+            className={'chip' + (!showIcons ? ' selected' : '')}
+            aria-pressed={showIcons}
+            onClick={() => setShowContentIcons(!showIcons)}
+          >
+            {showIcons ? 'Icons: On' : 'Icons: Off'}
+          </button>
         </div>
       </div>
 

@@ -101,6 +101,16 @@ export function setStartTab(classId: string, tab: string) {
 
 const accentKey = (classId: string) => `classhub.accent.${classId}`;
 const ledgerKey = (classId: string) => `classhub.ledger.${classId}`;
+const KEY_CONTENT_ICONS = 'classhub.contentIcons';
+
+/** Whether item icons are shown in the Contents tab on this device (defaults to true). */
+export function showContentIcons(): boolean {
+  return get(KEY_CONTENT_ICONS) !== '0';
+}
+
+export function setShowContentIcons(show: boolean) {
+  write(KEY_CONTENT_ICONS, show ? null : '0');
+}
 
 /** This device's own accent color for a class, or null to use the class color. */
 export function myAccent(classId: string): string | null {
