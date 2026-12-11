@@ -3254,3 +3254,16 @@ button.helpers-head {
   color: var(--ch-warning);
   border: 1px solid color-mix(in srgb, var(--ch-warning) 30%, transparent);
 }
+.meeting-overlap-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+  background: var(--ch-warning-soft);
+  color: var(--ch-warning);
+  border: 1px solid color-mix(in srgb, var(--ch-warning) 30%, transparent);
+}

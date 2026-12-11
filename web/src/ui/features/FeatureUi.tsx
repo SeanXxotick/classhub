@@ -55,7 +55,7 @@ import {
   type Meeting,
   type NoClassMark,
 } from '../../data/features';
-import { meetingPhase, type MeetingPhase } from '../../domain/meetingPhase';
+import { meetingPhase, overlappingMeetings, type MeetingPhase } from '../../domain/meetingPhase';
 import { classWeekNumber, earliestAttendanceDate } from '../../domain/classWeek';
 import { Ledger } from '../../domain/ledger';
 import { ROLE_MEMBER, byLastName, listName } from '../../data/models';
@@ -2047,7 +2047,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
         />
       )}
       {taking && <AttendanceDialog state={state} meetings={meetings} onClose={() => setTaking(false)} />}
-      {editing && <MeetingDialog state={state} meeting={editing} meetings={everyMeeting} onClose={() => setEditing(null)} />}
+      {editing && <MeetingDialog state={state} meeting={editing} meetings={everyMeeting} noClass={marks} onClose={() => setEditing(null)} />}
       {viewing && (
         <Dialog title={courseName(viewing.courseId)} onClose={() => setViewing(null)} actions={<button className="btn text" onClick={() => setViewing(null)}>Close</button>}>
           <p>{`${DAYS[viewing.dayOfWeek]}, ${clockText(viewing.startMinutes)} to ${clockText(viewing.endMinutes)}`}</p>
@@ -2061,13 +2061,14 @@ export function TimetableCard({ state }: { state: ClassState }) {
   );
 }
 
-function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassState; meeting: Meeting; meetings: Meeting[]; onClose: () => void }) {
+function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: ClassState; meeting: Meeting; meetings: Meeting[]; noClass: NoClassMark[]; onClose: () => void }) {
   const run = useRun();
   const todayKey = manilaDay(Date.now()).dateKey;
+  const isEditing = !!meeting.id;
   // A course usually has one professor: the name already saved on another meeting of the course is filled in.
   const knownInstructor = (courseId: string) =>
     courseId ? meetings.find((x) => x.courseId === courseId && x.id !== meeting.id && x.instructor)?.instructor ?? '' : '';
-  const [oneTime, setOneTime] = useState(() => isOneTimeMeeting(meeting) || state.courses.length === 0);
+  const [oneTime, setOneTime] = useState(() => (isEditing ? isOneTimeMeeting(meeting) : isOneTimeMeeting(meeting) || state.courses.length === 0));
   const [m, setM] = useState(() => ({
     ...meeting,
     instructor: meeting.id ? meeting.instructor : knownInstructor(meeting.courseId),
@@ -2076,6 +2077,7 @@ function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassStat
     takeAttendance: meeting.takeAttendance !== false,
   }));
   const [notifyStudents, setNotifyStudents] = useState(!meeting.id);
+  const [confirmWeekly, setConfirmWeekly] = useState(false);
   // Once the officer types a name, changing the course leaves it alone.
   const [typedInstructor, setTypedInstructor] = useState(false);
   const pickCourse = (courseId: string) => {
@@ -2099,6 +2101,42 @@ function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassStat
   const meetingText = (x: Meeting, isOnce = isOneTimeMeeting(x)) =>
     `${labelOf(x, isOnce)}, ${isOnce && x.dateKey ? niceDate(x.dateKey) : DAY_SHORT[x.dayOfWeek]} ${clockText(x.startMinutes)} to ${clockText(x.endMinutes)}${x.room.trim() ? `, ${x.room.trim()}` : ''}`;
   const valid = oneTime ? !!(m.dateKey && (m.courseId || m.title.trim())) : !!m.courseId;
+  const overlaps = overlappingMeetings(
+    { id: meeting.id, oneTime, dayOfWeek: m.dayOfWeek, dateKey: m.dateKey, startMinutes: m.startMinutes, endMinutes: m.endMinutes },
+    meetings,
+    noClass,
+  );
+  const doSave = () => {
+    const toSave: Meeting = oneTime
+      ? { ...m, dateKey: m.dateKey, title: m.title, takeAttendance: m.takeAttendance }
+      : { ...m, dateKey: '', title: '', takeAttendance: true };
+    const notify =
+      oneTime && !meeting.id && notifyStudents
+        ? {
+            actorUid: state.myUid,
+            title: `One-time meeting: ${labelOf(toSave, true)}`,
+            body: `${niceDate(toSave.dateKey!)} · ${clockText(toSave.startMinutes)} to ${clockText(toSave.endMinutes)}${toSave.room.trim() ? ` · ${toSave.room.trim()}` : ''}`,
+          }
+        : undefined;
+    run(
+      'Meeting saved.',
+      () =>
+        saveMeeting(
+          db,
+          state.classId,
+          toSave,
+          {
+            actorUid: state.myUid,
+            kind: meeting.id ? 'MEETING_EDITED' : 'MEETING_ADDED',
+            text: meeting.id
+              ? `Edited the timetable meeting ${meetingText(meeting)} (now ${meetingText(toSave, oneTime)})`
+              : `Added the ${oneTime ? 'one-time' : 'timetable'} meeting ${meetingText(toSave, oneTime)}`,
+          },
+          notify,
+        ),
+      onClose,
+    );
+  };
   if (confirmDelete)
     return (
       <ConfirmDialog
@@ -2116,9 +2154,24 @@ function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassStat
         }
       />
     );
+  if (confirmWeekly)
+    return (
+      <ConfirmDialog
+        title="Update every week?"
+        text={
+          overlaps.length > 0
+            ? `This changes the weekly timetable for every ${DAYS[m.dayOfWeek]} and overlaps with ${overlaps.map((x) => labelOf(x, isOneTimeMeeting(x))).join(', ')}. To move just one date, cancel and add a one-time meeting instead.`
+            : `This changes the weekly timetable for every ${DAYS[m.dayOfWeek]}. To move just one date, cancel and add a one-time meeting instead.`
+        }
+        confirm="Update every week"
+        onClose={() => setConfirmWeekly(false)}
+        onConfirm={doSave}
+      />
+    );
+  const dialogTitle = isEditing ? (oneTime ? 'Edit one-time meeting' : 'Edit weekly meeting') : 'Add meeting';
   return (
     <Dialog
-      title={meeting.id ? 'Edit meeting' : 'Add meeting'}
+      title={dialogTitle}
       onClose={onClose}
       actions={
         <>
@@ -2134,35 +2187,8 @@ function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassStat
             className="btn solid"
             disabled={!valid || run.busy}
             onClick={() => {
-              const toSave: Meeting = oneTime
-                ? { ...m, dateKey: m.dateKey, title: m.title, takeAttendance: m.takeAttendance }
-                : { ...m, dateKey: '', title: '', takeAttendance: true };
-              const notify =
-                oneTime && !meeting.id && notifyStudents
-                  ? {
-                      actorUid: state.myUid,
-                      title: `One-time meeting: ${labelOf(toSave, true)}`,
-                      body: `${niceDate(toSave.dateKey!)} · ${clockText(toSave.startMinutes)} to ${clockText(toSave.endMinutes)}${toSave.room.trim() ? ` · ${toSave.room.trim()}` : ''}`,
-                    }
-                  : undefined;
-              run(
-                'Meeting saved.',
-                () =>
-                  saveMeeting(
-                    db,
-                    state.classId,
-                    toSave,
-                    {
-                      actorUid: state.myUid,
-                      kind: meeting.id ? 'MEETING_EDITED' : 'MEETING_ADDED',
-                      text: meeting.id
-                        ? `Edited the timetable meeting ${meetingText(meeting)} (now ${meetingText(toSave, oneTime)})`
-                        : `Added the ${oneTime ? 'one-time' : 'timetable'} meeting ${meetingText(toSave, oneTime)}`,
-                    },
-                    notify,
-                  ),
-                onClose,
-              );
+              if (isEditing && !oneTime) setConfirmWeekly(true);
+              else doSave();
             }}
           >
             Save
@@ -2171,13 +2197,15 @@ function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassStat
       }
     >
       <div className="stack">
-        <Switch
-          checked={oneTime}
-          onChange={toggleOneTime}
-          disabled={state.courses.length === 0}
-          label="One-time meeting"
-          description="Scheduled on a single date outside the weekly timetable."
-        />
+        {!isEditing && (
+          <Switch
+            checked={oneTime}
+            onChange={toggleOneTime}
+            disabled={state.courses.length === 0}
+            label="One-time meeting"
+            description="Scheduled on a single date outside the weekly timetable."
+          />
+        )}
         <Field label={oneTime ? 'Course (optional)' : 'Course'}>
           <select value={m.courseId} onChange={(e) => pickCourse(e.target.value)}>
             {oneTime && <option value="">General (no course)</option>}
@@ -2244,6 +2272,14 @@ function MeetingDialog({ state, meeting, meetings, onClose }: { state: ClassStat
             label="Notify students"
             description={m.courseId ? 'Send a push notification to students taking this course.' : 'Send a push notification to regular block members.'}
           />
+        )}
+        {overlaps.length > 0 && (
+          <div className="meeting-overlap-warn" role="status">
+            <Icon name="alert" size={16} />
+            <span>
+              {`Overlaps with ${overlaps.map((x) => `${labelOf(x, isOneTimeMeeting(x))} (${clockText(x.startMinutes)} to ${clockText(x.endMinutes)})`).join(', ')}.`}
+            </span>
+          </div>
         )}
       </div>
     </Dialog>

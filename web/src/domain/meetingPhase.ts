@@ -21,3 +21,49 @@ export function meetingPhase(startMinutes: number, endMinutes: number, dayMillis
   if (minutes >= startMinutes) return 'NOW';
   return 'LATER';
 }
+
+export interface MeetingSlot {
+  id: string;
+  courseId: string;
+  dayOfWeek: number;
+  startMinutes: number;
+  endMinutes: number;
+  dateKey?: string;
+}
+
+export interface NoClassSlot {
+  dateKey: string;
+  courseId: string;
+}
+
+/**
+ * Other timetable meetings whose time overlaps the candidate slot.
+ * - For a weekly meeting: compares against other weekly meetings on the same weekday.
+ * - For a one-time meeting: compares against weekly and one-time meetings occurring on that date,
+ *   ignoring any meeting already marked "No classes" on that date.
+ */
+export function overlappingMeetings<T extends MeetingSlot>(
+  candidate: { id?: string; oneTime: boolean; dayOfWeek: number; dateKey?: string; startMinutes: number; endMinutes: number },
+  meetings: readonly T[],
+  noClass: readonly NoClassSlot[] = [],
+): T[] {
+  if (candidate.endMinutes <= candidate.startMinutes) return [];
+  const dateKey = candidate.oneTime ? (candidate.dateKey ?? '').trim() : '';
+  if (candidate.oneTime && !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return [];
+  const dow = candidate.oneTime
+    ? new Date(Date.UTC(+dateKey.slice(0, 4), +dateKey.slice(5, 7) - 1, +dateKey.slice(8, 10))).getUTCDay()
+    : candidate.dayOfWeek;
+
+  return meetings.filter((x) => {
+    if (candidate.id && x.id === candidate.id) return false;
+    if (!(candidate.startMinutes < x.endMinutes && x.startMinutes < candidate.endMinutes)) return false;
+    const xDate = (x.dateKey ?? '').trim();
+    if (candidate.oneTime) {
+      const occurs = xDate ? xDate === dateKey : x.dayOfWeek === dow;
+      if (!occurs) return false;
+      const cancelled = noClass.some((k) => k.dateKey === dateKey && (!k.courseId || (!!x.courseId && k.courseId === x.courseId)));
+      return !cancelled;
+    }
+    return !xDate && x.dayOfWeek === dow;
+  });
+}
