@@ -559,7 +559,17 @@ function ScheduleDetailsDialog({
         <DetailLine label="Type" value={kindLabel(item.kind)} width={76} />
         <DetailLine label="Course" value={course ?? 'Whole class'} width={76} />
         <DetailLine label="Due" value={`${weekdayLong(weekday(due))}, ${monthLong(dueParts.month)} ${dueParts.day}, ${dueParts.year}`} width={76} />
-        {item.note.trim() && <DetailLine label="Note" value={<LinkifiedText text={item.note} />} width={76} />}
+        {item.note.trim() && (
+          <div className="sched-note-box">
+            <div className="small bold sched-note-head">
+              <DesignIcon name="list" size={14} />
+              <span>NOTE</span>
+            </div>
+            <div className="sched-note-body">
+              <LinkifiedText text={item.note.trim()} />
+            </div>
+          </div>
+        )}
         {files.length > 0 && (
           <div className="sched-files">
             <div className="small bold muted sched-files-head">

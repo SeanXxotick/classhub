@@ -2316,6 +2316,31 @@ a.list-row:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sched-note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--outline));
+  border-left: 3px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-variant));
+}
+.sched-note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  letter-spacing: 0.05em;
+}
+.sched-note-body {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .sched-files {
   display: flex;
   flex-direction: column;
