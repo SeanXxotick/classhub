@@ -1584,6 +1584,9 @@ const DAY_MS = 86_400_000;
 
 /** The mark that cancels this meeting the next time it happens (today counts), if any. */
 function nextCancelled(meeting: Meeting, meetings: Meeting[], marks: NoClassMark[], now: number): NoClassMark | null {
+  if (isOneTimeMeeting(meeting) && meeting.dateKey) {
+    return marks.find((k) => k.dateKey === meeting.dateKey && (!k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId))) ?? null;
+  }
   const ahead = (meeting.dayOfWeek - manilaDay(now).dayOfWeek + 7) % 7;
   return meetingsOn(meetings, marks, now + ahead * DAY_MS).find((x) => x.meeting.id === meeting.id)?.cancelled ?? null;
 }
@@ -1598,6 +1601,8 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
   for (let t = week.fromMinutes; t <= week.toMinutes; t += 60) hours.push(t);
   const height = ((week.toMinutes - week.fromMinutes) / 60) * HOUR_PX;
   const hourLabel = (minutes: number) => clockText(minutes).replace(':00', '');
+  const shortMonthDay = (dateKey: string) =>
+    new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   return (
     <div className="ch-week">
       <div className="ch-week-grid" style={{ gridTemplateColumns: `34px repeat(${week.days.length}, minmax(50px, 1fr))` }}>
@@ -1618,14 +1623,22 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
           <div key={d} className={'ch-week-col' + (d === today ? ' today' : '')} style={{ height, backgroundSize: `100% ${HOUR_PX}px` }} role="group" aria-label={DAYS[d]}>
             {week.byDay[d].map((b) => {
               const m = b.item;
-              const name = course(m.courseId)?.name ?? 'Course';
+              const oneTime = isOneTimeMeeting(m);
+              const courseName = course(m.courseId)?.name;
+              const name = m.courseId
+                ? (m.title?.trim() ? `${courseName ?? 'Course'} · ${m.title.trim()}` : courseName ?? 'Course')
+                : m.title?.trim() || 'One-time meeting';
+              const shortLabel = courseName ? courseShortName(courseName) : courseShortName(name);
               const cancelled = nextCancelled(m, meetings, marks, now);
               const other = !state.takes(m.courseId);
-              // A long course name wraps over the lines left after the time, room and instructor, so those are never pushed out.
+              const dateTag = oneTime && m.dateKey ? shortMonthDay(m.dateKey) : '';
+              // A long course name wraps over the lines left after the badge, time, room and instructor, so those are never pushed out.
               const blockHeight = ((b.endMinutes - b.startMinutes) / 60) * HOUR_PX - 2;
-              const nameLines = Math.max(1, Math.floor((blockHeight - 6 - (1 + (m.room ? 1 : 0) + (m.instructor ? 1 : 0)) * 13.5) / 14.5));
+              const badgeHeight = oneTime ? 17 : 0;
+              const nameLines = Math.max(1, Math.floor((blockHeight - 6 - badgeHeight - (1 + (m.room ? 1 : 0) + (m.instructor ? 1 : 0)) * 13.5) / 14.5));
               const label = [
-                `${name}, ${DAYS[d]} ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                oneTime && m.dateKey ? `One-time meeting (${niceDate(m.dateKey)})` : '',
+                `${name}, ${oneTime && m.dateKey ? niceDate(m.dateKey) : DAYS[d]} ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
                 m.room,
                 m.instructor,
                 other ? 'Not your course' : '',
@@ -1637,21 +1650,29 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
                 <button
                   key={m.id}
                   type="button"
-                  className={'ch-week-block' + (cancelled ? ' cancelled' : '') + (other ? ' other' : '')}
+                  className={'ch-week-block' + (oneTime ? ' onetime' : '') + (cancelled ? ' cancelled' : '') + (other ? ' other' : '')}
                   title={label}
                   aria-label={label}
                   onClick={() => onOpen(m)}
-                  style={{
-                    top: ((b.startMinutes - week.fromMinutes) / 60) * HOUR_PX + 1,
-                    height: blockHeight,
-                    left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`,
-                    width: `calc(${100 / b.lanes}% - 4px)`,
-                    background: course(m.courseId)?.color || 'var(--ch-primary)',
-                  }}
+                  style={
+                    {
+                      top: ((b.startMinutes - week.fromMinutes) / 60) * HOUR_PX + 1,
+                      height: blockHeight,
+                      left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`,
+                      width: `calc(${100 / b.lanes}% - 4px)`,
+                      '--block-color': course(m.courseId)?.color || 'var(--ch-primary)',
+                    } as CSSProperties
+                  }
                 >
+                  {oneTime && (
+                    <span className="ch-week-once">
+                      <span className="full">{dateTag ? `One-time · ${dateTag}` : 'One-time'}</span>
+                      <span className="short">{dateTag || 'Once'}</span>
+                    </span>
+                  )}
                   <span className="ch-week-name" style={{ WebkitLineClamp: nameLines }}>
                     <span className="full">{name}</span>
-                    <span className="short">{courseShortName(name)}</span>
+                    <span className="short">{shortLabel}</span>
                   </span>
                   <span className="ch-week-sub">
                     <span className="full">{`${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`}</span>
@@ -1763,6 +1784,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const recurringMeetings = meetings.filter((m) => !isOneTimeMeeting(m));
   const now = useClockTick();
   const todayKey = manilaDay(now).dateKey;
+  const chartMeetings = meetings.filter((m) => !isOneTimeMeeting(m) || (m.dateKey ?? '') >= todayKey);
   // Officers who take attendance see on today's meetings whether it was taken.
   const attends = state.can('ATTENDANCE_MANAGE');
   const sheets = useAttendance(db, state.classId, attends).data;
@@ -1909,19 +1931,19 @@ export function TimetableCard({ state }: { state: ClassState }) {
               })}
             </div>
           )}
-          {fullWeek && <WeekGrid state={state} meetings={recurringMeetings} marks={marks} onOpen={manage ? setEditing : setViewing} />}
+          {fullWeek && <WeekGrid state={state} meetings={chartMeetings} marks={marks} onOpen={manage ? setEditing : setViewing} />}
           <div className="ch-row ch-wrap" style={{ padding: '4px 12px 0' }}>
             {!fullWeek && (
               <Button size="small" variant="text" icon={moreDays ? 'up' : 'down'} onClick={() => setMoreDays(!moreDays)}>
                 {moreDays ? 'Show less' : 'Show more'}
               </Button>
             )}
-            {recurringMeetings.length > 0 && (
+            {chartMeetings.length > 0 && (
               <Button size="small" variant="text" icon={fullWeek ? 'x' : 'list'} onClick={() => (setFullWeek(!fullWeek), setMoreDays(false))}>
                 {fullWeek ? 'Show today and tomorrow only' : 'Full week'}
               </Button>
             )}
-            {fullWeek && (
+            {fullWeek && recurringMeetings.length > 0 && (
               <Button size="small" variant="text" icon="download" disabled={saving} onClick={saveImage}>
                 Save as image
               </Button>
@@ -2049,8 +2071,12 @@ export function TimetableCard({ state }: { state: ClassState }) {
       {taking && <AttendanceDialog state={state} meetings={meetings} onClose={() => setTaking(false)} />}
       {editing && <MeetingDialog state={state} meeting={editing} meetings={everyMeeting} noClass={marks} onClose={() => setEditing(null)} />}
       {viewing && (
-        <Dialog title={courseName(viewing.courseId)} onClose={() => setViewing(null)} actions={<button className="btn text" onClick={() => setViewing(null)}>Close</button>}>
-          <p>{`${DAYS[viewing.dayOfWeek]}, ${clockText(viewing.startMinutes)} to ${clockText(viewing.endMinutes)}`}</p>
+        <Dialog title={meetingTitle(viewing)} onClose={() => setViewing(null)} actions={<button className="btn text" onClick={() => setViewing(null)}>Close</button>}>
+          <p>
+            {isOneTimeMeeting(viewing) && viewing.dateKey
+              ? `One-time · ${niceDate(viewing.dateKey)}, ${clockText(viewing.startMinutes)} to ${clockText(viewing.endMinutes)}`
+              : `${DAYS[viewing.dayOfWeek]}, ${clockText(viewing.startMinutes)} to ${clockText(viewing.endMinutes)}`}
+          </p>
           {viewing.room && <p>{viewing.room}</p>}
           {viewing.instructor && <p>{viewing.instructor}</p>}
           {viewingCancelled && <p className="ch-muted">{`No classes on ${niceDate(viewingCancelled.dateKey)}${viewingCancelled.reason ? `: ${viewingCancelled.reason}` : ''}`}</p>}
