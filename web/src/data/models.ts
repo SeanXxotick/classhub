@@ -311,6 +311,8 @@ export interface ScheduleItem {
   createdByUid: string;
   /** When it was added (0 for items added before 2.0.2), for the unseen count on the Schedule tab. */
   createdAtMillis: number;
+  /** Up to 5 files attached to this schedule item, stored via the files Worker. */
+  files?: ContentFile[];
 }
 
 /** Firestore: classes/{classId}/progress/{uid}. The schedule items one student marked done, with when. */
@@ -336,7 +338,7 @@ export const newRole = (r: Partial<Role>): Role => ({
 });
 
 export const newScheduleItem = (s: Partial<ScheduleItem>): ScheduleItem => ({
-  id: '', courseId: '', title: '', kind: 'DEADLINE', dueMillis: 0, status: 'PENDING', note: '', createdByUid: '', createdAtMillis: 0, ...s,
+  id: '', courseId: '', title: '', kind: 'DEADLINE', dueMillis: 0, status: 'PENDING', note: '', createdByUid: '', createdAtMillis: 0, files: [], ...s,
 });
 
 export const newContentItem = (c: Partial<ContentItem>): ContentItem => ({

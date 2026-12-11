@@ -202,13 +202,17 @@ await test('another site cannot call it from a browser', async () => {
   const ok = await fetch(`${W}/classes/${classId}/files`, { method: 'OPTIONS', headers: { Origin: APP, 'Access-Control-Request-Method': 'POST' } });
   expect(ok.status, 204, 'own site');
 });
-await test('clean-up keeps files a content item uses and removes the rest', async () => {
+await test('clean-up keeps files a content or schedule item uses and removes the rest', async () => {
   const kept = await (await up(mayor, classId, 'kept.pdf', pdf())).json();
+  const keptSchedule = await (await up(mayor, classId, 'rubric.pdf', pdf())).json();
   const loose = await (await up(mayor, classId, 'loose.pdf', pdf())).json();
   const content = { fields: { title: { stringValue: 'Handout' }, file: { mapValue: { fields: { key: { stringValue: kept.key } } } } } };
+  const sched = { fields: { title: { stringValue: 'Lab 1' }, files: { arrayValue: { values: [{ mapValue: { fields: { key: { stringValue: keptSchedule.key } } } }] } } } };
   await fetch(`${FS}/classes/${classId}/contents/files-test`, { method: 'PATCH', headers: ADMIN, body: JSON.stringify(content) });
+  await fetch(`${FS}/classes/${classId}/schedule/files-test`, { method: 'PATCH', headers: ADMIN, body: JSON.stringify(sched) });
   await fetch(`${W}/__sweep`, { method: 'POST' });
-  expect((await get(mayor, `/classes/${classId}/files/${kept.key}`)).status, 200, 'kept');
+  expect((await get(mayor, `/classes/${classId}/files/${kept.key}`)).status, 200, 'kept content');
+  expect((await get(mayor, `/classes/${classId}/files/${keptSchedule.key}`)).status, 200, 'kept schedule');
   expect((await get(mayor, `/classes/${classId}/files/${loose.key}`)).status, 404, 'loose');
 });
 await test('clean-up removes every file of a deleted class', async () => {

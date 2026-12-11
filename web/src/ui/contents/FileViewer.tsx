@@ -30,6 +30,26 @@ export function FileViewerScreen() {
   );
 }
 
+/** /class/:classId/schedule-file/:itemId/:fileKey: a file attached to a schedule item. */
+export function ScheduleFileViewerScreen() {
+  const { itemId = '', fileKey = '' } = useParams();
+  const { state } = useClass();
+  const item = state.schedule.find((s) => s.id === itemId);
+  const file = (item?.files ?? []).find((f) => f.key === fileKey);
+  if (!state.loading && (!item || !file)) {
+    return (
+      <SubPage title="File">
+        <p className="empty">This file was deleted.</p>
+      </SubPage>
+    );
+  }
+  return (
+    <SubPage title={item?.title ?? 'File'} wide>
+      {file && <FileBody key={file.key} classId={state.classId} file={file} />}
+    </SubPage>
+  );
+}
+
 function FileBody({ classId, file }: { classId: string; file: ContentFile }) {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);

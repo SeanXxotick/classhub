@@ -338,7 +338,7 @@ async function classAccess(env, token, uid, classId) {
   const permissions = (role?.permissions?.arrayValue?.values ?? []).map((v) => v.stringValue);
   const locked = role?.locked?.booleanValue === true;
   const deleting = Number(room?.deletingAtMillis?.integerValue ?? 0);
-  return { member: true, manage: locked || permissions.includes('CONTENTS_MANAGE'), open: !!room && deleting === 0 };
+  return { member: true, manage: locked || permissions.includes('CONTENTS_MANAGE') || permissions.includes('SCHEDULE_MANAGE'), open: !!room && deleting === 0 };
 }
 
 // ---------------------------------------------------------------- Daily clean-up
@@ -373,7 +373,7 @@ async function adminToken(env) {
 }
 
 /**
- * Removes files no content item uses any more (after a day, so an upload still being saved is kept),
+ * Removes files no content or schedule item uses any more (after a day, so an upload still being saved is kept),
  * and every file of a class that has been deleted.
  */
 async function sweep(env) {
@@ -409,6 +409,21 @@ async function sweep(env) {
         for (const d of page.documents ?? []) {
           const key = d.fields?.file?.mapValue?.fields?.key?.stringValue;
           if (key) keep.add(key);
+        }
+        token = page.nextPageToken ?? '';
+      } while (token);
+      token = '';
+      do {
+        const res = await fetch(`${base}/classes/${classId}/schedule?pageSize=300${token ? `&pageToken=${token}` : ''}`, { headers });
+        if (!res.ok) throw new Error(`schedule of ${classId}: ${res.status}`);
+        const page = await res.json();
+        for (const d of page.documents ?? []) {
+          const single = d.fields?.file?.mapValue?.fields?.key?.stringValue;
+          if (single) keep.add(single);
+          for (const entry of d.fields?.files?.arrayValue?.values ?? []) {
+            const key = entry?.mapValue?.fields?.key?.stringValue;
+            if (key) keep.add(key);
+          }
         }
         token = page.nextPageToken ?? '';
       } while (token);

@@ -539,7 +539,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         if (!st().can('SCHEDULE_MANAGE')) return deny('You do not have permission to manage the schedule.');
         const problem = ScheduleForms.check(item.title);
         if (problem) return deny(problem);
-        const clean = { ...item, title: item.title.trim(), note: item.note.trim() };
+        const clean = { ...item, title: item.title.trim(), note: item.note.trim(), files: (item.files ?? []).slice(0, 5) };
         if (!clean.id) {
           runAction(`Added "${clean.title}".`, onDone, async () => {
             await dataRepo.addScheduleItem(classId, { ...clean, createdByUid: uid });
@@ -552,7 +552,10 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           const day = (millis: number) => new Date(millis).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
           const moved = before && day(before.dueMillis) !== day(clean.dueMillis) ? ` (due moved from ${day(before.dueMillis)} to ${day(clean.dueMillis)})` : '';
           const renamed = before && before.title !== clean.title ? ` (now "${clean.title}")` : '';
-          const text = `Edited "${before?.title ?? clean.title}"${renamed}${moved}`;
+          const beforeKeys = (before?.files ?? []).map((f) => f.key).join(',');
+          const afterKeys = clean.files.map((f) => f.key).join(',');
+          const filesChanged = before && beforeKeys !== afterKeys ? ', with updated attachments' : '';
+          const text = `Edited "${before?.title ?? clean.title}"${renamed}${moved}${filesChanged}`;
           runAction(`Saved "${clean.title}".`, onDone, () => dataRepo.updateScheduleItem(classId, clean, { actorUid: uid, kind: 'SCHEDULE_EDITED', text }));
         }
       },
@@ -573,9 +576,10 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       deleteScheduleItem(item, onDone) {
         if (!st().can('SCHEDULE_MANAGE')) return deny('You do not have permission to manage the schedule.');
         const due = new Date(item.dueMillis).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-        runAction(`Deleted "${item.title}".`, onDone, () =>
-          dataRepo.deleteScheduleItem(classId, item.id, { actorUid: uid, kind: 'SCHEDULE_DELETED', text: `Deleted "${item.title}" (due ${due})` }),
-        );
+        runAction(`Deleted "${item.title}".`, onDone, async () => {
+          await dataRepo.deleteScheduleItem(classId, item.id, { actorUid: uid, kind: 'SCHEDULE_DELETED', text: `Deleted "${item.title}" (due ${due})` });
+          for (const f of item.files ?? []) void deleteFile(classId, f.key).catch(() => undefined);
+        });
       },
 
       // ---- Class contents ----

@@ -1714,6 +1714,24 @@ async function main() {
   await test('The Secretary manages the schedule', () =>
     assertSucceeds(updateDoc(doc(db('sec'), `classes/${CLASS}/schedule/midterm`), { status: 'CANCELLED' })));
 
+  await test('Attached files on a schedule item must have the right shape and at most 5 entries', async () => {
+    const file = (n) => ({ key: `AbCdEfGhIjKlMnOpQrS${n}`, name: `Rubric ${n}.pdf`, sizeBytes: 4000, mimeType: 'application/pdf' });
+    const item = { id: '', courseId: 'or', title: 'Lab 3', kind: 'DEADLINE', dueMillis: 5, status: 'PENDING', note: '', createdByUid: 'mayor' };
+    const put = (files) => setDoc(doc(db('mayor'), `classes/${CLASS}/schedule/lab3`), { ...item, files });
+    await assertSucceeds(put([]));
+    await assertSucceeds(put([file(1)]));
+    await assertSucceeds(put([file(1), file(2), file(3), file(4), file(5)]));
+    await assertSucceeds(updateDoc(doc(db('sec'), `classes/${CLASS}/schedule/lab3`), { files: [file(1)] }));
+    await assertFails(put([file(1), file(2), file(3), file(4), file(5), file(6)]));
+    await assertFails(put([null]));
+    await assertFails(put([{ ...file(1), key: '../other/x' }]));
+    await assertFails(put([{ ...file(1), sizeBytes: 10485761 }]));
+    await assertFails(put([{ ...file(1), extra: 1 }]));
+    await assertFails(put('not-a-list'));
+    await assertFails(setDoc(doc(db('student'), `classes/${CLASS}/schedule/lab4`), { ...item, files: [file(1)] }));
+    await assertSucceeds(deleteDoc(doc(db('mayor'), `classes/${CLASS}/schedule/lab3`)));
+  });
+
   await test('A student marks an item done for themselves (and undoes it)', async () => {
     const store = db('student');
     await assertSucceeds(setDoc(doc(store, `classes/${CLASS}/progress/student`), { done: { midterm: 123 } }, { merge: true }));

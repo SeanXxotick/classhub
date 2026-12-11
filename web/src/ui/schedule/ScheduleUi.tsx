@@ -1,6 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { newScheduleItem, SCHEDULE_KINDS, type ClassRoom, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
+import { newScheduleItem, SCHEDULE_KINDS, type ClassRoom, type ContentFile, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
+import { Icon as DesignIcon, type IconName } from '../../design/Icon';
 import { ScheduleIcons } from '../../domain/iconStyles';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { SCHEDULE_FILTERS, ScheduleForms, ScheduleView, type ScheduleFilter } from '../../domain/scheduleView';
@@ -32,6 +34,16 @@ const GREY = '#6B768A';
 
 /** Most dots shown under a day in the week strip; more items show a "+". */
 const MAX_DOTS = 3;
+/** Most file attachments allowed on one schedule item (enforced in firestore.rules too). */
+const MAX_SCHEDULE_FILES = 5;
+
+function fileIconName(file: ContentFile): IconName {
+  const view = viewOf(file);
+  if (view === 'PDF') return 'pdf';
+  if (view === 'IMAGE') return 'camera';
+  if (view === 'OFFICE') return /\.pptx?$/i.test(file.name) ? 'slides' : 'doc';
+  return 'file';
+}
 
 function statusColor(item: ScheduleItem, done: boolean, now: number): string {
   if (ScheduleLogic.isCancelled(item)) return GREY;
@@ -120,11 +132,14 @@ export function ScheduleRow({
   onClick?: () => void;
   onToggleDone?: (item: ScheduleItem, done: boolean) => void;
 }) {
+  const navigate = useNavigate();
   const done = state.myDone.has(item.id);
   const cancelled = ScheduleLogic.isCancelled(item);
   const courseDoc = state.courses.find((c) => c.id === item.courseId);
   const course = courseDoc?.name;
+  const files = item.files ?? [];
   const subtitle = [course, state.takes(item.courseId) ? null : 'Not your course', kindLabel(item.kind), showDate ? longDay(dayOf(item.dueMillis)) : null].filter(Boolean).join('  ·  ');
+  const openOnlyFile = () => navigate(`/class/${state.classId}/schedule-file/${item.id}/${files[0].key}`);
   return (
     <div className={'list-row' + (onClick ? ' clickable' : '')} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onClick()) : undefined}>
@@ -137,6 +152,29 @@ export function ScheduleRow({
           <CourseDot color={courseDoc?.color} />
           {subtitle}
         </span>
+        {files.length > 0 && (
+          <span className="sched-attach-row">
+            {files.length === 1 ? (
+              <button
+                type="button"
+                className="sched-attach-pill clickable"
+                title={`Open ${files[0].name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openOnlyFile();
+                }}
+              >
+                <DesignIcon name="paperclip" size={13} />
+                <span className="sched-attach-name">{files[0].name}</span>
+              </button>
+            ) : (
+              <span className="sched-attach-pill">
+                <DesignIcon name="paperclip" size={13} />
+                <span className="sched-attach-name">{`${files.length} files · ${files[0].name}`}</span>
+              </span>
+            )}
+          </span>
+        )}
       </span>
       <Tag text={ScheduleView.dueLabel(item, now, done)} color={statusColor(item, done, now)} />
       {onToggleDone && !cancelled && <DoneCheck done={done} title={item.title} onToggle={() => onToggleDone(item, !done)} />}
@@ -481,10 +519,12 @@ function ScheduleDetailsDialog({
   onToggleDone: (done: boolean) => void;
   onSetCancelled: (cancelled: boolean) => void;
 }) {
+  const navigate = useNavigate();
   const canManage = state.can('SCHEDULE_MANAGE');
   const done = state.myDone.has(item.id);
   const cancelled = ScheduleLogic.isCancelled(item);
   const course = state.courses.find((c) => c.id === item.courseId)?.name;
+  const files = item.files ?? [];
   const [showWho, setShowWho] = useState(false);
   const due = dayOf(item.dueMillis);
   const dueParts = parseDay(due);
@@ -520,6 +560,37 @@ function ScheduleDetailsDialog({
         <DetailLine label="Course" value={course ?? 'Whole class'} width={76} />
         <DetailLine label="Due" value={`${weekdayLong(weekday(due))}, ${monthLong(dueParts.month)} ${dueParts.day}, ${dueParts.year}`} width={76} />
         {item.note.trim() && <DetailLine label="Note" value={<LinkifiedText text={item.note} />} width={76} />}
+        {files.length > 0 && (
+          <div className="sched-files">
+            <div className="small bold muted sched-files-head">
+              <DesignIcon name="paperclip" size={13} />
+              <span>{files.length === 1 ? 'ATTACHED FILE' : `ATTACHED FILES (${files.length})`}</span>
+            </div>
+            <div className="stack" style={{ gap: 6 }}>
+              {files.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  className="sched-file-card"
+                  onClick={() => {
+                    onDismiss();
+                    navigate(`/class/${state.classId}/schedule-file/${item.id}/${f.key}`);
+                  }}
+                >
+                  <span className="sched-file-ico">
+                    <DesignIcon name={fileIconName(f)} size={18} />
+                  </span>
+                  <span className="grow sched-file-meta">
+                    <span className="semibold sched-file-name">{f.name}</span>
+                    <span className="small muted">{sizeText(f.sizeBytes)}</span>
+                  </span>
+                  <span className="small semibold sched-file-open">Open</span>
+                  <DesignIcon name="chev" size={16} className="muted" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {cancelled ? (
           <p className="semibold" style={{ color: GREY, margin: 0 }}>This was cancelled for the whole class.</p>
@@ -625,6 +696,79 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
   const [dueMillis, setDueMillis] = useState(() => existing?.dueMillis ?? noonMillis(defaultDay ?? today()));
   const [cancelled, setCancelled] = useState(existing ? ScheduleLogic.isCancelled(existing) : false);
   const [note, setNote] = useState(existing?.note ?? '');
+  const [files, setFiles] = useState<ContentFile[]>(existing?.files ?? []);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [sending, setSending] = useState('');
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const canUpload = filesEnabled || files.length > 0;
+  // Files uploaded in this form session but not saved yet; deleted on remove or if the form is left without saving.
+  const unsavedKeys = useRef<Set<string>>(new Set());
+  const left = useRef(false);
+  const discard = (key: string | null | undefined) => {
+    if (key) void deleteFile(state.classId, key).catch(() => undefined);
+  };
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      for (const key of unsavedKeys.current) discard(key);
+      unsavedKeys.current.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (filesEnabled && !usage) classUsage(state.classId).then(setUsage, () => undefined);
+  }, [state.classId, usage]);
+
+  async function pickFiles(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    const room = MAX_SCHEDULE_FILES - files.length;
+    if (room <= 0) {
+      setError(`You can attach at most ${MAX_SCHEDULE_FILES} files.`);
+      if (picker.current) picker.current.value = '';
+      return;
+    }
+    const chosen = Array.from(list).slice(0, room);
+    if (list.length > room) setError(`Only ${room} more file${room === 1 ? '' : 's'} can be attached (limit ${MAX_SCHEDULE_FILES}).`);
+    else setError(null);
+    for (const file of chosen) {
+      const problem = checkFile(file);
+      if (problem) {
+        setError(problem);
+        break;
+      }
+      setProgress(0);
+      setSending(file.name);
+      try {
+        const done = await uploadFile(state.classId, file, setProgress);
+        if (left.current) {
+          discard(done.key);
+          return;
+        }
+        unsavedKeys.current.add(done.key);
+        setFiles((prev) => [...prev, { key: done.key, name: done.name, sizeBytes: done.sizeBytes, mimeType: done.mimeType }]);
+        setUsage({ usedBytes: done.usedBytes, limitBytes: done.limitBytes });
+      } catch (e) {
+        setError((e as Error).message);
+        break;
+      } finally {
+        setProgress(null);
+        setSending('');
+      }
+    }
+    if (picker.current) picker.current.value = '';
+  }
+
+  function removeFile(target: ContentFile) {
+    setFiles((prev) => prev.filter((f) => f.key !== target.key));
+    if (unsavedKeys.current.has(target.key)) {
+      unsavedKeys.current.delete(target.key);
+      discard(target.key);
+      setUsage((u) => (u ? { ...u, usedBytes: Math.max(0, u.usedBytes - target.sizeBytes) } : u));
+    }
+  }
+
   const [pickingCourse, setPickingCourse] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -632,9 +776,11 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (progress !== null) return;
     const problem = ScheduleForms.check(title);
     setError(problem);
     if (problem) return;
+    const keptKeys = new Set(files.map((f) => f.key));
     actions.saveScheduleItem(
       newScheduleItem({
         id: existing?.id ?? '',
@@ -644,9 +790,20 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
         dueMillis,
         status: cancelled ? 'CANCELLED' : 'PENDING',
         note,
+        files,
         createdByUid: existing?.createdByUid ?? '',
+        createdAtMillis: existing?.createdAtMillis ?? 0,
       }),
-      back,
+      () => {
+        // Saved: keep uploaded files that are in the saved list and delete any old attachments that were removed.
+        for (const k of keptKeys) unsavedKeys.current.delete(k);
+        for (const k of unsavedKeys.current) discard(k);
+        unsavedKeys.current.clear();
+        for (const old of existing?.files ?? []) {
+          if (!keptKeys.has(old.key)) discard(old.key);
+        }
+        back();
+      },
     );
   }
 
@@ -681,8 +838,51 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
       <Field label="Note (optional)">
         <textarea value={note} placeholder="e.g. Covers Units 1 to 3, bring a calculator" onChange={(e) => setNote(e.target.value.slice(0, 160))} />
       </Field>
+      {canUpload && (
+        <div className="stack upload-box">
+          <span className="small semibold muted">Attachments (optional)</span>
+          <input ref={picker} type="file" accept={FILE_ACCEPT} multiple hidden onChange={(e) => void pickFiles(e.target.files)} />
+          {files.length > 0 && (
+            <div className="stack" style={{ gap: 6 }}>
+              {files.map((f) => (
+                <div key={f.key} className="sched-form-file">
+                  <span className="sched-file-ico">
+                    <DesignIcon name={fileIconName(f)} size={18} />
+                  </span>
+                  <div className="grow sched-file-meta">
+                    <div className="semibold upload-name">{f.name}</div>
+                    <div className="small muted">{sizeText(f.sizeBytes)}</div>
+                  </div>
+                  <button type="button" className="btn text small danger" disabled={busy || progress !== null} onClick={() => removeFile(f)}>
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {progress !== null ? (
+            <div className="card inset stack" style={{ gap: 8 }}>
+              <div className="small semibold upload-name">{`Uploading ${sending}… ${progress}%`}</div>
+              <div className="upload-progress">
+                <span style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          ) : (
+            filesEnabled && files.length < MAX_SCHEDULE_FILES && (
+              <button type="button" className="btn outline block" disabled={busy} onClick={() => picker.current?.click()}>
+                <DesignIcon name="paperclip" size={16} />
+                <span>{files.length === 0 ? 'Attach a file' : 'Attach another file'}</span>
+              </button>
+            )
+          )}
+          <div className="small muted">
+            {`PDF, Office files, pictures or ZIP, up to 10 MB each (max ${MAX_SCHEDULE_FILES}).`}
+            {usage && ` ${sizeText(usage.usedBytes)} of ${sizeText(usage.limitBytes)} used by this class.`}
+          </div>
+        </div>
+      )}
       {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
-      <button className="btn solid big block" type="submit" disabled={busy}>
+      <button className="btn solid big block" type="submit" disabled={busy || progress !== null}>
         {busy ? <Spinner small /> : existing ? 'Save changes' : 'Add to schedule'}
       </button>
       {existing && (

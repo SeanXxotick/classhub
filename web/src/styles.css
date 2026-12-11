@@ -2283,6 +2283,98 @@ a.list-row:hover {
   gap: 8px;
   flex-wrap: wrap;
 }
+.sched-attach-row {
+  display: flex;
+  align-items: center;
+  margin-top: 5px;
+  max-width: 100%;
+}
+.sched-attach-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.sched-attach-pill.clickable {
+  cursor: pointer;
+}
+.sched-attach-pill.clickable:hover {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.sched-attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sched-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+.sched-files-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  letter-spacing: 0.04em;
+}
+.sched-file-card,
+.sched-form-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--outline);
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  font: inherit;
+  text-align: left;
+}
+.sched-file-card {
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.sched-file-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--outline));
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-variant));
+}
+.sched-file-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.sched-file-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.sched-file-name {
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.sched-file-open {
+  flex: none;
+  color: var(--primary);
+}
 .file-view-name {
   min-width: 0;
   overflow-wrap: anywhere;
