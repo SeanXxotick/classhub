@@ -714,6 +714,13 @@ button.list-row:hover {
     gap: 24px;
   }
 }
+.home-v2-left,
+.home-v2-right {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
 @media (max-width: 959px) {
   .home-v2-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -735,13 +742,6 @@ button.list-row:hover {
   .home-balance-section {
     order: 4;
   }
-}
-.home-v2-left,
-.home-v2-right {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
 }
 
 /* Section Headers */
