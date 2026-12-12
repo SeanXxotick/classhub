@@ -57,6 +57,7 @@ import {
   type NoClassMark,
 } from '../../data/features';
 import { meetingPhase, overlappingMeetings, type MeetingPhase } from '../../domain/meetingPhase';
+import { formatAttendanceCounts, formatMeetingLog } from '../../domain/historyFormat';
 import {
   classWeekInfo,
   earliestAttendanceDate,
@@ -2277,7 +2278,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
               'Classes are back on.',
               () =>
                 removeNoClasses(db, state.classId, removing.map((k) => k.id), {
-                  actorUid: state.myUid, kind: 'NO_CLASS_REMOVED', text: `Classes are back on: ${noClassText(removing, courseName)}`,
+                  actorUid: state.myUid, kind: 'NO_CLASS_REMOVED', text: `Restored classes: ${noClassText(removing, courseName)}`,
                 }),
               () => setRemoving(null),
             )
@@ -2492,14 +2493,11 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
     }
   };
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const courseNameOf = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const labelOf = (x: Meeting, isOnce: boolean) => {
-    const base = x.courseId
-      ? state.courses.find((c) => c.id === x.courseId)?.name ?? 'Course'
-      : x.title?.trim() || 'One-time meeting';
+    const base = x.courseId ? courseNameOf(x.courseId) : x.title?.trim() || 'One-time meeting';
     return isOnce && x.courseId && x.title?.trim() ? `${base} (${x.title.trim()})` : base;
   };
-  const meetingText = (x: Meeting, isOnce = isOneTimeMeeting(x)) =>
-    `${labelOf(x, isOnce)}, ${isOnce && x.dateKey ? niceDate(x.dateKey) : DAY_SHORT[x.dayOfWeek]} ${clockText(x.startMinutes)} to ${clockText(x.endMinutes)}${x.room.trim() ? `, ${x.room.trim()}` : ''}`;
   const valid = oneTime ? !!(m.dateKey && (m.courseId || m.title.trim())) : !!m.courseId;
   const onBreakDate = oneTime && isSkippedWeekDate(m.dateKey, state.room?.skippedWeeks);
   const overlaps = overlappingMeetings(
@@ -2530,9 +2528,7 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
           {
             actorUid: state.myUid,
             kind: meeting.id ? 'MEETING_EDITED' : 'MEETING_ADDED',
-            text: meeting.id
-              ? `Edited the timetable meeting ${meetingText(meeting)} (now ${meetingText(toSave, oneTime)})`
-              : `Added the ${oneTime ? 'one-time' : 'timetable'} meeting ${meetingText(toSave, oneTime)}`,
+            text: formatMeetingLog(meeting.id ? 'edited' : 'added', meeting.id ? meeting : null, toSave, courseNameOf),
           },
           notify,
         ),
@@ -2550,7 +2546,12 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
         onConfirm={() =>
           run(
             'Meeting deleted.',
-            () => deleteMeeting(db, state.classId, meeting.id, { actorUid: state.myUid, kind: 'MEETING_DELETED', text: `Deleted the timetable meeting ${meetingText(meeting)}` }),
+            () =>
+              deleteMeeting(db, state.classId, meeting.id, {
+                actorUid: state.myUid,
+                kind: 'MEETING_DELETED',
+                text: formatMeetingLog('deleted', null, meeting, courseNameOf),
+              }),
             onClose,
           )
         }
@@ -2768,7 +2769,7 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
   const save = () => {
     const count = chosen.length;
     const marked = toSave();
-    const text = `Marked No classes: ${noClassText(marked, courseName)}${reason.trim() ? `. Reason: ${reason.trim()}` : ''}`;
+    const text = `Marked no classes: ${noClassText(marked, courseName)}${reason.trim() ? ` · ${reason.trim()}` : ''}`;
     run(`Marked ${count} class${count === 1 ? '' : 'es'} as no classes.`, () => addNoClasses(db, state.myUid, state.classId, marked, reason, text), onClose);
   };
 
@@ -3093,11 +3094,16 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
     const cid = attendanceCourseId(meeting);
     const courseDates = (sheets ?? []).filter((s) => s.courseId === cid).map((s) => s.dateKey);
     const firstDateKey = [dateKey, ...courseDates].sort()[0];
-    const counts = `${withMark('PRESENT').length} present, ${withMark('LATE').length} late, ${withMark('ABSENT').length} absent, ${withMark('EXCUSED').length} excused`;
-    const which = `${meetingTitle(meeting)}, ${niceDate(dateKey)} ${clockText(meeting.startMinutes)}`;
+    const counts = formatAttendanceCounts(
+      withMark('PRESENT').length,
+      withMark('LATE').length,
+      withMark('ABSENT').length,
+      withMark('EXCUSED').length,
+    );
+    const which = `${meetingTitle(meeting)} · ${niceDate(dateKey)}, ${clockText(meeting.startMinutes)}`;
     const logText = saved
-      ? `Changed the attendance for ${which}: ${changes.map((s) => `${listName(s)} ${MARK_LABELS[savedMarks[s.id] ?? 'PRESENT']} to ${MARK_LABELS[markOf(s.id)]}`).join('; ')}`
-      : `Took attendance for ${which}: ${counts}${cancelled ? ' (the day was marked No classes)' : ''}`;
+      ? `Edited attendance: ${which} (${changes.map((s) => `${listName(s)}: ${MARK_LABELS[savedMarks[s.id] ?? 'PRESENT']} → ${MARK_LABELS[markOf(s.id)]}`).join('; ')})`
+      : `Took attendance: ${which} (${counts})${cancelled ? ' · on No classes day' : ''}`;
     run(
       `${saved ? 'Attendance replaced' : 'Attendance saved'}: ${counts}.`,
       () =>
@@ -3140,7 +3146,7 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
                 {
                   actorUid: state.myUid,
                   kind: 'ATTENDANCE_REMOVED',
-                  text: `Removed the attendance for ${meetingTitle(meeting)}, ${niceDate(dateKey)} ${clockText(meeting.startMinutes)} (taken by ${takerName(saved.takenByUid)} on ${shortDateTime(saved.takenAtMillis)})`,
+                  text: `Removed attendance: ${meetingTitle(meeting)} · ${niceDate(dateKey)}, ${clockText(meeting.startMinutes)} · originally by ${takerName(saved.takenByUid)}`,
                 },
                 nextFirstDateKey,
                 remainingDates.length,
@@ -3656,7 +3662,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                         {
                           actorUid: state.myUid,
                           kind: 'ATTENDANCE_REMOVED',
-                          text: `Removed the attendance for ${courseName(removingSheet.courseId)}, ${niceDate(removingSheet.dateKey)}${mtg ? ` ${clockText(mtg.startMinutes)}` : ''} (taken by ${takerName(removingSheet.takenByUid)} on ${shortDateTime(removingSheet.takenAtMillis)})`,
+                          text: `Removed attendance: ${courseName(removingSheet.courseId)} · ${niceDate(removingSheet.dateKey)}${mtg ? `, ${clockText(mtg.startMinutes)}` : ''} · originally by ${takerName(removingSheet.takenByUid)}`,
                         },
                         nextFirstDateKey,
                         remaining.length,

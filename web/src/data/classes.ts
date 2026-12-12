@@ -172,13 +172,13 @@ function settingsText(room: ClassRoom, patch: Record<string, unknown>): string {
   const sorted = (v: unknown): unknown =>
     v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v;
   const changed = Object.keys(patch).filter((k) => !same(patch[k], (room as unknown as Record<string, unknown>)[k]));
-  if (changed.length === 0) return 'Saved the class settings (no changes)';
+  if (changed.length === 0) return 'Updated class settings: no changes';
   const parts = changed.map((k) => {
     if (k === 'name') return `name to "${String(patch.name)}"`;
     if (typeof patch[k] === 'boolean') return `${k.replace(/Enabled$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()} ${patch[k] ? 'on' : 'off'}`;
     return k.replace(/([A-Z])/g, ' $1').toLowerCase();
   });
-  return `Changed the class settings: ${parts.join(', ')}`;
+  return `Updated class settings: ${parts.join(', ')}`;
 }
 
 /** Who sees every balance, and where to send money (RECORDS_MANAGE). */
@@ -205,7 +205,7 @@ export async function updateLedgerSettings(
   if (patch.paymentInfo !== undefined) parts.push('where to send money');
   const batch = writeBatch(db);
   batch.update(classRef(db, classId), patch);
-  await logToBatch(batch, db, classId, actorUid, 'LEDGER_SETTINGS', `Changed the ledger settings: ${parts.join(', ')}`);
+  await logToBatch(batch, db, classId, actorUid, 'LEDGER_SETTINGS', `Updated ledger settings: ${parts.join(', ')}`);
   await explainRefusal(db, classId, () => batch.commit());
 }
 
@@ -224,7 +224,7 @@ export async function regenerateInviteCode(db: Firestore, actorUid: string, clas
   }
   batch.set(inviteRef(db, code), { classId, className: room.name });
   batch.update(classRef(db, classId), { inviteCode: code });
-  await logToBatch(batch, db, classId, actorUid, 'INVITE_CODE', 'Made a new invite code (the old one stopped working)');
+  await logToBatch(batch, db, classId, actorUid, 'INVITE_CODE', 'Regenerated invite code');
   await explainRefusal(db, classId, () => batch.commit());
   return code;
 }

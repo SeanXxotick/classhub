@@ -227,7 +227,7 @@ export async function voidRecord(db: Firestore, actorUid: string, classId: strin
   batch.update(snap.ref, voidFields(actorUid, why));
   if (record.type === 'EXPENSE') batch.update(chargeRef(db, classId, record.settlesBatchId), { payoutRecordId: '' });
   bumpSummary(batch, db, classId, Ledger.summaryDeltaForVoid(record));
-  await logToBatch(batch, db, classId, actorUid, 'VOID', `Voided ${describeRecord(record)}. Reason: ${why}`);
+  await logToBatch(batch, db, classId, actorUid, 'VOID', `Voided ${describeRecord(record)} · ${why}`);
   try {
     await explainRefusal(db, classId, () => batch.commit());
   } catch (e) {
@@ -268,7 +268,7 @@ export async function voidCharge(
   batch.update(chargeRef(db, classId, batchId), fields);
   for (const r of shares) batch.update(recordRef(db, classId, r.id), fields);
   bumpSummary(batch, db, classId, addSummaryDeltas(shares.map(Ledger.summaryDeltaForVoid)));
-  await logToBatch(batch, db, classId, actorUid, 'VOID', `Voided the charge "${charge.note}" (${shares.length} student${shares.length === 1 ? '' : 's'}, ${peso(charge.totalCentavos)}). Reason: ${why}`);
+  await logToBatch(batch, db, classId, actorUid, 'VOID', `Voided charge "${charge.note}" (${shares.length} student${shares.length === 1 ? '' : 's'}, ${peso(charge.totalCentavos)}) · ${why}`);
   await explainRefusal(db, classId, () => batch.commit());
   return { payoutVoided };
 }

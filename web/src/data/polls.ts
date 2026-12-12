@@ -193,7 +193,7 @@ export async function createPoll(db: Firestore, actorUid: string, classId: strin
       commitLogged(
         db,
         classId,
-        { actorUid, kind: 'POLL_CREATED', text: `Created the shared poll "${question}"` },
+        { actorUid, kind: 'POLL_CREATED', text: `Created shared poll: "${question}"` },
         (b) => {
           b.set(sharedPollRef(db, id), sharedDoc);
           b.set(sharedPollLinkRef(db, classId, id), { pollId: id, fromClassId: classId, linkedAtMillis: now });
@@ -241,7 +241,7 @@ export async function createPoll(db: Firestore, actorUid: string, classId: strin
     createdAtMillis: now,
   });
   await explainRefusal(db, classId, () =>
-    commitLogged(db, classId, { actorUid, kind: 'POLL_CREATED', text: `Created the poll "${question}"` }, (b) =>
+    commitLogged(db, classId, { actorUid, kind: 'POLL_CREATED', text: `Created poll: "${question}"` }, (b) =>
       b.set(doc(pollsCol(db, classId), id), withoutId(poll)),
     ),
   );
@@ -347,7 +347,7 @@ export async function updatePoll(
       commitLogged(
         db,
         classId,
-        { actorUid, kind: 'POLL_UPDATED', text: `Edited the poll "${question}"` },
+        { actorUid, kind: 'POLL_UPDATED', text: `Edited poll: "${question}"` },
         (b) =>
           b.update(
             target,
@@ -372,7 +372,7 @@ export async function updatePoll(
     commitLogged(
       db,
       classId,
-      { actorUid, kind: 'POLL_UPDATED', text: `Edited the poll "${question}"` },
+      { actorUid, kind: 'POLL_UPDATED', text: `Edited poll: "${question}"` },
       (b) => b.update(target, patch),
     ),
   );
@@ -403,7 +403,7 @@ export async function setPollClosed(db: Firestore, actorUid: string, classId: st
     commitLogged(
       db,
       classId,
-      { actorUid, kind: 'POLL_CLOSED', text: `${closed ? 'Closed' : 'Reopened'} the poll "${poll.question}"` },
+      { actorUid, kind: 'POLL_CLOSED', text: `${closed ? 'Closed' : 'Reopened'} poll: "${poll.question}"` },
       (b) => b.update(target, patch),
     ),
   );
@@ -421,7 +421,7 @@ export async function deletePoll(db: Firestore, actorUid: string, classId: strin
     const batch = writeBatch(db);
     batch.delete(sharedPollRef(db, poll.id));
     batch.delete(sharedPollLinkRef(db, classId, poll.id));
-    await logToBatch(batch, db, classId, actorUid, 'POLL_DELETED', `Deleted the shared poll "${poll.question}"`);
+    await logToBatch(batch, db, classId, actorUid, 'POLL_DELETED', `Deleted shared poll: "${poll.question}"`);
     await explainRefusal(db, classId, () => batch.commit());
     // The partner classes' links one by one, after the poll is gone: a partner class deleted since then
     // refuses even the delete of a link it no longer has, and that must not keep the poll. A link left
@@ -441,7 +441,7 @@ export async function deletePoll(db: Firestore, actorUid: string, classId: strin
   }
   const batch = writeBatch(db);
   batch.delete(doc(pollsCol(db, classId), poll.id));
-  await logToBatch(batch, db, classId, actorUid, 'POLL_DELETED', `Deleted the poll "${poll.question}"`);
+  await logToBatch(batch, db, classId, actorUid, 'POLL_DELETED', `Deleted poll: "${poll.question}"`);
   await explainRefusal(db, classId, () => batch.commit());
 }
 

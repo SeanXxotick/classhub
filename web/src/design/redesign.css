@@ -925,9 +925,24 @@ button.list-row:hover {
   background: var(--surface-variant);
 }
 
-/* ---------------- History Filters Layout ---------------- */
+/* ---------------- History Filters Layout & Rows ---------------- */
 .history-filters {
   gap: 8px;
+}
+.history-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--on-surface) 76%, transparent);
+  word-break: break-word;
+}
+.history-meta {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
 }
 
 /* ---------------- School Weeks Dialog ---------------- */

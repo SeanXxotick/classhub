@@ -82,7 +82,7 @@ export async function confirmClaim(db: Firestore, actorUid: string, classId: str
   batch.set(recordRef(db, classId, recordId), withoutId(record));
   batch.update(doc(claimsCol(db, classId), claim.id), { status: 'CONFIRMED', decidedByUid: actorUid, decidedAtMillis: now, recordId });
   bumpSummary(batch, db, classId, Ledger.summaryDelta(record));
-  await logToBatch(batch, db, classId, actorUid, 'CLAIM_CONFIRMED', `Confirmed the payment claim of ${claim.memberName} for ${peso(claim.amountCentavos)} (${label})`);
+  await logToBatch(batch, db, classId, actorUid, 'CLAIM_CONFIRMED', `Confirmed payment claim: ${claim.memberName} · ${peso(claim.amountCentavos)} (${label})`);
   await explainRefusal(db, classId, () => batch.commit());
   void queueNotice(db, actorUid, classId, {
     kind: 'CLAIM_DECIDED', audience: 'USER', audienceId: claim.memberId,
@@ -101,7 +101,7 @@ export async function rejectClaim(db: Firestore, actorUid: string, classId: stri
   batch.update(ref, { status: 'REJECTED', decidedByUid: actorUid, decidedAtMillis: nowMillis(), rejectReason: why });
   const who = String(claim?.get('memberName') ?? '').trim() || 'a student';
   const amount = Number(claim?.get('amountCentavos') ?? 0);
-  await logToBatch(batch, db, classId, actorUid, 'CLAIM_REJECTED', `Rejected the payment claim of ${who}${amount ? ` for ${peso(amount)}` : ''}. Reason: ${why}`);
+  await logToBatch(batch, db, classId, actorUid, 'CLAIM_REJECTED', `Rejected payment claim: ${who}${amount ? ` (${peso(amount)})` : ''} · ${why}`);
   await explainRefusal(db, classId, () => batch.commit());
   if (memberId) void queueNotice(db, actorUid, classId, { kind: 'CLAIM_DECIDED', audience: 'USER', audienceId: memberId, title: 'Your payment claim was rejected', body: `Reason: ${why}` });
 }
@@ -175,7 +175,7 @@ export async function saveAnnouncement(
     const fresh = newAnnouncement({ title, body, pinned: post.pinned, commentsOff: post.commentsOff, courseId: post.courseId, createdByUid: actorUid, createdAtMillis: nowMillis() });
     const id = newId();
     await explainRefusal(db, classId, () =>
-      commitLogged(db, classId, { actorUid, kind: 'ANNOUNCEMENT_POSTED', text: `Posted the announcement "${title}"${post.pinned ? ' (pinned)' : ''}` }, (b) =>
+      commitLogged(db, classId, { actorUid, kind: 'ANNOUNCEMENT_POSTED', text: `Posted announcement: "${title}"${post.pinned ? ' (pinned)' : ''}` }, (b) =>
         b.set(doc(announcementsCol(db, classId), id), withoutId(fresh)),
       ),
     );
@@ -193,11 +193,11 @@ export async function saveAnnouncement(
     const batch = writeBatch(db);
     batch.update(doc(announcementsCol(db, classId), post.id), { title, body, pinned: post.pinned, commentsOff: post.commentsOff, courseId: post.courseId, editedAtMillis: nowMillis() });
     if (changed) {
-      const renamed = oldTitle && oldTitle !== title ? ` (now "${title}")` : '';
-      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_EDITED', `Edited the announcement "${oldTitle || title}"${renamed}`);
+      const renamed = oldTitle && oldTitle !== title ? ` → "${title}"` : '';
+      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_EDITED', `Edited announcement: "${oldTitle || title}"${renamed}`);
     }
     if (before && !!before.get('pinned') !== post.pinned) {
-      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_PINNED', `${post.pinned ? 'Pinned' : 'Unpinned'} the announcement "${title}"`);
+      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_PINNED', `${post.pinned ? 'Pinned' : 'Unpinned'} announcement: "${title}"`);
     }
     await batch.commit();
   });
@@ -229,7 +229,7 @@ export async function deleteAnnouncement(db: Firestore, actorUid: string, classI
   const details = posted ? `${by} on ${posted}` : authorUid === actorUid || authorName ? by : '';
   const batch = writeBatch(db);
   batch.delete(postRef);
-  await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_DELETED', `Deleted the announcement "${title}"${details ? ` (${details})` : ''}`);
+  await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_DELETED', `Deleted announcement: "${title}"${details ? ` · ${details}` : ''}`);
   await batch.commit();
 }
 

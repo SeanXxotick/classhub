@@ -183,7 +183,7 @@ export async function createGrouping(
       commitLogged(
         db,
         classId,
-        { actorUid, kind: 'GROUPING_CREATED', text: `Created the shared grouping "${title}" (${groups.length} groups)` },
+        { actorUid, kind: 'GROUPING_CREATED', text: `Created shared grouping "${title}" (${groups.length} groups)` },
         (b) => {
           b.set(sharedGroupingRef(db, id), sharedDoc);
           b.set(groupingInviteRef(db, shareCode), {
@@ -215,7 +215,7 @@ export async function createGrouping(
     commitLogged(
       db,
       classId,
-      { actorUid, kind: 'GROUPING_CREATED', text: `Created the grouping "${title}" (${groups.length} groups)` },
+      { actorUid, kind: 'GROUPING_CREATED', text: `Created grouping "${title}" (${groups.length} groups)` },
       (b) => b.set(groupingRef(db, classId, id), grouping),
     ),
   );
@@ -603,7 +603,7 @@ export async function updateGroupingMeta(
       commitLogged(
         db,
         classId,
-        { actorUid, kind: 'GROUPING_UPDATED', text: `Updated the shared grouping "${title}"` },
+        { actorUid, kind: 'GROUPING_UPDATED', text: `Updated shared grouping "${title}"` },
         (b) =>
           b.update(
             sharedGroupingRef(db, grouping.id),
@@ -628,7 +628,7 @@ export async function updateGroupingMeta(
     commitLogged(
       db,
       classId,
-      { actorUid, kind: 'GROUPING_UPDATED', text: `Updated the grouping "${title}"` },
+      { actorUid, kind: 'GROUPING_UPDATED', text: `Updated grouping "${title}"` },
       (b) =>
         b.update(groupingRef(db, classId, grouping.id), {
           title,
@@ -728,7 +728,7 @@ export async function setGroupingLocked(
       {
         actorUid,
         kind: 'GROUPING_UPDATED',
-        text: `${locked ? 'Locked' : 'Unlocked'} the grouping "${grouping.title}"`,
+        text: `${locked ? 'Locked' : 'Unlocked'} grouping "${grouping.title}"`,
       },
       (b) => b.update(targetRef(db, classId, grouping.id, grouping.shared), { locked, updatedAtMillis: nowMillis() }),
     ),
@@ -747,7 +747,7 @@ export async function deleteGrouping(
       commitLogged(
         db,
         classId,
-        { actorUid, kind: 'GROUPING_DELETED', text: `Deleted the shared grouping "${grouping.title}"` },
+        { actorUid, kind: 'GROUPING_DELETED', text: `Deleted shared grouping "${grouping.title}"` },
         (b) => {
           b.delete(sharedGroupingRef(db, grouping.id));
           if (grouping.shareCode) b.delete(groupingInviteRef(db, grouping.shareCode));
@@ -762,7 +762,7 @@ export async function deleteGrouping(
     commitLogged(
       db,
       classId,
-      { actorUid, kind: 'GROUPING_DELETED', text: `Deleted the grouping "${grouping.title}"` },
+      { actorUid, kind: 'GROUPING_DELETED', text: `Deleted grouping "${grouping.title}"` },
       (b) => b.delete(groupingRef(db, classId, grouping.id)),
     ),
   );

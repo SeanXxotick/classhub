@@ -422,7 +422,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const c = st();
         if (!c.can('CLASS_SETTINGS')) return deny('You do not have permission to edit courses.');
         if (!CourseRules.isNameValid(name, c.courses)) return deny(`Use a course name of up to ${CourseRules.MAX_NAME} characters that is not already listed.`);
-        runAction(`Added ${name.trim()}.`, onDone, () => classRepo.addCourse(classId, name, { actorUid: uid, kind: 'COURSE_ADDED', text: `Added the course ${name.trim()}` }));
+        runAction(`Added ${name.trim()}.`, onDone, () => classRepo.addCourse(classId, name, { actorUid: uid, kind: 'COURSE_ADDED', text: `Added course: ${name.trim()}` }));
       },
 
       editCourse(course, changes, onDone) {
@@ -434,7 +434,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         }
         if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(color)) return deny('Choose one of the colors.');
         if (name === undefined && color === undefined) return onDone?.();
-        const parts = [name !== undefined && `renamed ${course.name} to ${name.trim()}`, color !== undefined && (name !== undefined ? 'changed its color' : `changed the color of ${course.name}`)].filter(Boolean);
+        const parts = [name !== undefined && `renamed ${course.name} → ${name.trim()}`, color !== undefined && (name !== undefined ? 'changed color' : `changed color of ${course.name}`)].filter(Boolean);
         const text = parts.join(' and ');
         runAction(name !== undefined ? `Saved ${name.trim()}.` : `Color of ${course.name} changed.`, onDone, () =>
           classRepo.updateCourse(classId, course.id, changes, { actorUid: uid, kind: 'COURSE_EDITED', text: text.charAt(0).toUpperCase() + text.slice(1) }),
@@ -446,7 +446,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const withMeetings = st().can('SCHEDULE_MANAGE');
         runAction(`Deleted ${course.name}.`, onDone, () =>
           classRepo.deleteCourse(classId, course.id, withMeetings, {
-            actorUid: uid, kind: 'COURSE_DELETED', text: `Deleted the course ${course.name}${withMeetings ? ' and its timetable meetings' : ''}`,
+            actorUid: uid, kind: 'COURSE_DELETED', text: `Deleted course: ${course.name}${withMeetings ? ' (+ meetings)' : ''}`,
           }),
         );
       },
@@ -550,12 +550,16 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         else {
           const before = st().schedule.find((x) => x.id === clean.id);
           const day = (millis: number) => new Date(millis).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-          const moved = before && day(before.dueMillis) !== day(clean.dueMillis) ? ` (due moved from ${day(before.dueMillis)} to ${day(clean.dueMillis)})` : '';
-          const renamed = before && before.title !== clean.title ? ` (now "${clean.title}")` : '';
+          const diffs: string[] = [];
+          if (before && before.title !== clean.title) diffs.push(`renamed to "${clean.title}"`);
+          if (before && day(before.dueMillis) !== day(clean.dueMillis)) diffs.push(`due ${day(before.dueMillis)} → ${day(clean.dueMillis)}`);
+          if (before && before.kind !== clean.kind) diffs.push(`type ${before.kind.toLowerCase()} → ${clean.kind.toLowerCase()}`);
+          if (before && before.courseId !== clean.courseId) diffs.push('updated course');
+          if (before && before.note.trim() !== clean.note) diffs.push('updated note');
           const beforeKeys = (before?.files ?? []).map((f) => f.key).join(',');
           const afterKeys = clean.files.map((f) => f.key).join(',');
-          const filesChanged = before && beforeKeys !== afterKeys ? ', with updated attachments' : '';
-          const text = `Edited "${before?.title ?? clean.title}"${renamed}${moved}${filesChanged}`;
+          if (before && beforeKeys !== afterKeys) diffs.push('updated attachments');
+          const text = diffs.length > 0 ? `Edited "${before?.title ?? clean.title}": ${diffs.join(' · ')}` : `Edited "${clean.title}"`;
           runAction(`Saved "${clean.title}".`, onDone, () => dataRepo.updateScheduleItem(classId, clean, { actorUid: uid, kind: 'SCHEDULE_EDITED', text }));
         }
       },
@@ -563,7 +567,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       setCancelled(item, cancelled) {
         if (!st().can('SCHEDULE_MANAGE')) return deny('You do not have permission to manage the schedule.');
         const message = cancelled ? `"${item.title}" is cancelled for the class.` : `"${item.title}" is active again.`;
-        const text = cancelled ? `Cancelled "${item.title}" for the class` : `Made "${item.title}" active again`;
+        const text = cancelled ? `Cancelled "${item.title}"` : `Restored "${item.title}"`;
         runAction(message, undefined, () => dataRepo.setScheduleStatus(classId, item.id, cancelled ? 'CANCELLED' : 'PENDING', { actorUid: uid, kind: 'SCHEDULE_EDITED', text }));
       },
 
@@ -577,7 +581,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         if (!st().can('SCHEDULE_MANAGE')) return deny('You do not have permission to manage the schedule.');
         const due = new Date(item.dueMillis).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
         runAction(`Deleted "${item.title}".`, onDone, async () => {
-          await dataRepo.deleteScheduleItem(classId, item.id, { actorUid: uid, kind: 'SCHEDULE_DELETED', text: `Deleted "${item.title}" (due ${due})` });
+          await dataRepo.deleteScheduleItem(classId, item.id, { actorUid: uid, kind: 'SCHEDULE_DELETED', text: `Deleted "${item.title}" · due ${due}` });
           for (const f of item.files ?? []) void deleteFile(classId, f.key).catch(() => undefined);
         });
       },
@@ -593,9 +597,13 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           runAction(`Added "${clean.title}".`, onDone, () => dataRepo.addContent(classId, { ...clean, createdByUid: uid, createdAtMillis: Date.now() }));
         } else {
           const before = st().contents.find((x) => x.id === clean.id);
-          const renamed = before && before.title !== clean.title ? ` (now "${clean.title}")` : '';
-          const swapped = before?.file && clean.file && before.file.key !== clean.file.key ? ', with a new file' : before && !before.file && before.url !== clean.url ? ', with a new link' : '';
-          const text = `Edited "${before?.title ?? clean.title}"${renamed}${swapped} in Contents`;
+          const diffs: string[] = [];
+          if (before && before.title !== clean.title) diffs.push(`renamed to "${clean.title}"`);
+          if (before?.file && clean.file && before.file.key !== clean.file.key) diffs.push('replaced file');
+          else if (before && !before.file && before.url !== clean.url) diffs.push('updated link');
+          if (before && before.note.trim() !== clean.note) diffs.push('updated note');
+          if (before && before.courseId !== clean.courseId) diffs.push('updated course');
+          const text = diffs.length > 0 ? `Edited "${before?.title ?? clean.title}": ${diffs.join(' · ')}` : `Edited "${clean.title}"`;
           runAction(`Saved "${clean.title}".`, onDone, () => dataRepo.updateContent(classId, clean, { actorUid: uid, kind: 'CONTENT_EDITED', text }));
         }
       },
@@ -603,7 +611,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       deleteContent(item, onDone) {
         if (!st().can('CONTENTS_MANAGE')) return deny('You do not have permission to manage class contents.');
         runAction(`Deleted "${item.title}".`, onDone, async () => {
-          await dataRepo.deleteContent(classId, item.id, { actorUid: uid, kind: 'CONTENT_DELETED', text: `Deleted ${item.file ? 'the file' : 'the link'} "${item.title}" from Contents` });
+          await dataRepo.deleteContent(classId, item.id, { actorUid: uid, kind: 'CONTENT_DELETED', text: `Deleted ${item.file ? 'file' : 'link'} "${item.title}"` });
           // The file goes too; if this fails (offline), the files Worker's daily clean-up removes it.
           if (item.file) void deleteFile(classId, item.file.key).catch(() => undefined);
         });

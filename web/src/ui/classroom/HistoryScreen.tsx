@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
 import { useHistory, type HistoryEntry, type HistoryGroup, type HistoryKind } from '../../data/history';
+import { formatHistoryDisplay } from '../../domain/historyFormat';
 import { Button, Card, DayHeader, FilterChips, ListRow, Notice, SearchInput, Select, TextInput, TypeIcon, type IconName, type Tone } from '../../design';
 import { Spinner } from '../common';
 import { useClass } from './ClassContext';
@@ -112,7 +113,9 @@ export function HistoryScreen() {
   const nameOf = (e: HistoryEntry) => state.members.find((m) => m.id === e.actorUid)?.name ?? (e.actorName ? `${e.actorName} (left the class)` : 'A former officer');
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = (data ?? []).filter((e) => {
-    const hay = `${e.text} ${nameOf(e)}`.toLowerCase();
+    if (words.length === 0) return true;
+    const formatted = formatHistoryDisplay(e.text);
+    const hay = `${e.text} ${formatted.headline} ${formatted.detail ?? ''} ${nameOf(e)}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
   const filtered = show !== 'ALL' || !!by || !!upTo || words.length > 0;
@@ -187,13 +190,16 @@ export function HistoryScreen() {
               <DayHeader>{day.label}</DayHeader>
               {day.entries.map((e) => {
                 const [icon, tone] = LOOK[e.kind];
+                const { headline, detail } = formatHistoryDisplay(e.text);
                 return (
                   <ListRow
                     key={e.id}
                     leading={<TypeIcon icon={icon} tone={tone} />}
-                    title={e.text}
-                    subtitle={`${nameOf(e)} · ${timeLabel(e.atMillis)}`}
-                  />
+                    title={headline}
+                  >
+                    {detail && <span className="history-detail">{detail}</span>}
+                    <span className="history-meta">{`${nameOf(e)} · ${timeLabel(e.atMillis)}`}</span>
+                  </ListRow>
                 );
               })}
             </Card>

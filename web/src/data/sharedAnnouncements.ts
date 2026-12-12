@@ -137,7 +137,7 @@ export async function createSharedAnnouncement(
     commitLogged(
       db,
       classId,
-      { actorUid, kind: 'ANNOUNCEMENT_POSTED', text: `Posted the shared announcement "${title}"${input.pinned ? ' (pinned)' : ''}` },
+      { actorUid, kind: 'ANNOUNCEMENT_POSTED', text: `Posted shared announcement: "${title}"${input.pinned ? ' (pinned)' : ''}` },
       (b) => {
         b.set(sharedAnnouncementRef(db, id), sharedDoc);
         b.set(sharedAnnouncementLinkRef(db, classId, id), { postId: id, fromClassId: classId, linkedAtMillis: now });
@@ -216,11 +216,11 @@ export async function updateSharedAnnouncement(
       ...ownLinkArgs,
     );
     if (changedText) {
-      const renamed = post.title && post.title !== title ? ` (now "${title}")` : '';
-      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_EDITED', `Edited the shared announcement "${post.title || title}"${renamed}`);
+      const renamed = post.title && post.title !== title ? ` → "${title}"` : '';
+      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_EDITED', `Edited shared announcement: "${post.title || title}"${renamed}`);
     }
     if (changedPin) {
-      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_PINNED', `${changes.pinned ? 'Pinned' : 'Unpinned'} the shared announcement "${title}"`);
+      await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_PINNED', `${changes.pinned ? 'Pinned' : 'Unpinned'} shared announcement: "${title}"`);
     }
     await batch.commit();
   });
@@ -247,7 +247,7 @@ export async function updateSharedAnnouncementLocalLink(
       ? {
           actorUid,
           kind: 'ANNOUNCEMENT_PINNED',
-          text: `${patch.pinned ? 'Pinned' : 'Unpinned'} the shared announcement "${post.title}"`,
+          text: `${patch.pinned ? 'Pinned' : 'Unpinned'} shared announcement: "${post.title}"`,
         }
       : null;
   await explainRefusal(db, classId, () =>
@@ -278,7 +278,7 @@ export async function deleteSharedAnnouncement(
   const batch = writeBatch(db);
   batch.delete(sharedAnnouncementRef(db, post.id));
   batch.delete(sharedAnnouncementLinkRef(db, classId, post.id));
-  await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_DELETED', `Deleted the shared announcement "${post.title}"`);
+  await logToBatch(batch, db, classId, actorUid, 'ANNOUNCEMENT_DELETED', `Deleted shared announcement: "${post.title}"`);
   await explainRefusal(db, classId, () => batch.commit());
   // Partner links one by one after the post is gone (a deleted partner class must not block deletion).
   await Promise.all(
