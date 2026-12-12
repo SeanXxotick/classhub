@@ -11,6 +11,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   back: 'M15 5l-7 7 7 7',
   chev: 'M9 5l7 7-7 7',
+  chevDown: 'M6 9l6 6 6-6',
   up: 'M12 19V5M5 12l7-7 7 7',
   down: 'M12 5v14M5 12l7 7 7-7',
   comment: 'M4 5h16v11H9l-5 4z',

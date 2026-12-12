@@ -156,7 +156,7 @@ function Sidebar({ user }: { user: AppUser }) {
               </span>
             )}
           </span>
-          <DesignIcon name="down" size={15} className={'class-switcher-chev' + (menuOpen ? ' open' : '')} />
+          <DesignIcon name="chevDown" size={16} className={'class-switcher-chev' + (menuOpen ? ' open' : '')} />
         </button>
 
         {menuOpen && (
