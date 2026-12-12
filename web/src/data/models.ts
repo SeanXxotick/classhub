@@ -97,6 +97,8 @@ export interface ClassRoom {
   contentColors: Record<string, string>;
   /** Calendar week Mondays (YYYY-MM-DD) skipped when counting school weeks (e.g. Christmas break). */
   skippedWeeks?: string[];
+  /** Optional semester length in school weeks (1-52; 0 or omitted means no limit). */
+  totalWeeks?: number;
   /**
    * 0 normally. The Mayor sets it as the first step of deleting the class; from then on the books are closed
    * and it is never cleared. A class left with a value here is finished by the Mayor's app the next time it opens.

@@ -63,6 +63,17 @@ describe('classWeekNumber and skipped weeks', () => {
     ]);
   });
 
+  it('stops counting once past totalWeeks and marks the final week in schoolWeekEntries', () => {
+    const breakWeeks = ['2026-12-21', '2026-12-28'];
+    // With 6 total weeks and 2 skipped break weeks, Week 6 is Jan 4–10 and Jan 11 is ended.
+    expect(classWeekInfo('2026-11-16', '2027-01-04', breakWeeks, 6)).toMatchObject({ week: 6, ended: false, totalWeeks: 6 });
+    expect(classWeekInfo('2026-11-16', '2027-01-11', breakWeeks, 6)).toMatchObject({ week: null, onBreak: false, ended: true, totalWeeks: 6 });
+    expect(classWeekNumber('2026-11-16', '2027-01-11', breakWeeks, 6)).toBeNull();
+    const rows = schoolWeekEntries('2026-11-16', '2026-12-12', breakWeeks, 20, 6);
+    expect(rows).toHaveLength(8); // 6 school weeks + 2 break weeks
+    expect(rows[rows.length - 1]).toMatchObject({ mondayKey: '2027-01-04', week: 6, isFinal: true });
+  });
+
   it('returns null before Week 1 or when no first attendance exists', () => {
     expect(classWeekNumber(null, '2026-11-26')).toBeNull();
     expect(classWeekNumber('', '2026-11-26')).toBeNull();

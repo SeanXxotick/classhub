@@ -57,7 +57,15 @@ import {
   type NoClassMark,
 } from '../../data/features';
 import { meetingPhase, overlappingMeetings, type MeetingPhase } from '../../domain/meetingPhase';
-import { classWeekInfo, earliestAttendanceDate, isSkippedWeekDate, normalizeSkippedWeeks, schoolWeekEntries, type ClassWeekInfo } from '../../domain/classWeek';
+import {
+  classWeekInfo,
+  earliestAttendanceDate,
+  isSkippedWeekDate,
+  normalizeSkippedWeeks,
+  normalizeTotalWeeks,
+  schoolWeekEntries,
+  type ClassWeekInfo,
+} from '../../domain/classWeek';
 import { Ledger } from '../../domain/ledger';
 import { ROLE_MEMBER, byLastName, listName } from '../../data/models';
 import { formatMoney, parsePesos } from '../../domain/money';
@@ -1742,10 +1750,11 @@ export function useClassWeek(state: ClassState, enabled = true): ClassWeekInfo |
 
   const todayKey = manilaDay(Date.now()).dateKey;
   const skippedWeeks = state.room?.skippedWeeks;
+  const totalWeeks = state.room?.totalWeeks;
   return useMemo(() => {
     const firstDateKey = earliestAttendanceDate(totalsDocs, officerSheets);
-    return classWeekInfo(firstDateKey, todayKey, skippedWeeks);
-  }, [totalsDocs, officerSheets, todayKey, skippedWeeks]);
+    return classWeekInfo(firstDateKey, todayKey, skippedWeeks, totalWeeks);
+  }, [totalsDocs, officerSheets, todayKey, skippedWeeks, totalWeeks]);
 }
 
 function weekRangeText(mondayKey: string, sundayKey: string): string {
@@ -1756,23 +1765,44 @@ function weekRangeText(mondayKey: string, sundayKey: string): string {
   return `${fmt(mondayKey)} – ${fmt(sundayKey)}`;
 }
 
-/** Officer dialog to skip or include calendar weeks (e.g. Christmas break) in the school week counter. */
+/** Officer dialog to set an optional semester length and skip break weeks (e.g. Christmas break) in the school week counter. */
 function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState; firstDateKey: string; onClose: () => void }) {
   const run = useRun();
   const todayKey = manilaDay(Date.now()).dateKey;
   const initial = useMemo(() => normalizeSkippedWeeks(state.room?.skippedWeeks), [state.room?.skippedWeeks]);
+  const initialTotal = normalizeTotalWeeks(state.room?.totalWeeks);
   const [draft, setDraft] = useState<string[]>(initial);
-  const rows = useMemo(() => schoolWeekEntries(firstDateKey, todayKey, draft), [firstDateKey, todayKey, draft]);
-  const changed = draft.join(',') !== initial.join(',');
+  const [totalInput, setTotalInput] = useState(initialTotal > 0 ? String(initialTotal) : '');
+  const trimmedTotal = totalInput.trim();
+  const parsedTotal = trimmedTotal === '' ? 0 : Number(trimmedTotal);
+  const totalValid = trimmedTotal === '' || (Number.isInteger(parsedTotal) && parsedTotal >= 1 && parsedTotal <= 52);
+  const draftTotal = totalValid ? normalizeTotalWeeks(parsedTotal) : initialTotal;
+  const rows = useMemo(
+    () => schoolWeekEntries(firstDateKey, todayKey, draft, 20, draftTotal),
+    [firstDateKey, todayKey, draft, draftTotal],
+  );
+  const finalRow = useMemo(() => rows.find((r) => r.isFinal), [rows]);
+  const skippedChanged = draft.join(',') !== initial.join(',');
+  const totalChanged = totalValid && draftTotal !== initialTotal;
+  const changed = skippedChanged || totalChanged;
   const toggle = (mon: string) =>
     setDraft((prev) => (prev.includes(mon) ? prev.filter((k) => k !== mon) : [...prev, mon].sort()));
   const save = () => {
-    const labels = draft.map((mon) => new Date(`${mon}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }));
-    const logText =
-      draft.length === 0
-        ? 'Cleared skipped school weeks'
-        : `Updated skipped school weeks (${draft.length} skipped: ${labels.join(', ')})`;
-    run('School weeks saved.', () => saveSkippedWeeks(db, state.myUid, state.classId, draft, logText), onClose);
+    if (!totalValid) return;
+    const parts: string[] = [];
+    if (totalChanged) {
+      parts.push(draftTotal > 0 ? `total set to ${draftTotal} week${draftTotal === 1 ? '' : 's'}` : 'total week limit removed');
+    }
+    if (skippedChanged) {
+      const labels = draft.map((mon) => new Date(`${mon}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }));
+      parts.push(draft.length === 0 ? 'cleared skipped weeks' : `${draft.length} skipped: ${labels.join(', ')}`);
+    }
+    const logText = `Updated school weeks (${parts.join('; ')})`;
+    run(
+      'School weeks saved.',
+      () => saveSkippedWeeks(db, state.myUid, state.classId, draft, logText, totalChanged ? draftTotal : undefined),
+      onClose,
+    );
   };
   return (
     <Dialog
@@ -1783,7 +1813,7 @@ function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState
           <button type="button" className="btn text" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn solid" disabled={!changed || run.busy} onClick={save}>
+          <button type="button" className="btn solid" disabled={!changed || !totalValid || run.busy} onClick={save}>
             Save
           </button>
         </>
@@ -1791,17 +1821,63 @@ function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState
     >
       <div className="stack" style={{ gap: 10 }}>
         <p className="small muted" style={{ margin: 0 }}>
-          Skip break weeks (such as Christmas or semestral break) so they do not advance the week count.
+          Set an optional semester length and skip break weeks (such as Christmas or semestral break) so they do not advance the week count.
         </p>
+        <div className="sw-total-row">
+          <div className="sw-total-copy grow">
+            <label htmlFor="sw-total-weeks" className="semibold">
+              Total weeks
+            </label>
+            {!totalValid ? (
+              <span className="small sw-total-err">Enter 1 to 52, or leave blank.</span>
+            ) : draftTotal > 0 && finalRow ? (
+              <span className="small muted">{`Ends ${weekRangeText(finalRow.mondayKey, finalRow.sundayKey)}`}</span>
+            ) : (
+              <span className="small muted">Optional · Leave blank for no limit</span>
+            )}
+          </div>
+          <div className="sw-total-ctrl">
+            <input
+              id="sw-total-weeks"
+              type="number"
+              className="sw-total-input"
+              min={1}
+              max={52}
+              step={1}
+              inputMode="numeric"
+              placeholder="No limit"
+              value={totalInput}
+              onChange={(e) => setTotalInput(e.target.value)}
+            />
+            {trimmedTotal === '' ? (
+              <button type="button" className="btn small outline" onClick={() => setTotalInput('18')}>
+                18 wks
+              </button>
+            ) : (
+              <button type="button" className="btn small text" onClick={() => setTotalInput('')}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
         <div className="scroll-list sw-list">
           {rows.map((r) => (
-            <div key={r.mondayKey} className={'sw-row' + (r.skipped ? ' skipped' : '') + (r.isCurrent ? ' current' : '')}>
+            <div
+              key={r.mondayKey}
+              className={'sw-row' + (r.skipped ? ' skipped' : '') + (r.isCurrent ? ' current' : '') + (r.isFinal ? ' final' : '')}
+            >
               <div className="sw-label">
                 {r.skipped ? <Badge tone="warning">Break</Badge> : <Badge tone="primary">{`Week ${r.week}`}</Badge>}
               </div>
               <div className="grow sw-dates">
                 <span className="semibold">{weekRangeText(r.mondayKey, r.sundayKey)}</span>
-                {r.isCurrent && <span className="small muted">This week</span>}
+                {(r.isCurrent || r.isFinal) && (
+                  <span className="sw-meta small">
+                    {r.isCurrent && <span className="muted">This week</span>}
+                    {r.isCurrent && r.isFinal && <span className="muted"> · </span>}
+                    {r.isFinal && <span className="sw-final-tag">Final week</span>}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -1818,18 +1894,31 @@ function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState
   );
 }
 
-/** Compact "Week N" (or "Break") pill based on the class's first attendance taken. Schedule officers can tap it to skip break weeks. */
+/** Compact "Week N" (or "Break") pill based on the class's first attendance taken. Schedule officers can tap it to manage school weeks. */
 export function ClassWeekBadge({ state }: { state: ClassState }) {
   const info = useClassWeek(state);
   const [editing, setEditing] = useState(false);
   if (!info) return null;
   const canManage = state.can('SCHEDULE_MANAGE');
-  const label = info.onBreak ? 'Break' : `Week ${info.week}`;
-  const baseTip = info.onBreak
-    ? 'Break week (skipped in school week count)'
-    : `Based on first attendance taken on ${niceDate(info.firstDateKey)}${info.skippedBefore > 0 ? ` (${info.skippedBefore} break week${info.skippedBefore === 1 ? '' : 's'} skipped)` : ''}`;
-  const tip = canManage ? `${baseTip} · Click to manage skipped weeks` : baseTip;
-  const badge = <Badge tone={info.onBreak ? 'warning' : 'primary'} icon="schedule">{label}</Badge>;
+  if (info.ended && !canManage) return null;
+  const label = info.ended
+    ? 'Sem ended'
+    : info.onBreak
+      ? 'Break'
+      : info.totalWeeks > 0
+        ? `Week ${info.week} / ${info.totalWeeks}`
+        : `Week ${info.week}`;
+  const baseTip = info.ended
+    ? `Past Week ${info.totalWeeks}`
+    : info.onBreak
+      ? 'Break week (skipped in school week count)'
+      : `${info.totalWeeks > 0 ? `Week ${info.week} of ${info.totalWeeks} · ` : ''}Based on first attendance taken on ${niceDate(info.firstDateKey)}${info.skippedBefore > 0 ? ` (${info.skippedBefore} break week${info.skippedBefore === 1 ? '' : 's'} skipped)` : ''}`;
+  const tip = canManage ? `${baseTip} · Click to manage school weeks` : baseTip;
+  const badge = (
+    <Badge tone={info.ended ? 'neutral' : info.onBreak ? 'warning' : 'primary'} icon="schedule">
+      {label}
+    </Badge>
+  );
   return (
     <>
       {canManage ? (
@@ -2731,7 +2820,7 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const monthDay = (day: string) => niceDate(day).replace(/^[A-Za-z]+, /, '');
   const onBreakWeek = isBreakDay(weekStart);
-  const shownWeek = classWeek ? classWeekInfo(classWeek.firstDateKey, week[0], skippedWeeks) : null;
+  const shownWeek = classWeek ? classWeekInfo(classWeek.firstDateKey, week[0], skippedWeeks, state.room?.totalWeeks) : null;
   const weekPrefix = onBreakWeek ? 'Break · ' : shownWeek && !shownWeek.onBreak && shownWeek.week ? `Week ${shownWeek.week} · ` : '';
   return (
     <Dialog
@@ -3118,8 +3207,14 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
   const week = Array.from({ length: weekLength }, (_, i) => addDays(weekStart, i));
   const monthDay = (day: string) => niceDate(day).replace(/^[A-Za-z]+, /, '');
   const firstSheetDate = earliestAttendanceDate([], sheets);
-  const shownWeek = classWeekInfo(firstSheetDate, week[0], state.room?.skippedWeeks);
-  const shownWeekPrefix = shownWeek ? (shownWeek.onBreak ? 'Break · ' : `Week ${shownWeek.week} · `) : '';
+  const shownWeek = classWeekInfo(firstSheetDate, week[0], state.room?.skippedWeeks, state.room?.totalWeeks);
+  const shownWeekPrefix = shownWeek
+    ? shownWeek.onBreak
+      ? 'Break · '
+      : shownWeek.week
+        ? `Week ${shownWeek.week} · `
+        : ''
+    : '';
   return (
     <Dialog
       title="Take attendance"

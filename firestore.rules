@@ -799,9 +799,9 @@ service cloud.firestore {
       return ['balanceVisibility', 'paymentInfo'];
     }
 
-    // Changed by SCHEDULE_MANAGE: calendar week Mondays (YYYY-MM-DD) excluded from school week numbering.
+    // Changed by SCHEDULE_MANAGE: calendar week Mondays (YYYY-MM-DD) skipped and optional semester length (0 = no limit).
     function weekSettingKeys() {
-      return ['skippedWeeks'];
+      return ['skippedWeeks', 'totalWeeks'];
     }
 
     function isSkippedWeeks(v) {
@@ -809,6 +809,10 @@ service cloud.firestore {
         && (v.size() == 0
           || (v[0] is string && v[0].matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
             && v[v.size() - 1] is string && v[v.size() - 1].matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')));
+    }
+
+    function isTotalWeeks(v) {
+      return v is int && v >= 0 && v <= 52;
     }
 
     function classKeys() {
@@ -867,7 +871,9 @@ service cloud.firestore {
         && (!changed.hasAny(ledgerSettingKeys())
             || (can(c, 'RECORDS_MANAGE') && isVisibility(d.balanceVisibility) && isText(d.paymentInfo, 500)))
         && (!changed.hasAny(weekSettingKeys())
-            || (can(c, 'SCHEDULE_MANAGE') && isSkippedWeeks(d.skippedWeeks)))
+            || (can(c, 'SCHEDULE_MANAGE')
+              && (!changed.hasAny(['skippedWeeks']) || isSkippedWeeks(d.skippedWeeks))
+              && (!changed.hasAny(['totalWeeks']) || isTotalWeeks(d.totalWeeks))))
         && (!changed.hasAny(['inviteCode']) || (can(c, 'MEMBERS_MANAGE') && isId(d.inviteCode)));
     }
 

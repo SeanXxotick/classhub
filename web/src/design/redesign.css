@@ -930,6 +930,62 @@ button.list-row:hover {
   gap: 8px;
 }
 
+/* ---------------- School Weeks Dialog ---------------- */
+.sw-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-variant);
+}
+.sw-total-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+}
+.sw-total-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sw-total-input {
+  width: 96px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sw-total-input:focus {
+  outline: none;
+  border-color: var(--accent, var(--primary));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--primary)) 22%, transparent);
+}
+.sw-total-err {
+  color: var(--ch-danger);
+}
+.sw-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sw-final-tag {
+  color: var(--ch-primary-text);
+  font-weight: 600;
+}
+.sw-row.final:not(.current) {
+  border-color: color-mix(in srgb, var(--accent, var(--primary)) 32%, var(--outline));
+}
+
 /* ---------------- Selection & Subtle Scrollbars ---------------- */
 ::selection {
   background: var(--ch-primary-soft);

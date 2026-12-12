@@ -750,21 +750,26 @@ export async function sendPaymentReminders(db: Firestore, actorUid: string, clas
   await explainRefusal(db, classId, () => batch.commit());
 }
 
-/** Saves the calendar week Mondays (YYYY-MM-DD) skipped in school week numbering (SCHEDULE_MANAGE). */
+/** Saves skipped break weeks and optional semester length (totalWeeks, 0 = no limit) (SCHEDULE_MANAGE). */
 export async function saveSkippedWeeks(
   db: Firestore,
   actorUid: string,
   classId: string,
   skippedWeeks: string[],
   logText?: string,
+  totalWeeks?: number,
 ): Promise<void> {
   const clean = [...new Set(skippedWeeks.filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)))].sort().slice(0, 30);
+  const patch: { skippedWeeks: string[]; totalWeeks?: number } = { skippedWeeks: clean };
+  if (totalWeeks !== undefined) {
+    patch.totalWeeks = Math.max(0, Math.min(52, Math.floor(totalWeeks)));
+  }
   await explainRefusal(db, classId, () =>
     commitLogged(
       db,
       classId,
       logText ? { actorUid, kind: 'SCHEDULE_EDITED', text: logText } : null,
-      (b) => b.update(doc(db, 'classes', classId), { skippedWeeks: clean }),
+      (b) => b.update(doc(db, 'classes', classId), patch),
     ),
   );
 }
