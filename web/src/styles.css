@@ -3267,3 +3267,51 @@ button.helpers-head {
   color: var(--ch-warning);
   border: 1px solid color-mix(in srgb, var(--ch-warning) 30%, transparent);
 }
+.week-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.week-badge-btn:hover {
+  filter: brightness(1.08);
+}
+.week-badge-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.sw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 52vh;
+}
+.sw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+}
+.sw-row.current {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--outline));
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+}
+.sw-row.skipped {
+  opacity: 0.8;
+  background: var(--surface-variant);
+}
+.sw-label {
+  width: 72px;
+  flex: none;
+}
+.sw-dates {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

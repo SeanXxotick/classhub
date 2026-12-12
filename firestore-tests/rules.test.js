@@ -2548,6 +2548,14 @@ async function main() {
     await assertSucceeds(deleteDoc(doc(db('gmayor'), 'classes/grp2/sharedAnnouncementLinks/sa1')));
   });
 
+  await test('Skipped weeks: schedule officers can set skippedWeeks on the class, members cannot', async () => {
+    await assertSucceeds(updateDoc(doc(db('sec'), `classes/${CLASS}`), { skippedWeeks: ['2026-12-21', '2026-12-28'] }));
+    await assertSucceeds(updateDoc(doc(db('maria'), `classes/${CLASS}`), { skippedWeeks: [] }));
+    await assertFails(updateDoc(doc(db('student'), `classes/${CLASS}`), { skippedWeeks: ['2026-12-21'] }));
+    await assertFails(updateDoc(doc(db('sec'), `classes/${CLASS}`), { skippedWeeks: '2026-12-21' }));
+    await assertFails(updateDoc(doc(db('sec'), `classes/${CLASS}`), { skippedWeeks: ['not-a-date'] }));
+  });
+
   await env.cleanup();
 
   // ---------------------------------------------------------------- Report

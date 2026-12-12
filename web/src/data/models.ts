@@ -95,6 +95,8 @@ export interface ClassRoom {
   /** Icon and color chosen per contents type (FILE, VIDEO, WEBSITE). */
   contentIcons: Record<string, string>;
   contentColors: Record<string, string>;
+  /** Calendar week Mondays (YYYY-MM-DD) skipped when counting school weeks (e.g. Christmas break). */
+  skippedWeeks?: string[];
   /**
    * 0 normally. The Mayor sets it as the first step of deleting the class; from then on the books are closed
    * and it is never cleared. A class left with a value here is finished by the Mayor's app the next time it opens.

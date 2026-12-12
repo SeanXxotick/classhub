@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classWeekNumber, earliestAttendanceDate, mondayKey } from './classWeek';
+import { classWeekInfo, classWeekNumber, earliestAttendanceDate, mondayKey, normalizeSkippedWeeks, schoolWeekEntries } from './classWeek';
 
 describe('mondayKey', () => {
   it('returns the Monday of any day in a Mon-Sun week', () => {
@@ -16,7 +16,7 @@ describe('mondayKey', () => {
   });
 });
 
-describe('classWeekNumber', () => {
+describe('classWeekNumber and skipped weeks', () => {
   it('counts Week 1 for the entire calendar week of the first attendance', () => {
     expect(classWeekNumber('2026-11-16', '2026-11-16')).toBe(1);
     expect(classWeekNumber('2026-11-16', '2026-11-22')).toBe(1);
@@ -30,6 +30,34 @@ describe('classWeekNumber', () => {
     expect(classWeekNumber('2026-11-18', '2026-11-23')).toBe(2);
     expect(classWeekNumber('2026-11-18', '2026-11-26')).toBe(2);
     expect(classWeekNumber('2026-11-16', '2026-12-07')).toBe(4);
+  });
+
+  it('skips Christmas break weeks so Jan 4 resumes at Week 6', () => {
+    const breakWeeks = ['2026-12-21', '2026-12-28'];
+    expect(classWeekNumber('2026-11-16', '2026-12-14', breakWeeks)).toBe(5);
+    expect(classWeekInfo('2026-11-16', '2026-12-24', breakWeeks)).toMatchObject({ onBreak: true, week: null });
+    expect(classWeekInfo('2026-11-16', '2027-01-01', breakWeeks)).toMatchObject({ onBreak: true, week: null });
+    expect(classWeekNumber('2026-11-16', '2027-01-04', breakWeeks)).toBe(6);
+    expect(classWeekNumber('2026-11-16', '2027-01-11', breakWeeks)).toBe(7);
+  });
+
+  it('normalizes mid-week dates, deduplicates, and ignores weeks before Week 1', () => {
+    expect(normalizeSkippedWeeks(['2026-12-23', '2026-12-21', 'bad', '2026-12-30'])).toEqual(['2026-12-21', '2026-12-28']);
+    expect(classWeekNumber('2026-11-16', '2026-11-23', ['2026-11-09'])).toBe(2);
+  });
+
+  it('builds sequential school week entries with live numbering around skipped weeks', () => {
+    const rows = schoolWeekEntries('2026-11-16', '2026-12-12', ['2026-12-21', '2026-12-28'], 10);
+    expect(rows.slice(0, 8).map((r) => ({ mon: r.mondayKey, week: r.week, skipped: r.skipped, cur: r.isCurrent }))).toEqual([
+      { mon: '2026-11-16', week: 1, skipped: false, cur: false },
+      { mon: '2026-11-23', week: 2, skipped: false, cur: false },
+      { mon: '2026-11-30', week: 3, skipped: false, cur: false },
+      { mon: '2026-12-07', week: 4, skipped: false, cur: true },
+      { mon: '2026-12-14', week: 5, skipped: false, cur: false },
+      { mon: '2026-12-21', week: null, skipped: true, cur: false },
+      { mon: '2026-12-28', week: null, skipped: true, cur: false },
+      { mon: '2027-01-04', week: 6, skipped: false, cur: false },
+    ]);
   });
 
   it('returns null before Week 1 or when no first attendance exists', () => {
