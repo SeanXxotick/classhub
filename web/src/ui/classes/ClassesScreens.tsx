@@ -5,9 +5,10 @@ import { db } from '../../data/firebase';
 import { useMyClasses as useMyClassesLive } from '../../data/hooks';
 import { createClass } from '../../data/classes';
 import { cancelJoinRequest, lookupInvite, requestToJoin } from '../../data/membership';
-import { useClassAccents, useClassPhotos } from '../../data/photoRepo';
+import { useAvatar, useClassAccents, useClassPhotos } from '../../data/photoRepo';
 import { friendlyMessage } from '../../data/errors';
 import type { AppUser, ClassMembership, JoinRequest } from '../../data/models';
+import { Icon as DesignIcon } from '../../design';
 import { ClassRules } from '../../domain/classRules';
 import { InviteCode } from '../../domain/inviteCode';
 import { compareStrings } from '../../domain/classRules';
@@ -41,6 +42,7 @@ export function ClassesScreen({ user }: { user: AppUser }) {
   const classIds = useMemo(() => classes?.map((c) => c.classId) ?? [], [classes]);
   const photos = useClassPhotos(classIds);
   const accents = useClassAccents(classIds);
+  const avatar = useAvatar(user.uid);
   const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
   useSettingsVersion();
@@ -66,16 +68,33 @@ export function ClassesScreen({ user }: { user: AppUser }) {
         {classes === null ? (
           <Loading />
         ) : classes.length === 0 && requests.length === 0 ? (
-          <div className="empty" style={{ paddingTop: 80 }}>
-            <h2 style={{ fontSize: 22, color: 'var(--on-surface)' }}>Hi, {user.displayName}!</h2>
-            <p>You are not in any classes yet. Tap "Add a class" to create one or join with a code.</p>
-            {error && <p className="error-text">{error}</p>}
+          <div className="card classes-empty-card stack">
+            <Avatar photo={avatar} name={user.displayName} color="#0F766E" size={56} />
+            <h2 style={{ fontSize: 22, margin: 0, color: 'var(--on-surface)' }}>Hi, {user.displayName}!</h2>
+            <p className="muted" style={{ margin: 0, maxWidth: 380 }}>
+              You are not in any classes yet. Create a class as Mayor or join one with an invite code.
+            </p>
+            {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
+            <div className="row wrap" style={{ justifyContent: 'center', gap: 10, marginTop: 4 }}>
+              <button type="button" className="btn solid" onClick={() => setAdding(true)}>
+                + Add a class
+              </button>
+            </div>
           </div>
         ) : (
           <div className="stack">
-            <p className="muted" style={{ margin: 0 }}>
-              Signed in as {user.displayName}
-            </p>
+            <Link to="/account" className="card classes-profile-bar link-reset">
+              <Avatar photo={avatar} name={user.displayName} color="#0F766E" size={44} />
+              <span className="grow ellipsis-box">
+                <span className="semibold ellipsis classes-profile-name">Signed in as {user.displayName}</span>
+                <span className="small muted ellipsis">
+                  {classes.length} {classes.length === 1 ? 'class' : 'classes'} · {user.email}
+                </span>
+              </span>
+              <span className="small semibold classes-profile-cta">Account</span>
+              <DesignIcon name="chev" size={16} className="muted" />
+            </Link>
+
             <div className="grid-2 classes-grid">
               {classes.map((m) => {
                 const c = hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E');
@@ -90,29 +109,32 @@ export function ClassesScreen({ user }: { user: AppUser }) {
                     <Avatar photo={photos.get(m.classId)} name={m.className} color={c} size={46} circle={false} />
                     <span className="grow ellipsis-box">
                       <span className="semibold ellipsis" style={{ display: 'block', fontSize: 15.5 }}>{m.className}</span>
-                      {m.description && <span className="small muted ellipsis" style={{ display: 'block' }}>{m.description}</span>}
+                      {m.description && <span className="small muted ellipsis" style={{ display: 'block', marginTop: 1 }}>{m.description}</span>}
                     </span>
                     {isPinned && <span className="pill class-pin-pill">Pinned</span>}
-                    <span className="muted" aria-hidden style={{ fontSize: 18 }}>›</span>
+                    <DesignIcon name="chev" size={16} className="muted" />
                   </Link>
                 );
               })}
             </div>
+
             {requests.length > 0 && (
-              <>
-                <span className="small semibold muted">Waiting for approval</span>
+              <div className="card flush members-pending-card">
+                <div className="members-card-head small semibold">
+                  Waiting for approval ({requests.length})
+                </div>
                 {requests.map((r) => (
-                  <div key={r.id} className="card row" style={{ padding: 14 }}>
-                    <span className="grow">
-                      <span className="semibold" style={{ display: 'block', fontSize: 16 }}>{r.className}</span>
-                      <span className="small muted">An officer of the class has to approve your request.</span>
+                  <div key={r.id} className="list-row">
+                    <span className="grow ellipsis-box">
+                      <span className="title ellipsis">{r.className}</span>
+                      <span className="sub">An officer of the class has to approve your request.</span>
                     </span>
-                    <button className="btn text" onClick={() => cancelJoinRequest(db, user.uid, r.id).catch(() => {})}>
+                    <button type="button" className="btn text small" onClick={() => cancelJoinRequest(db, user.uid, r.id).catch(() => {})}>
                       Cancel request
                     </button>
                   </div>
                 ))}
-              </>
+              </div>
             )}
           </div>
         )}

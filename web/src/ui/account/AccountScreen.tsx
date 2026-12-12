@@ -8,6 +8,7 @@ import type { AppUser } from '../../data/models';
 import { removeAvatar, setAvatar, useAvatar } from '../../data/photoRepo';
 import { installCard, type InstallCard } from '../../domain/installCard';
 import { NameRules, personName, type PersonName } from '../../domain/nameRules';
+import { Card, ListRow, TypeIcon } from '../../design';
 import { Avatar, Dialog, Field, PasswordInput, Spinner, TopBar, useBack, useNotice, usePhotoPicker } from '../common';
 import { replayWelcome } from '../classroom/Onboarding';
 import { setThemeMode, themeMode, useSettingsVersion, type ThemeMode } from '../settings';
@@ -94,33 +95,36 @@ export function AccountScreen({ user }: { user: AppUser }) {
       <div className="page narrow">
         {photoInput}
         <div className="stack">
-          <div className="card">
-            <div className="row" style={{ gap: 14 }}>
+          <div className="card account-hero-card">
+            <div className="row" style={{ gap: 16 }}>
               <Avatar photo={photo} name={user.displayName} color="var(--accent, #0F766E)" size={64} />
-              <span className="grow">
-                <span className="bold" style={{ display: 'block' }}>{user.displayName}</span>
-                <span className="small muted" style={{ display: 'block' }}>{user.email}</span>
-                <span className="row" style={{ gap: 4 }}>
-                  <button className="btn text small" disabled={busy} onClick={pickPhoto}>
+              <span className="grow ellipsis-box">
+                <span className="account-hero-name ellipsis">{user.displayName}</span>
+                <span className="small muted ellipsis">{user.email}</span>
+                <span className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+                  <button type="button" className="btn outline small" disabled={busy} onClick={pickPhoto}>
                     {photo ? 'Change photo' : 'Add photo'}
                   </button>
                   {photo && (
-                    <button className="btn text small danger" disabled={busy} onClick={() => run('Profile photo removed.', () => removeAvatar(user.uid))}>
+                    <button type="button" className="btn text small danger" disabled={busy} onClick={() => run('Profile photo removed.', () => removeAvatar(user.uid))}>
                       Remove
                     </button>
                   )}
                 </span>
               </span>
             </div>
-            <p className="small muted" style={{ margin: '8px 0 0' }}>
+            <p className="small muted account-hero-foot">
               Shows in every class you are in.
             </p>
           </div>
 
           <NameCard key={`${user.displayName}|${user.firstName}|${user.middleInitial}|${user.lastName}`} user={user} busy={busy} onSave={(name) => run('Name saved. It now shows in all your classes.', () => authRepo.updateName(name))} />
 
-          <div className="card stack" style={{ gap: 8 }}>
-            <div className="bold">Appearance</div>
+          <div className="card stack" style={{ gap: 10 }}>
+            <div>
+              <div className="bold">Appearance</div>
+              <div className="small muted">Choose how ClassHub looks on this device.</div>
+            </div>
             <div className="chips" role="radiogroup" aria-label="Appearance">
               {themes.map(([mode, label]) => (
                 <button key={mode} type="button" role="radio" aria-checked={themeMode() === mode} className={'chip' + (themeMode() === mode ? ' selected' : '')} onClick={() => setThemeMode(mode)}>
@@ -165,18 +169,32 @@ export function AccountScreen({ user }: { user: AppUser }) {
             </div>
           )}
 
-          <button className="btn outline block" onClick={() => (replayWelcome(), notice('The welcome will show the next time you open a class.'))}>
-            Show the welcome again
-          </button>
-          <button className="btn outline block" onClick={() => navigate('/account/password')}>
-            Change password
-          </button>
-          <button className="btn outline danger block" onClick={() => setConfirmSignOut(true)}>
-            Sign out
-          </button>
-          <button className="btn text danger block" disabled={busy} onClick={startDelete}>
-            Delete account
-          </button>
+          <Card flush>
+            <div className="members-card-head small semibold muted">Security and guide</div>
+            <ListRow
+              leading={<TypeIcon icon="key" tone="primary" />}
+              title="Change password"
+              subtitle="Update your sign-in password"
+              chevron
+              onClick={() => navigate('/account/password')}
+            />
+            <ListRow
+              leading={<TypeIcon icon="info" tone="neutral" />}
+              title="Show the welcome again"
+              subtitle="Replay the short ClassHub guide next time you open a class"
+              chevron
+              onClick={() => (replayWelcome(), notice('The welcome will show the next time you open a class.'))}
+            />
+          </Card>
+
+          <div className="account-danger-group stack" style={{ gap: 8 }}>
+            <button type="button" className="btn outline danger block" onClick={() => setConfirmSignOut(true)}>
+              Sign out
+            </button>
+            <button type="button" className="btn text danger block" disabled={busy} onClick={startDelete}>
+              Delete account
+            </button>
+          </div>
         </div>
       </div>
 

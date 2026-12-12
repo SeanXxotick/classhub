@@ -23,6 +23,7 @@ import {
 } from '../settings';
 import { useClass } from './ClassContext';
 import { CLASS_TABS, tabShownIn } from './classTabs';
+import { balanceText } from '../ledger/LedgerUi';
 import { InviteDialog } from './InviteDialog';
 import { SubPage } from './SubPage';
 
@@ -67,22 +68,33 @@ export function MySettingsScreen() {
     }
   };
 
+  const myBalance = room.ledgerEnabled !== false ? state.balanceOf(state.myUid) : 0;
+
   return (
     <SubPage title="My settings">
       <div className="stack">
-        <Card flush>
+        <Card flush className="mysettings-profile-card">
           <ListRow
-            leading={<Avatar photo={state.avatars.get(state.myUid)} name={state.me?.name ?? 'You'} color="var(--accent, #0F766E)" size={44} />}
-            title={room.name}
-            subtitle={<RoleChip name={roleName} color={state.myRole?.colorHex ?? '#6B768A'} />}
-            trailing={
-              room.ledgerEnabled !== false ? (
-                <button type="button" className="btn text" onClick={() => navigate(`${base}?tab=LEDGER&view=statement`)}>
-                  My statement
-                </button>
-              ) : undefined
+            leading={<Avatar photo={state.avatars.get(state.myUid)} name={state.me?.name ?? 'You'} color="var(--accent, #0F766E)" size={48} />}
+            title={state.me?.name ?? 'Your account'}
+            subtitle={
+              <span className="mysettings-role-sub">
+                <RoleChip name={roleName} color={state.myRole?.colorHex ?? '#6B768A'} />
+                <span className="small muted">Account settings</span>
+              </span>
             }
+            chevron
+            onClick={() => navigate('/account')}
           />
+          {room.ledgerEnabled !== false && (
+            <ListRow
+              leading={<TypeIcon icon="ledger" tone={myBalance < 0 ? 'danger' : 'primary'} />}
+              title="My statement"
+              subtitle={balanceText(myBalance)}
+              chevron
+              onClick={() => navigate(`${base}?tab=LEDGER&view=statement`)}
+            />
+          )}
           {state.courses.length > 0 && (
             <ListRow
               leading={<TypeIcon icon="book" tone="primary" />}
@@ -95,10 +107,13 @@ export function MySettingsScreen() {
         </Card>
 
         <div className="card stack">
-          <div className="bold">Open this class on</div>
+          <div>
+            <div className="bold">Open this class on</div>
+            <div className="small muted">Pick which tab opens first for {room.name} on this device.</div>
+          </div>
           <FilterChips label="Open this class on" value={current} onChange={(tab) => setStartTab(state.classId, tab)} options={tabs.map((t) => ({ value: t.id, label: t.label }))} />
           {room.ledgerEnabled !== false && (
-            <div className="row">
+            <div className="row mysettings-ledger-pref">
               <span className="grow">Ledger shows</span>
               <SegmentedControl
                 label="Ledger shows"
@@ -115,7 +130,10 @@ export function MySettingsScreen() {
 
         <div className="card stack">
           <div className="row">
-            <span className="bold grow">Color on this device</span>
+            <div className="grow">
+              <div className="bold">Color on this device</div>
+              <div className="small muted">Personalize this class accent without changing it for others.</div>
+            </div>
             {own && (
               <button type="button" className="btn text small" onClick={() => setMyAccent(state.classId, null)}>
                 Use class color
@@ -131,22 +149,25 @@ export function MySettingsScreen() {
           />
         </div>
 
-        <div className="card">
-          <Switch label="Pin to the top" sub={`Show ${room.name} first in My classes.`} checked={pinnedClasses().has(state.classId)} onChange={(on) => setPinned(state.classId, on)} />
-          {forumOn && <Switch label="Leave me out of Top helpers" checked={leftOut} onChange={toggleLeftOut} />}
-          {state.isOfficer && (
-            <Switch
-              label="View as member"
-              sub="Temporarily hide officer tools on this device to preview the student view."
-              checked={state.previewAsMember}
-              onChange={(on) => setViewAsMember(state.classId, on)}
-            />
-          )}
+        <div className="card flush">
+          <div className="members-card-head small semibold muted">Preferences</div>
+          <div style={{ padding: '4px 16px' }}>
+            <Switch label="Pin to the top" sub={`Show ${room.name} first in My classes.`} checked={pinnedClasses().has(state.classId)} onChange={(on) => setPinned(state.classId, on)} />
+            {forumOn && <Switch label="Leave me out of Top helpers" checked={leftOut} onChange={toggleLeftOut} />}
+            {state.isOfficer && (
+              <Switch
+                label="View as member"
+                sub="Temporarily hide officer tools on this device to preview the student view."
+                checked={state.previewAsMember}
+                onChange={(on) => setViewAsMember(state.classId, on)}
+              />
+            )}
+          </div>
         </div>
 
         {shortcuts.length > 0 && (
           <Card flush>
-            <div className="section-label">Manage this class</div>
+            <div className="members-card-head small semibold muted">Manage this class</div>
             {shortcuts.map((s) => (
               <ListRow key={s.label} leading={<TypeIcon icon={s.icon} tone="primary" />} title={s.label} chevron onClick={s.go} />
             ))}
@@ -198,7 +219,7 @@ export function MyCoursesScreen() {
         {state.courses.length === 0 && <p className="empty">This class has no courses yet.</p>}
         {taken.length > 0 && (
           <Card flush>
-            <div className="section-label">You take {taken.length}</div>
+            <div className="members-card-head small semibold muted">You take {taken.length}</div>
             {taken.map((c) => (
               <ListRow key={c.id} leading={<CourseDot color={c.color || 'var(--accent)'} />} title={c.name} />
             ))}
@@ -206,7 +227,7 @@ export function MyCoursesScreen() {
         )}
         {skipped.length > 0 && (
           <Card flush>
-            <div className="section-label">You do not take {skipped.length}</div>
+            <div className="members-card-head small semibold muted">You do not take {skipped.length}</div>
             {skipped.map((c) => (
               <ListRow key={c.id} leading={<CourseDot color={c.color || 'var(--accent)'} />} title={c.name} subtitle="Hidden from your Schedule and Contents" />
             ))}

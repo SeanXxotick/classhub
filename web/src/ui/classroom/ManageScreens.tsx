@@ -134,28 +134,47 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
     setTakenDraft({ key: takenKey, ids: next });
   };
 
+  const roleAccent = hexColor(currentRole?.colorHex, '#6B768A');
+
   return (
     <div className="stack">
-      <div className="card row">
-        <Avatar photo={state.avatars.get(member.id)} name={member.name} color={hexColor(currentRole?.colorHex, '#6B768A')} size={52} />
-        <span className="grow">
-          <span className="bold" style={{ display: 'block' }}>{member.id === state.myUid ? `${member.name} (you)` : member.name}</span>
-          <span className="small muted">{member.irregular ? 'Irregular student' : 'Current role'}</span>
-        </span>
-        {member.irregular && <RoleChip name="Irregular" color="#D97706" />}
-        <RoleChip name={currentRole?.name ?? 'No role'} color={currentRole?.colorHex ?? '#6B768A'} />
+      <div className="card member-hero-card" style={{ '--member-accent': roleAccent } as CSSProperties}>
+        <div className="row" style={{ gap: 14 }}>
+          <Avatar photo={state.avatars.get(member.id)} name={member.name} color={roleAccent} size={56} />
+          <span className="grow ellipsis-box">
+            <span className="member-hero-name ellipsis">{member.id === state.myUid ? `${member.name} (you)` : member.name}</span>
+            <span className="small muted">{member.irregular ? 'Irregular student' : 'Class member'}</span>
+            <span className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+              {member.irregular && <RoleChip name="Irregular" color="#D97706" />}
+              <RoleChip name={currentRole?.name ?? 'No role'} color={currentRole?.colorHex ?? '#6B768A'} />
+            </span>
+          </span>
+        </div>
       </div>
 
       {state.room?.ledgerEnabled !== false && (state.seeAll || member.id === state.myUid) && (
         <div className="card flush">
-          <div className="section-label">Balance</div>
-          <div className="bold" style={{ fontSize: 18, padding: '0 16px 4px', color: balance < 0 ? 'var(--error)' : undefined }}>{balanceText(balance)}</div>
-          {statement.slice(0, shown).map((record) => (
-            <EntryRow key={record.id} entry={{ kind: 'single', key: 'r:' + record.id, type: record.type, dateMillis: record.dateMillis, record }} state={state} mine />
-          ))}
+          <div className="members-card-head row" style={{ justifyContent: 'space-between' }}>
+            <span className="small semibold muted">Balance</span>
+            <span className={'home-bal-pill ' + (balance < 0 ? 'owes' : balance > 0 ? 'credit' : 'settled')}>
+              {balance < 0 ? 'Owes' : balance > 0 ? 'Credit' : 'Settled'}
+            </span>
+          </div>
+          <div className="member-bal-figure money" style={{ color: balance < 0 ? 'var(--ch-danger)' : undefined }}>
+            {balanceText(balance)}
+          </div>
+          {statement.length === 0 ? (
+            <p className="small muted" style={{ margin: '0 16px 14px' }}>No ledger records yet.</p>
+          ) : (
+            <div className="member-bal-list">
+              {statement.slice(0, shown).map((record) => (
+                <EntryRow key={record.id} entry={{ kind: 'single', key: 'r:' + record.id, type: record.type, dateMillis: record.dateMillis, record }} state={state} mine />
+              ))}
+            </div>
+          )}
           {statement.length > shown && (
-            <div style={{ padding: '4px 12px 8px' }}>
-              <button type="button" className="btn text" onClick={() => setMore({ id: member.id, count: shown + 10 })}>
+            <div style={{ padding: '6px 12px 10px' }}>
+              <button type="button" className="btn text small" onClick={() => setMore({ id: member.id, count: shown + 10 })}>
                 See more
               </button>
             </div>
@@ -164,94 +183,102 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
       )}
 
       {readOnly && (
-        <div className="card">
-          <div className="section-label" style={{ padding: '0 0 6px' }}>Courses</div>
-          {state.courses.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}>This class has no courses yet.</p>
-          ) : (
-            state.courses.map((course) => {
-              const takes = !member.excludedCourseIds.includes(course.id);
-              return (
-                <div key={course.id} className="row" style={{ padding: '8px 0' }}>
-                  <CourseDot color={course.color || 'var(--accent)'} />
-                  <span className="grow" style={takes ? undefined : { color: 'var(--muted)', textDecoration: 'line-through' }}>{course.name}</span>
-                  <span className="small muted">{takes ? 'Takes' : 'Does not take'}</span>
-                </div>
-              );
-            })
-          )}
+        <div className="card flush">
+          <div className="members-card-head small semibold muted">Courses</div>
+          <div style={{ padding: '6px 16px' }}>
+            {state.courses.length === 0 ? (
+              <p className="muted" style={{ margin: '8px 0' }}>This class has no courses yet.</p>
+            ) : (
+              state.courses.map((course) => {
+                const takes = !member.excludedCourseIds.includes(course.id);
+                return (
+                  <div key={course.id} className="row" style={{ padding: '9px 0' }}>
+                    <CourseDot color={course.color || 'var(--accent)'} />
+                    <span className="grow" style={takes ? undefined : { color: 'var(--muted)', textDecoration: 'line-through' }}>{course.name}</span>
+                    <span className="small muted">{takes ? 'Takes' : 'Does not take'}</span>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
       {!readOnly && (
-      <div className="card">
-        <div className="section-label" style={{ padding: '0 0 6px' }}>Role</div>
-        {!canChangeRole ? (
-          <p className="muted" style={{ margin: 0 }}>{member.id === ownerUid ? "The Mayor's role cannot be changed." : 'You cannot change your own role.'}</p>
-        ) : member.irregular ? (
-          <p className="muted" style={{ margin: 0 }}>Turn off Irregular student below before assigning a different role.</p>
-        ) : (
-          <div role="radiogroup" aria-label="Role">
-            {MemberRules.assignableRoles(state.roles).map((role) => (
-              <label key={role.id} className="radio-row">
-                <input type="radio" name="role" checked={role.id === selectedRoleId} onChange={() => setRoleDraft({ from: member.roleId, id: role.id })} />
-                <ColorDot hex={role.colorHex} />
-                <span className="grow">{role.name}</span>
-              </label>
-            ))}
-            <button
-              className="btn solid block"
-              style={{ marginTop: 8 }}
-              disabled={actions.busy || selectedRoleId === member.roleId}
-              onClick={() => actions.setRole(member, selectedRoleId)}
-            >
-              Save role
-            </button>
-          </div>
-        )}
+      <div className="card flush">
+        <div className="members-card-head small semibold muted">Role</div>
+        <div style={{ padding: '10px 16px 14px' }}>
+          {!canChangeRole ? (
+            <p className="muted" style={{ margin: 0 }}>{member.id === ownerUid ? "The Mayor's role cannot be changed." : 'You cannot change your own role.'}</p>
+          ) : member.irregular ? (
+            <p className="muted" style={{ margin: 0 }}>Turn off Irregular student below before assigning a different role.</p>
+          ) : (
+            <div role="radiogroup" aria-label="Role">
+              {MemberRules.assignableRoles(state.roles).map((role) => (
+                <label key={role.id} className="radio-row">
+                  <input type="radio" name="role" checked={role.id === selectedRoleId} onChange={() => setRoleDraft({ from: member.roleId, id: role.id })} />
+                  <ColorDot hex={role.colorHex} />
+                  <span className="grow">{role.name}</span>
+                </label>
+              ))}
+              <button
+                className="btn solid block"
+                style={{ marginTop: 10 }}
+                disabled={actions.busy || selectedRoleId === member.roleId}
+                onClick={() => actions.setRole(member, selectedRoleId)}
+              >
+                Save role
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       )}
 
       {!readOnly && canChangeRole && (member.irregular || !(currentRole && (currentRole.locked || currentRole.permissions.length > 0))) && (
-      <div className="card">
-        <div className="section-label" style={{ padding: '0 0 6px' }}>Enrollment status</div>
-        <Switch
-          label="Irregular student"
-          sub="Only sees announcements, schedule, contents, groups, and polls for the courses they take. Excluded from whole-class charges and block fund totals."
-          checked={!!member.irregular}
-          onChange={(on) => actions.setIrregular(member, on)}
-        />
+      <div className="card flush">
+        <div className="members-card-head small semibold muted">Enrollment status</div>
+        <div style={{ padding: '4px 16px' }}>
+          <Switch
+            label="Irregular student"
+            sub="Only sees announcements, schedule, contents, groups, and polls for the courses they take. Excluded from whole-class charges and block fund totals."
+            checked={!!member.irregular}
+            onChange={(on) => actions.setIrregular(member, on)}
+          />
+        </div>
       </div>
       )}
 
       {!readOnly && (
-      <div className="card">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <div className="section-label" style={{ padding: 0 }}>Courses</div>
+      <div className="card flush">
+        <div className="members-card-head row" style={{ justifyContent: 'space-between' }}>
+          <span className="small semibold muted">Courses</span>
           {member.irregular && state.courses.length > 0 && taken.size > 0 && (
-            <button type="button" className="btn text small" onClick={() => setTakenDraft({ key: takenKey, ids: new Set() })}>
+            <button type="button" className="btn text small" style={{ padding: '2px 6px', minHeight: 'auto' }} onClick={() => setTakenDraft({ key: takenKey, ids: new Set() })}>
               Uncheck all
             </button>
           )}
         </div>
-        {member.irregular && state.courses.length > 0 && (
-          <p className="small muted" style={{ margin: '0 0 8px' }}>
-            Turn on only the courses this irregular student takes.
-          </p>
-        )}
-        {state.courses.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>This class has no courses yet. Add them under Home → Courses.</p>
-        ) : (
-          <>
-            {state.courses.map((course) => {
-              const takes = taken.has(course.id);
-              return <Switch key={course.id} label={course.name} sub={takes ? undefined : 'Does not take this course'} checked={takes} onChange={(on) => setTaken(course.id, on)} />;
-            })}
-            <button className="btn solid block" style={{ marginTop: 8 }} disabled={actions.busy || !coursesChanged} onClick={() => actions.setCoursesTaken(member, taken)}>
-              Save courses
-            </button>
-          </>
-        )}
+        <div style={{ padding: '6px 16px 14px' }}>
+          {member.irregular && state.courses.length > 0 && (
+            <p className="small muted" style={{ margin: '6px 0 6px' }}>
+              Turn on only the courses this irregular student takes.
+            </p>
+          )}
+          {state.courses.length === 0 ? (
+            <p className="muted" style={{ margin: '8px 0 0' }}>This class has no courses yet. Add them under Home → Courses.</p>
+          ) : (
+            <>
+              {state.courses.map((course) => {
+                const takes = taken.has(course.id);
+                return <Switch key={course.id} label={course.name} sub={takes ? undefined : 'Does not take this course'} checked={takes} onChange={(on) => setTaken(course.id, on)} />;
+              })}
+              <button className="btn solid block" style={{ marginTop: 10 }} disabled={actions.busy || !coursesChanged} onClick={() => actions.setCoursesTaken(member, taken)}>
+                Save courses
+              </button>
+            </>
+          )}
+        </div>
       </div>
       )}
 

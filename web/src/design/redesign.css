@@ -2755,3 +2755,120 @@ button.list-row:hover {
   color: var(--ch-warning);
   border-bottom-color: color-mix(in srgb, var(--ch-warning) 20%, var(--card-border));
 }
+
+/* ---------------- Secondary Screens: My Classes, Account, My Settings, Member Detail ---------------- */
+.classes-profile-bar {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 16px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--brand) 8%, var(--surface)) 0%,
+    var(--surface) 58%
+  );
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.classes-profile-bar:hover {
+  border-color: var(--outline);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--brand) 12%, var(--surface)) 0%,
+    var(--surface-variant) 75%
+  );
+}
+.classes-profile-name {
+  font-size: 15px;
+  color: var(--on-surface);
+}
+.classes-profile-cta {
+  color: var(--ch-primary-text);
+  flex: none;
+}
+.classes-empty-card {
+  align-items: center;
+  text-align: center;
+  padding: 36px 24px;
+  margin-top: 24px;
+}
+.class-tile {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--tile-accent, var(--brand)) 8%, var(--surface)) 0%,
+    var(--surface) 56%
+  );
+}
+.class-tile:hover {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--tile-accent, var(--brand)) 12%, var(--surface)) 0%,
+    var(--surface) 64%
+  );
+}
+
+.account-hero-card {
+  padding: 18px 20px 14px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--brand) 9%, var(--surface)) 0%,
+    var(--surface) 58%
+  );
+}
+.account-hero-name {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--on-surface);
+}
+.account-hero-foot {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--card-border);
+}
+.account-danger-group {
+  margin-top: 2px;
+}
+
+.mysettings-profile-card > :first-child {
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 9%, var(--surface)) 0%,
+    var(--surface) 65%
+  );
+}
+.mysettings-role-sub {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.mysettings-ledger-pref {
+  padding-top: 10px;
+  border-top: 1px solid var(--card-border);
+}
+
+.member-hero-card {
+  padding: 16px 18px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--member-accent, var(--brand)) 11%, var(--surface)) 0%,
+    var(--surface) 58%
+  );
+}
+.member-hero-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--on-surface);
+}
+.member-bal-figure {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  padding: 12px 16px 10px;
+  color: var(--on-surface);
+}
+.member-bal-list {
+  border-top: 1px solid var(--card-border);
+}
