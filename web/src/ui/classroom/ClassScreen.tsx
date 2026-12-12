@@ -7,7 +7,8 @@ import { db } from '../../data/firebase';
 import { useAnnouncements, useClaims, useCommentsSince, useMyComments } from '../../data/features';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useGroupings } from '../../data/groupings';
-import { usePolls, useSharedPolls } from '../../data/polls';
+import { useMyBallots, usePolls, usePollVotes, useSharedPolls, type Poll } from '../../data/polls';
+import { isPollOpen } from '../../domain/pollLogic';
 import { useSharedAnnouncements } from '../../data/sharedAnnouncements';
 import { forumUnseen } from '../../domain/forumUnseen';
 import { markTabsSeen, useTabsSeen } from '../../data/tabsSeen';
@@ -15,16 +16,19 @@ import { countLabel, groupingAttentionCount, SEEN_TABS, unseenCounts, type SeenT
 import { AttendanceCard, ClaimsCard, ClassWeekBadge, NewsTab, RemindersCard, StatementCard, TimetableCard, TodayCard } from '../features/FeatureUi';
 import { GroupingsView } from '../features/GroupingsUi';
 import { InviteDialog } from './InviteDialog';
-import { LedgerView } from '../../domain/ledgerView';
+import { Ledger } from '../../domain/ledger';
+import { LedgerView, type LedgerEntry } from '../../domain/ledgerView';
+import { formatMoney } from '../../domain/money';
+import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { ScheduleView } from '../../domain/scheduleView';
-import type { DayKey } from '../../domain/dates';
-import { Avatar, ConfirmDialog, Icon, Loading, RoleChip, TopBar, hexColor } from '../common';
-import { SearchInput } from '../../design';
+import { dayOf, monthLong, parseDay, today, weekday, weekdayLong, type DayKey } from '../../domain/dates';
+import { Avatar, ConfirmDialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
+import { Icon as DesignIcon, SearchInput } from '../../design';
 import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
 import { ContentFormScreen, ContentsTab } from '../contents/ContentsUi';
-import { AddRecordChooser, balanceText, EntryRow, LedgerSummaryCard, LedgerTab, myBalanceValue } from '../ledger/LedgerUi';
+import { AddRecordChooser, balanceText, dayHeader as ledgerDayHeader, LedgerTab, signedMoney } from '../ledger/LedgerUi';
 import { ChargeStudentsScreen, RecordRoute } from '../ledger/RecordForms';
-import { monthDay, ScheduleDetailsDialog, ScheduleFormScreen, ScheduleRow, ScheduleTab } from '../schedule/ScheduleUi';
+import { kindLabel, longDay, monthDay, ScheduleDetailsDialog, ScheduleFormScreen, ScheduleTab } from '../schedule/ScheduleUi';
 import { ClassProvider, useClass, type ClassState } from './ClassContext';
 import { byLastName, listName, PERMISSIONS } from '../../data/models';
 import { CLASS_TABS, tabShownIn, type ClassTabId } from './classTabs';
@@ -32,6 +36,70 @@ import { HistoryScreen } from './HistoryScreen';
 import { ClassSettingsScreen, CoursesScreen, MemberDetailScreen, permissionLabel, RoleEditorScreen, RolesScreen } from './ManageScreens';
 import { MyCoursesScreen, MySettingsScreen } from './MySettingsScreen';
 import { SetupChecklist, Welcome } from './Onboarding';
+import { useMyClasses } from '../classes/ClassesScreens';
+import { useClassAccents } from '../../data/photoRepo';
+
+/** Phone top bar title: the class name that opens a menu to switch class or go to All classes (the sidebar does this on desktop). */
+function PhoneClassTitle({ state, name }: { state: ClassState; name: string }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const { classes } = useMyClasses(state.myUid);
+  const ids = useMemo(() => classes?.map((c) => c.classId) ?? [], [classes]);
+  const accents = useClassAccents(ids);
+  useSettingsVersion();
+  const go = (to: string) => {
+    setOpen(false);
+    navigate(to);
+  };
+  return (
+    <>
+      <span className="wide-only">{name}</span>
+      <button
+        type="button"
+        className="phone-class-title phone-only"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="ellipsis">{name}</span>
+        <DesignIcon name="chevDown" size={16} className={'class-switcher-chev' + (open ? ' open' : '')} />
+      </button>
+      {open &&
+        createPortal(
+          <>
+            <div className="phone-class-scrim" onClick={() => setOpen(false)} />
+            <div className="class-dropdown-menu phone-class-menu" role="menu" aria-label="Switch class">
+              <button type="button" role="menuitem" className="class-dropdown-item" onClick={() => go('/')}>
+                <span className="grow ellipsis">All classes</span>
+              </button>
+              {classes && classes.length > 0 && <div className="class-dropdown-sep" role="separator" />}
+              <div className="class-dropdown-list">
+                {(classes ?? []).map((c) => {
+                  const current = c.classId === state.classId;
+                  const color = hexColor(myAccent(c.classId) ?? accents.get(c.classId));
+                  return (
+                    <button
+                      key={c.classId}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={current}
+                      className={'class-dropdown-item' + (current ? ' active' : '')}
+                      onClick={() => (current ? setOpen(false) : go(`/class/${c.classId}`))}
+                    >
+                      <span className="home-course-sq" style={{ background: color, marginTop: 0 }} aria-hidden />
+                      <span className="grow ellipsis">{c.className}</span>
+                      {current && <DesignIcon name="check" size={15} className="class-dropdown-check" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>,
+          document.body,
+        )}
+    </>
+  );
+}
 
 const s = (n: number) => (n === 1 ? '' : 's');
 
@@ -243,8 +311,25 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
   const sharedAnnouncements = useSharedAnnouncements(db, state.classId, newsOn, false, state.courses);
   const posts = [...localPosts, ...sharedAnnouncements.posts];
   const localPolls = usePolls(db, state.classId, newsOn).data ?? [];
-  const sharedPolls = useSharedPolls(db, state.classId, state.myUid, newsOn, false, state.courses);
+  const homeVotesOn = newsOn && tab === 'HOME';
+  const sharedPolls = useSharedPolls(db, state.classId, state.myUid, newsOn, homeVotesOn, state.courses);
+  const localPollVotesRes = usePollVotes(db, state.classId, homeVotesOn);
+  const localBallotsRes = useMyBallots(db, state.classId, state.myUid, homeVotesOn);
   const allPolls = [...localPolls, ...sharedPolls.polls];
+  const localPollVotesReady = localPollVotesRes.data !== undefined && localBallotsRes.data !== undefined;
+  const myVotedPollIds = useMemo(() => {
+    const ids = new Set<string>();
+    const collect = (list: readonly { pollId: string; uid: string; choices: readonly number[] }[] | undefined) => {
+      if (!list) return;
+      for (const v of list) {
+        if (v.uid === state.myUid && v.choices.length > 0) ids.add(v.pollId);
+      }
+    };
+    collect(localPollVotesRes.data);
+    collect(localBallotsRes.data);
+    collect(sharedPolls.votes);
+    return ids;
+  }, [localPollVotesRes.data, localBallotsRes.data, sharedPolls.votes, state.myUid]);
   const groupings = useGroupings(db, state.classId, hasMe).data ?? [];
   const groupActions = groupingAttentionCount(groupings, state.myUid, state.can('MEMBERS_MANAGE'), state.takes);
   const newComments = useCommentsSince(db, state.classId, seen?.NEWS ?? 0, newsOn && !!seen).data ?? [];
@@ -312,10 +397,9 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
   return (
     <>
       <TopBar
-        title={room?.name ?? ''}
+        title={room ? <PhoneClassTitle state={state} name={room.name} /> : ''}
         subtitle={activeTabMeta && activeTabMeta.id !== 'HOME' ? activeTabMeta.label : undefined}
-        back={() => navigate('/')}
-        backLabel="Classes"
+        desktopHidden={tab === 'HOME'}
         actions={
           room && (
             <span className="topbar-actions-group">
@@ -324,14 +408,19 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
                   + {fab.label}
                 </button>
               )}
-              <button className="icon-btn" title="My settings for this class" aria-label="My settings for this class" onClick={() => navigate(`${base}/mine`)}>
+              <button
+                className={tab === 'HOME' ? 'icon-btn phone-only' : 'icon-btn'}
+                title="My settings for this class"
+                aria-label="My settings for this class"
+                onClick={() => navigate(`${base}/mine`)}
+              >
                 <Icon name="ic_my_settings" />
               </button>
             </span>
           )
         }
       />
-      <div className="page">
+      <div className={'page' + (tab === 'HOME' ? ' page-home' : '')}>
         {state.previewAsMember && (
           <div className="preview-member-bar" role="status">
             <span className="small semibold">Viewing as a regular member</span>
@@ -360,11 +449,16 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
           <HomeTab
             state={state}
             posts={posts}
+            polls={allPolls}
+            myVotedPollIds={myVotedPollIds}
+            localPollVotesReady={localPollVotesReady}
+            sharedVotesLoaded={sharedPolls.votesLoaded}
             onSeeLedger={() => setTab('LEDGER')}
             onSeeLedgerSettings={() => setParams({ tab: 'LEDGER', view: 'statement' }, { replace: true })}
             onSeeSchedule={() => setTab('SCHEDULE')}
             onSeeTimetable={() => setParams({ tab: 'SCHEDULE', view: 'timetable' }, { replace: true })}
             onSeeNews={() => setTab('NEWS')}
+            onSeePolls={() => setParams({ tab: 'NEWS', polls: '1' }, { replace: true })}
             onToggleDone={onToggleDone}
           />
         ) : tab === 'NEWS' ? (
@@ -492,20 +586,30 @@ function useScrollingDown(): boolean {
 function HomeTab({
   state,
   posts,
+  polls,
+  myVotedPollIds,
+  localPollVotesReady,
+  sharedVotesLoaded,
   onSeeLedger,
   onSeeLedgerSettings,
   onSeeSchedule,
   onSeeTimetable,
   onSeeNews,
+  onSeePolls,
   onToggleDone,
 }: {
   state: ClassState;
   posts: { id: string; title: string; body: string; pinned: boolean; courseId: string; createdByUid: string; createdByName?: string; createdAtMillis: number; shared?: boolean; linkedClasses?: Record<string, { tag: string }> }[];
+  polls: Poll[];
+  myVotedPollIds: ReadonlySet<string>;
+  localPollVotesReady: boolean;
+  sharedVotesLoaded: ReadonlySet<string>;
   onSeeLedger: () => void;
   onSeeLedgerSettings: () => void;
   onSeeSchedule: () => void;
   onSeeTimetable: () => void;
   onSeeNews: () => void;
+  onSeePolls: () => void;
   onToggleDone: (item: ScheduleItem, done: boolean) => void;
 }) {
   const { actions } = useClass();
@@ -513,16 +617,39 @@ function HomeTab({
   const [confirmNewCode, setConfirmNewCode] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [openedScheduleId, setOpenedScheduleId] = useState<string | null>(null);
+  const [workTab, setWorkTab] = useState<'todo' | 'done'>('todo');
+  const [balanceExpanded, setBalanceExpanded] = useState(false);
+  const [permsExpanded, setPermsExpanded] = useState(false);
   const room = state.room!;
   const base = `/class/${state.classId}`;
   const canRoles = state.can('ROLES_MANAGE');
   const canCourses = state.can('CLASS_SETTINGS');
   const now = Date.now();
+  const todayKey = today();
+  const todayParts = parseDay(todayKey);
+  const heroDate = `${weekdayLong(weekday(todayKey))}, ${monthLong(todayParts.month)} ${todayParts.day}`;
+
   // Home is personal: an officer who sees every course still gets only their own here.
   const mySchedule = state.schedule.filter((i) => state.takes(i.courseId));
-  const upcoming = ScheduleView.filter(mySchedule, 'UPCOMING', now, state.myDone).slice(0, 3);
-  const overdue = ScheduleView.filter(mySchedule, 'OVERDUE', now, state.myDone).length;
+  const overdueItems = ScheduleView.filter(mySchedule, 'OVERDUE', now, state.myDone);
+  const upcomingItems = ScheduleView.filter(mySchedule, 'UPCOMING', now, state.myDone);
+  const todoItems = [...overdueItems, ...upcomingItems];
+  const doneItems = ScheduleView.filter(mySchedule, 'DONE', now, state.myDone);
+  const shownWork = (workTab === 'todo' ? todoItems : doneItems).slice(0, 6);
+  const moreWorkCount = (workTab === 'todo' ? todoItems.length : doneItems.length) - shownWork.length;
+
   const ledgerOfficer = state.can('RECORDS_MANAGE');
+  const myBal = state.balanceOf(state.myUid);
+  const myRecords = useMemo(() => state.records.filter((r) => r.memberId === state.myUid), [state.records, state.myUid]);
+  const myPaid = Ledger.total(myRecords, 'PAYMENT');
+  const myCharged = Ledger.total(myRecords, 'CHARGE');
+  const myWithdrawn = Ledger.total(myRecords, 'WITHDRAWAL');
+  const fundCash = Ledger.cashOnHand(state.records);
+  const fundDiff = Ledger.booksDifference(state.records);
+  const fundWaiting = Ledger.awaitingPayout(state.records);
+  const fundAvailable = Ledger.availableCash(state.records);
+  const fundNet = Ledger.netCollected(state.records);
+  const fundCharged = Ledger.total(state.records, 'CHARGE');
   const recent = LedgerView.entries(state.records).slice(0, 3);
   const defaultRoleName = state.roles.find((r) => r.id === room.defaultRoleId)?.name ?? 'Member';
   const visiblePosts = useMemo(
@@ -532,34 +659,104 @@ function HomeTab({
         .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAtMillis - a.createdAtMillis),
     [posts, state],
   );
-  const latestPost = visiblePosts[0] ?? null;
+  const firstPost = visiblePosts[0] ?? null;
+  const unvotedPoll = useMemo(() => {
+    const open = polls
+      .filter((p) => {
+        if (!state.takes(p.courseId)) return false;
+        if (!isPollOpen(p, now)) return false;
+        const ready = p.shared ? sharedVotesLoaded.has(p.id) : localPollVotesReady;
+        if (!ready) return false;
+        return !myVotedPollIds.has(p.id);
+      })
+      .sort((a, b) => b.createdAtMillis - a.createdAtMillis);
+    return open[0] ?? null;
+  }, [polls, state, now, sharedVotesLoaded, localPollVotesReady, myVotedPollIds]);
+  const secondPost = !unvotedPoll ? visiblePosts[1] ?? null : null;
   const openedSchedule = openedScheduleId ? state.schedule.find((i) => i.id === openedScheduleId) : undefined;
-
+  const activePerms = PERMISSIONS.filter((p) => moduleOn(state, p));
+  const hasAnyPerm = activePerms.some((p) => state.can(p));
   const shareCode = () => setInviteOpen(true);
 
-  // Two columns on wide screens. On a phone the sections line up in the order a student needs them
-  // (the home-order classes): the class, the officer's Manage card, today's meetings, what is due, then the money.
-  return (
-    <div className="home-grid">
-      <div className="stack home-col">
-        <section className="card class-header home-order-1" aria-label={room.name}>
-          <Avatar photo={state.classPhoto} name={room.name} color="var(--accent, #0F766E)" size={56} circle={false} />
-          <span className="grow ellipsis-box">
-            <span className="class-name-row">
-              <span className="class-name">{room.name}</span>
-              <ClassWeekBadge state={state} />
-            </span>
-            {room.description.trim() && <span className="muted clamp-2">{room.description}</span>}
-            <span className="small semibold muted class-meta">
-              {state.members.length} member{s(state.members.length)}&nbsp;&nbsp;·&nbsp;&nbsp;{state.myRole?.name ?? 'Member'}
-            </span>
-          </span>
-        </section>
+  const txMeta = (entry: LedgerEntry) => {
+    const courseOf = (id: string) => state.courses.find((c) => c.id === id);
+    const amount = LedgerView.displayAmount(entry);
+    const voided = entry.kind === 'batch' ? entry.voided : entry.record.voidedAtMillis > 0;
+    const dateLabel = ledgerDayHeader(entry.dateMillis);
+    if (entry.kind === 'batch') {
+      const course = courseOf(entry.courseId);
+      const title = entry.note.trim() || course?.name || 'Charge';
+      return {
+        title,
+        sub: `${dateLabel} · Charge (${entry.count} student${s(entry.count)})`,
+        courseColor: course?.color,
+        amount,
+        voided,
+      };
+    }
+    const r = entry.record;
+    const course = courseOf(r.courseId);
+    const own = r.memberId === state.myUid && !state.seeAll;
+    const note = r.note.trim();
+    let title = note || r.memberName || 'Record';
+    let kind = 'Record';
+    if (r.type === 'PAYMENT') {
+      title = own ? note || 'Payment' : r.memberName;
+      kind = note && !own ? `Payment · ${note}` : 'Payment';
+    } else if (r.type === 'CHARGE') {
+      title = note || course?.name || 'Charge';
+      kind = own ? 'Charge' : `Charge · ${r.memberName}`;
+    } else if (r.type === 'EXPENSE') {
+      title = note || 'Pay-out';
+      kind = r.paidTo.trim() ? `Paid to ${r.paidTo}` : 'Pay-out';
+    } else if (r.type === 'WITHDRAWAL') {
+      title = own ? note || 'Withdrawal' : r.memberName;
+      kind = 'Withdrawal';
+    } else if (r.type === 'OPENING') {
+      title = own ? note || 'Opening balance' : r.memberName;
+      kind = 'Opening balance';
+    }
+    return {
+      title,
+      sub: `${dateLabel} · ${voided ? 'Voided' : kind}`,
+      courseColor: course?.color,
+      amount,
+      voided,
+    };
+  };
 
+  return (
+    <div className="home-sheet">
+      {/* Warm Editorial Date + Class Identity Hero */}
+      <section className="home-hero" aria-label={room.name}>
+        <div className="home-hero-main">
+          <h1 className="home-hero-date">{heroDate}</h1>
+          <div className="home-hero-identity">
+            <Avatar photo={state.classPhoto} name={room.name} color="var(--accent, #0F766E)" size={32} circle={false} />
+            <span className="home-hero-class-name">{room.name}</span>
+            <ClassWeekBadge state={state} />
+            <span className="small semibold muted class-meta">
+              {state.members.length} member{s(state.members.length)} · {state.myRole?.name ?? 'Member'}
+            </span>
+          </div>
+          {room.description.trim() && <p className="home-hero-desc muted">{room.description}</p>}
+        </div>
+        <button
+          type="button"
+          className="icon-btn wide-only home-hero-settings"
+          title="My settings for this class"
+          aria-label="My settings for this class"
+          onClick={() => navigate(`${base}/mine`)}
+        >
+          <Icon name="ic_my_settings" />
+        </button>
+      </section>
+
+      <div className="home-sheet-body">
         <SetupChecklist state={state} go={{ courses: () => navigate(`${base}/courses`), timetable: onSeeTimetable, ledger: onSeeLedgerSettings, invite: shareCode, news: onSeeNews }} />
 
         {(canRoles || canCourses) && (
-          <section className="home-section home-order-1 phone-only">
+          <section className="home-section phone-only">
             <SectionHead title="Manage" />
             <div className="card manage-card">
               {canRoles && (
@@ -586,159 +783,470 @@ function HomeTab({
           </section>
         )}
 
-        {room.scheduleEnabled !== false && (
-          <div className="home-order-1 home-today">
-            <TodayCard state={state} onSeeTimetable={onSeeTimetable} />
+        {/* Asymmetric 2-Column Main Area: Work + News on Left, Next Class + Balance on Right */}
+        <div className="home-v2-grid">
+          <div className="home-v2-left">
+            {room.scheduleEnabled && (
+              <section className="home-section home-work-section">
+                <div className="home-sec-head">
+                  <div className="home-sec-title-wrap">
+                    <h2>Coming up</h2>
+                    {todoItems.length > 0 && <span className="home-count-pill">{todoItems.length}</span>}
+                    {overdueItems.length > 0 && (
+                      <span className="home-overdue-pill">{overdueItems.length} overdue</span>
+                    )}
+                  </div>
+                  <div className="home-sec-controls">
+                    <div className="home-work-tabs" role="tablist" aria-label="Filter coming up">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={workTab === 'todo'}
+                        className={workTab === 'todo' ? 'active' : ''}
+                        onClick={() => setWorkTab('todo')}
+                      >
+                        To do
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={workTab === 'done'}
+                        className={workTab === 'done' ? 'active' : ''}
+                        onClick={() => setWorkTab('done')}
+                      >
+                        Done
+                      </button>
+                    </div>
+                    <button type="button" className="btn text small" onClick={onSeeSchedule}>
+                      Schedule ›
+                    </button>
+                  </div>
+                </div>
+
+                <div className="home-work-list">
+                  {shownWork.length === 0 ? (
+                    <div className="empty-quiet home-work-empty">
+                      <span className="empty-check" aria-hidden>✓</span>
+                      <span>{workTab === 'todo' ? 'Nothing due soon. You are all caught up.' : 'No completed items yet.'}</span>
+                    </div>
+                  ) : (
+                    shownWork.map((item) => {
+                      const done = state.myDone.has(item.id);
+                      const cancelled = ScheduleLogic.isCancelled(item);
+                      const overdue = ScheduleView.isOverdue(item, now, done);
+                      const label = ScheduleView.dueLabel(item, now, done);
+                      const dueDay = dayOf(item.dueMillis);
+                      const courseDoc = state.courses.find((c) => c.id === item.courseId);
+                      const files = item.files ?? [];
+                      const openOnlyFile = () => navigate(`${base}/schedule-file/${item.id}/${files[0].key}`);
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={'home-work-row' + (done || cancelled ? ' is-done' : '')}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setOpenedScheduleId(item.id)}
+                          onKeyDown={(e) => {
+                            if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                              e.preventDefault();
+                              setOpenedScheduleId(item.id);
+                            }
+                          }}
+                        >
+                          {!cancelled ? (
+                            <button
+                              type="button"
+                              className={'done-check home-work-check' + (done ? ' on' : '')}
+                              aria-pressed={done}
+                              aria-label={done ? `Mark "${item.title}" as not done` : `Mark "${item.title}" as done`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleDone(item, !done);
+                              }}
+                            >
+                              {done && '✓'}
+                            </button>
+                          ) : (
+                            <span className="home-work-check-spacer" aria-hidden />
+                          )}
+
+                          <div className="home-work-main">
+                            <div className="home-work-title-line">
+                              <span className={'home-work-title' + (cancelled || done ? ' struck muted' : '')}>
+                                {item.title}
+                              </span>
+                              {files.length === 1 ? (
+                                <button
+                                  type="button"
+                                  className="home-attach-chip clickable"
+                                  title={`Open ${files[0].name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openOnlyFile();
+                                  }}
+                                >
+                                  <DesignIcon name="paperclip" size={12} />
+                                  <span>1</span>
+                                </button>
+                              ) : files.length > 1 ? (
+                                <span className="home-attach-chip" title={`${files.length} attached files`}>
+                                  <DesignIcon name="paperclip" size={12} />
+                                  <span>{files.length}</span>
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="home-work-sub">
+                              {courseDoc?.color && (
+                                <span className="home-course-sq" style={{ background: courseDoc.color }} aria-hidden />
+                              )}
+                              <span>
+                                {[courseDoc?.name, kindLabel(item.kind)].filter(Boolean).join(' · ')}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="home-work-due">
+                            {cancelled ? (
+                              <span className="home-due-pill neutral">Cancelled</span>
+                            ) : done ? (
+                              <>
+                                <span className="home-due-pill done">Done</span>
+                                <span className="home-due-sub">{monthDay(dueDay)}</span>
+                              </>
+                            ) : overdue ? (
+                              <>
+                                <span className="home-due-pill overdue">Overdue</span>
+                                <span className="home-due-sub">{monthDay(dueDay)}</span>
+                              </>
+                            ) : label === 'Today' ? (
+                              <>
+                                <span className="home-due-today">Today</span>
+                                <span className="home-due-sub">{monthDay(dueDay)}</span>
+                              </>
+                            ) : label === 'Tomorrow' ? (
+                              <>
+                                <span className="home-due-normal">Tomorrow</span>
+                                <span className="home-due-sub">{monthDay(dueDay)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="home-due-normal">{longDay(dueDay)}</span>
+                                <span className="home-due-sub">{label}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  {moreWorkCount > 0 && (
+                    <button type="button" className="home-work-more" onClick={onSeeSchedule}>
+                      See {moreWorkCount} more item{s(moreWorkCount)} in Schedule ›
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {room.announcementsEnabled !== false && (firstPost || unvotedPoll) && (
+              <section className="home-section">
+                <div className="home-sec-head">
+                  <div className="home-sec-title-wrap">
+                    <h2>Class news</h2>
+                  </div>
+                  <button type="button" className="btn text small" onClick={onSeeNews}>
+                    News ›
+                  </button>
+                </div>
+                <div className="home-news-list">
+                  {[firstPost, secondPost].filter((p): p is NonNullable<typeof firstPost> => p !== null).map((post) => {
+                    const postCourse = post.courseId ? state.courses.find((c) => c.id === post.courseId) : undefined;
+                    return (
+                      <button key={post.id} type="button" className="home-news-strip" onClick={onSeeNews}>
+                        <span className="home-news-icon" aria-hidden>
+                          <DesignIcon name="news" size={18} />
+                        </span>
+                        <span className="home-news-copy">
+                          <span className="home-news-title-row">
+                            <span className="home-news-title">{post.title}</span>
+                            {post.pinned && <span className="pill home-news-pin">Pinned</span>}
+                          </span>
+                          {post.body.trim() && (
+                            <span className="small muted clamp-2 home-news-excerpt">{post.body.trim()}</span>
+                          )}
+                          <span className="home-news-meta">
+                            {postCourse && (
+                              <>
+                                <span className="home-course-sq" style={{ background: postCourse.color || 'var(--muted)', marginTop: 0 }} aria-hidden />
+                                <span>{postCourse.name}</span>
+                                <span>·</span>
+                              </>
+                            )}
+                            <span>{state.members.find((m) => m.id === post.createdByUid)?.name ?? post.createdByName ?? 'Officer'}</span>
+                            <span>·</span>
+                            <span>{shortDateTime(post.createdAtMillis)}</span>
+                          </span>
+                        </span>
+                        <span className="home-news-chev" aria-hidden>›</span>
+                      </button>
+                    );
+                  })}
+
+                  {unvotedPoll && (() => {
+                    const pollCourse = unvotedPoll.courseId ? state.courses.find((c) => c.id === unvotedPoll.courseId) : undefined;
+                    return (
+                      <button type="button" className="home-news-strip home-poll-strip" onClick={onSeePolls}>
+                        <span className="home-news-icon home-poll-icon" aria-hidden>
+                          <DesignIcon name="list" size={18} />
+                        </span>
+                        <span className="home-news-copy">
+                          <span className="home-news-title-row">
+                            <span className="home-news-title">{unvotedPoll.question}</span>
+                            <span className="pill home-poll-badge">Open poll</span>
+                          </span>
+                          <span className="home-news-meta">
+                            {pollCourse && (
+                              <>
+                                <span className="home-course-sq" style={{ background: pollCourse.color || 'var(--muted)', marginTop: 0 }} aria-hidden />
+                                <span>{pollCourse.name}</span>
+                                <span>·</span>
+                              </>
+                            )}
+                            <span>{unvotedPoll.options.length} choices</span>
+                            <span>·</span>
+                            <span className="home-poll-cta">Vote now</span>
+                          </span>
+                        </span>
+                        <span className="home-news-chev" aria-hidden>›</span>
+                      </button>
+                    );
+                  })()}
+                </div>
+              </section>
+            )}
           </div>
-        )}
 
-        {room.scheduleEnabled && (
-          <section className="home-section home-order-2">
-            <SectionHead
-              title="Coming up"
-              sub={overdue > 0 && <span className="small semibold error-text">{overdue} overdue item{s(overdue)}</span>}
-              action={
-                <button className="btn text" onClick={onSeeSchedule}>
-                  Schedule ›
-                </button>
-              }
-            />
-            <div className="card flush">
-              {upcoming.length === 0 && (
-                <div className="empty-quiet" style={{ padding: '6px 16px' }}>
-                  <span className="empty-check" aria-hidden>✓</span>
-                  <span>Nothing due soon. You are all caught up.</span>
-                </div>
-              )}
-              {upcoming.map((item) => (
-                <ScheduleRow
-                  key={item.id}
-                  item={item}
-                  state={state}
-                  now={now}
-                  showDate
-                  onClick={() => setOpenedScheduleId(item.id)}
-                  onToggleDone={onToggleDone}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-      </div>
-
-      <div className="stack home-col">
-        {room.ledgerEnabled && (
-          <section className="home-section home-order-3">
-            <LedgerSummaryCard state={state} />
-            {ledgerOfficer && (() => {
-              const myBal = state.balanceOf(state.myUid);
-              return (
-                // Officers see the class fund above, so their own balance goes under it.
-                <div className={'card balance-strip' + (myBal < 0 ? ' owes' : '')}>
-                  <span className="grow muted semibold">Your balance</span>
-                  <span className="bold money">{myBalanceValue(myBal)}</span>
-                </div>
-              );
-            })()}
-          </section>
-        )}
-
-        {room.announcementsEnabled !== false && latestPost && (
-          <section className="home-section home-order-4">
-            <SectionHead
-              title={latestPost.pinned ? 'Pinned announcement' : 'Latest news'}
-              action={
-                <button className="btn text" onClick={onSeeNews}>
-                  News ›
-                </button>
-              }
-            />
-            <button type="button" className="card home-news-card" onClick={onSeeNews}>
-              <div className="row" style={{ gap: 8 }}>
-                <span className="semibold grow" style={{ textAlign: 'left' }}>{latestPost.title}</span>
-                {latestPost.pinned && <span className="pill home-news-pin">Pinned</span>}
+          <div className="home-v2-right">
+            {room.scheduleEnabled !== false && (
+              <div className="home-today">
+                <TodayCard state={state} onSeeTimetable={onSeeTimetable} />
               </div>
-              {latestPost.body.trim() && (
-                <p className="small muted clamp-2" style={{ margin: 0, textAlign: 'left', lineHeight: 1.5 }}>
-                  {latestPost.body.trim()}
-                </p>
-              )}
-              <div className="small muted" style={{ textAlign: 'left' }}>
-                {state.members.find((m) => m.id === latestPost.createdByUid)?.name ?? latestPost.createdByName ?? 'Officer'}
-                {latestPost.shared && latestPost.linkedClasses
-                  ? ` · ${Object.values(latestPost.linkedClasses).map((l) => l.tag).join(' + ')}`
-                  : ''}
-              </div>
-            </button>
-          </section>
-        )}
+            )}
 
+            {room.ledgerEnabled && (
+              <section className="home-section">
+                <div className="home-sec-head">
+                  <h2>Your balance</h2>
+                  <button type="button" className="btn text small" onClick={onSeeLedger}>
+                    Ledger ›
+                  </button>
+                </div>
+                <div className={'card home-balance-card' + (myBal < 0 ? ' owes' : '')}>
+                  <div className="home-balance-zone">
+                    <div className="home-balance-top">
+                      <span className="home-balance-figure money">
+                        {formatMoney(myBal < 0 ? -myBal : myBal)}
+                      </span>
+                      <span className={'home-bal-pill ' + (myBal < 0 ? 'owes' : myBal > 0 ? 'credit' : 'settled')}>
+                        {myBal < 0 ? 'Owes' : myBal > 0 ? 'Credit' : 'Settled'}
+                      </span>
+                    </div>
+                    <p className="home-balance-note">
+                      {myBal < 0
+                        ? 'Please settle it with your class officers.'
+                        : myBal > 0
+                          ? 'Credit that will cover your next class charges.'
+                          : 'You are all settled.'}
+                    </p>
+                    {myBal < 0 && room.paymentInfo.trim() && (
+                      <p className="home-pay-inline">
+                        <b>How to pay:</b> {room.paymentInfo.trim()}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      className="home-details-toggle"
+                      aria-expanded={balanceExpanded}
+                      onClick={() => setBalanceExpanded((v) => !v)}
+                    >
+                      <span>Balance details</span>
+                      <DesignIcon name="chevDown" size={14} className={'home-details-chev' + (balanceExpanded ? ' open' : '')} />
+                    </button>
+
+                    {balanceExpanded && (
+                      <div className="home-balance-breakdown">
+                        <div className="home-bd-row">
+                          <span>You paid in</span>
+                          <span className="money income">{formatMoney(myPaid)}</span>
+                        </div>
+                        <div className="home-bd-row">
+                          <span>Charged to you</span>
+                          <span className="money">{formatMoney(myCharged)}</span>
+                        </div>
+                        {myWithdrawn > 0 && (
+                          <div className="home-bd-row">
+                            <span>Withdrawn</span>
+                            <span className="money">{formatMoney(myWithdrawn)}</span>
+                          </div>
+                        )}
+                        {ledgerOfficer && (
+                          <>
+                            <div className="home-bd-sep" />
+                            <div className="home-bd-row">
+                              <span>Net collected (class)</span>
+                              <span className="money">{formatMoney(fundNet)}</span>
+                            </div>
+                            <div className="home-bd-row">
+                              <span>Charged to members</span>
+                              <span className="money">{formatMoney(fundCharged)}</span>
+                            </div>
+                            <div className="home-bd-row">
+                              <span>Waiting to be paid out</span>
+                              <span className="money">{formatMoney(fundWaiting)}</span>
+                            </div>
+                            <div className="home-bd-row">
+                              <span>Available cash</span>
+                              <span className="money semibold">{formatMoney(fundAvailable)}</span>
+                            </div>
+                          </>
+                        )}
+                        {myBal >= 0 && room.paymentInfo.trim() && (
+                          <div className="home-bd-pay">
+                            <span className="tiny semibold muted">How to pay</span>
+                            <span>{room.paymentInfo.trim()}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {(ledgerOfficer || (!state.isIrregular && state.summary)) && (
+                    <div className="home-balance-fund">
+                      <div className="home-fund-row">
+                        <span className="muted semibold small">Class fund</span>
+                        <span className="bold money">
+                          {formatMoney(ledgerOfficer ? fundCash : state.summary!.cashOnHandCentavos)}
+                        </span>
+                      </div>
+                      {ledgerOfficer ? (
+                        <div className="home-fund-sub">
+                          <span className={fundDiff === 0 ? 'income' : 'error-text'}>
+                            {fundDiff === 0 ? '✓ Books balanced' : `⚠ Off by ${formatMoney(Math.abs(fundDiff))}`}
+                          </span>
+                          {fundWaiting > 0 && (
+                            <span className="muted money">{formatMoney(fundWaiting)} to pay out</span>
+                          )}
+                        </div>
+                      ) : (
+                        state.summary && state.summary.waitingPayoutCentavos > 0 && (
+                          <div className="home-fund-sub muted">
+                            <span>Waiting to be paid out</span>
+                            <span className="money">{formatMoney(state.summary.waitingPayoutCentavos)}</span>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+
+        {/* Full-Width 3-Column Recent Transactions Strip */}
         {room.ledgerEnabled && (
-          <section className="home-section home-order-4">
-            <SectionHead
-              title="Recent"
-              action={
-                <button className="btn text" onClick={onSeeLedger}>
-                  Ledger ›
-                </button>
-              }
-            />
-            <div className="card flush">
-              {recent.length === 0 && <p className="muted" style={{ margin: 0, padding: '6px 16px' }}>No records yet.</p>}
-              {recent.map((entry) => (
-                <EntryRow key={entry.key} entry={entry} state={state} />
-              ))}
+          <section className="home-section">
+            <div className="home-sec-head">
+              <h2>Recent transactions</h2>
+              <button type="button" className="btn text small" onClick={onSeeLedger}>
+                Ledger ›
+              </button>
             </div>
+            {recent.length === 0 ? (
+              <div className="home-tx-empty muted small">No transactions yet.</div>
+            ) : (
+              <div className="home-tx-strip">
+                {recent.map((entry) => {
+                  const tx = txMeta(entry);
+                  return (
+                    <button key={entry.key} type="button" className="home-tx-cell" onClick={onSeeLedger}>
+                      <span className="home-tx-info">
+                        <span className={'home-tx-title ellipsis' + (tx.voided ? ' struck muted' : '')}>
+                          {tx.courseColor && (
+                            <span className="home-course-sq" style={{ background: tx.courseColor, marginRight: 6 }} aria-hidden />
+                          )}
+                          {tx.title}
+                        </span>
+                        <span className="home-tx-sub ellipsis">{tx.sub}</span>
+                      </span>
+                      <span
+                        className={
+                          'home-tx-amt money ' +
+                          (tx.voided ? 'muted struck' : tx.amount >= 0 ? 'income' : 'expense')
+                        }
+                      >
+                        {signedMoney(tx.amount)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
+        {/* Compact Single-Row Officer Invite Bar */}
         {state.can('MEMBERS_MANAGE') && (
-          <section className="home-section home-order-6">
-            <SectionHead title="Invite students" />
-            <div className="card stack center" style={{ gap: 10 }}>
-              <div className="small muted" style={{ textAlign: 'left' }}>
-                Students join as {defaultRoleName}.
-              </div>
-              <div className="invite-code">{room.inviteCode}</div>
-              <div className="row" style={{ justifyContent: 'center' }}>
-                <button className="btn solid" onClick={shareCode}>
-                  Share invite
-                </button>
-                <button className="btn outline" disabled={actions.busy} onClick={() => setConfirmNewCode(true)}>
-                  New code
-                </button>
-              </div>
+          <section className="card home-invite-bar" aria-label="Invite students">
+            <div className="home-invite-copy">
+              <span className="semibold">Invite students</span>
+              <span className="small muted">Students join as {defaultRoleName}.</span>
+            </div>
+            <div className="invite-code home-invite-code">{room.inviteCode}</div>
+            <div className="home-invite-actions">
+              <button type="button" className="btn solid small" onClick={shareCode}>
+                Share invite
+              </button>
+              <button type="button" className="btn outline small" disabled={actions.busy} onClick={() => setConfirmNewCode(true)}>
+                New code
+              </button>
             </div>
           </section>
         )}
 
-        <section className="home-section home-order-7">
-          {(() => {
-            const activePerms = PERMISSIONS.filter((p) => moduleOn(state, p));
-            const hasAny = activePerms.some((p) => state.can(p));
-            if (!hasAny) {
-              return (
-                <div className="card" style={{ padding: '14px 16px' }}>
-                  <p className="small muted" style={{ margin: 0 }}>
-                    <b style={{ color: 'var(--on-surface)' }}>{state.myRole?.name ?? 'Member'}</b> · View-only access. Officers manage the ledger, schedule, contents and news.
-                  </p>
-                </div>
-              );
-            }
-            return (
-              <>
-                <SectionHead title="What you can do" />
-                <div className="card">
-                  {/* Every permission, named as in the role editor, so a new one shows here too. Those of a module that is turned off are left out. */}
+        {/* Quiet Footer + Collapsible "What you can do" */}
+        <footer className="home-footer-wrap">
+          <div className="home-footer-row">
+            <span className="tiny muted">
+              {hasAnyPerm ? 'Officer access' : 'View-only access'}
+            </span>
+            <button
+              type="button"
+              className="home-perms-toggle"
+              aria-expanded={permsExpanded}
+              onClick={() => setPermsExpanded((v) => !v)}
+            >
+              <span>What you can do</span>
+              <DesignIcon name="chevDown" size={13} className={'home-details-chev' + (permsExpanded ? ' open' : '')} />
+            </button>
+          </div>
+          {permsExpanded && (
+            <div className="card home-perms-panel">
+              {!hasAnyPerm ? (
+                <p className="small muted" style={{ margin: 0 }}>
+                  <b style={{ color: 'var(--on-surface)' }}>{state.myRole?.name ?? 'Member'}</b> · View-only access. Officers manage the ledger, schedule, contents and news.
+                </p>
+              ) : (
+                <div className="home-perms-grid">
                   {activePerms.map((p) => (
                     <PermissionLine key={p} label={permissionLabel(p)[0]} allowed={state.can(p)} />
                   ))}
                 </div>
-              </>
-            );
-          })()}
-        </section>
+              )}
+            </div>
+          )}
+        </footer>
       </div>
 
       {openedSchedule && (
@@ -837,9 +1345,9 @@ function MembersTab({
       ) : (
         <>
           {canManage && state.joinRequests.length > 0 && (
-            <div className="card flush">
-              <div className="small semibold muted" style={{ padding: '0 16px 6px' }}>
-                Waiting for approval ({state.joinRequests.length})
+            <div className="card flush members-pending-card">
+              <div className="members-card-head small semibold">
+                <span>Waiting for approval ({state.joinRequests.length})</span>
               </div>
               {state.joinRequests.map((r) => (
                 <div key={r.uid} className="list-row">
@@ -848,10 +1356,10 @@ function MembersTab({
                     <span className="title ellipsis">{r.name}</span>
                     <span className="sub ellipsis">Pending approval</span>
                   </span>
-                  <button type="button" className="btn text" onClick={() => onReject(r)}>
+                  <button type="button" className="btn text small" onClick={() => onReject(r)}>
                     Reject
                   </button>
-                  <button type="button" className="btn solid" onClick={() => onApprove(r)}>
+                  <button type="button" className="btn solid small" onClick={() => onApprove(r)}>
                     Approve
                   </button>
                 </div>
@@ -887,7 +1395,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
   return (
     <div className="stack">
       {state.members.length > 0 && (
-        <>
+        <div className="members-toolbar">
           <SearchInput aria-label="Search members" placeholder="Search members" value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="chips" role="tablist" aria-label="Filter members">
             {(
@@ -903,10 +1411,10 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
               </button>
             ))}
           </div>
-        </>
+        </div>
       )}
       <div className="card flush">
-        <div className="small semibold muted" style={{ padding: '0 16px 6px' }}>
+        <div className="members-card-head small semibold muted">
           {words.length > 0 || activeFilter !== 'ALL'
             ? `${shown.length} of ${state.members.length} member${s(state.members.length)}`
             : `${state.members.length} member${s(state.members.length)}`}

@@ -4,6 +4,7 @@ import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText,
 import { CONTENT_KINDS, newContentItem, type ClassRoom, type ContentFile, type ContentItem, type ContentKind, type Course } from '../../data/models';
 import { CONTENT_SORTS, ContentRules, type ContentFormat, type ContentSort } from '../../domain/contentRules';
 import { ContentIcons, IconLibrary } from '../../domain/iconStyles';
+import { SearchInput } from '../../design';
 import { IconStylePicker } from '../classroom/ManageScreens';
 import { ConfirmDialog, CourseDot, NEUTRAL_ICON, Dialog, Field, PickerField, Spinner, StyledIcon, useBack } from '../common';
 import { setShowContentIcons, showContentIcons, useSettingsVersion } from '../settings';
@@ -86,8 +87,97 @@ function MenuOption({ text, chosen, leading, onClick }: { text: string; chosen: 
   );
 }
 
-/** The ⋮ button on a row: copy the link for everyone, and edit for officers. */
-function RowMenu({ item, onEdit, onNotice }: { item: ContentItem; onEdit: (() => void) | null; onNotice: (message: string) => void }) {
+/** Compact one-field dialog for renaming an uploaded file while preserving its extension. */
+export function RenameFileDialog({
+  fileName,
+  initialStem,
+  maxStemLength = ContentRules.MAX_FILE_NAME,
+  busy = false,
+  onClose,
+  onSave,
+}: {
+  fileName: string;
+  initialStem?: string;
+  maxStemLength?: number;
+  busy?: boolean;
+  onClose: () => void;
+  onSave: (nextFileName: string, nextStem: string) => void;
+}) {
+  const { stem: currentStem, ext } = ContentRules.splitFileName(fileName);
+  const effectiveMax = Math.max(1, Math.min(maxStemLength, ContentRules.MAX_FILE_NAME - ext.length));
+  const [draft, setDraft] = useState((initialStem ?? currentStem).slice(0, effectiveMax));
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, []);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const renamed = ContentRules.applyFileRename(draft, fileName);
+    if (!renamed) {
+      setError('Give the file a name.');
+      return;
+    }
+    const { stem: cleanStem } = ContentRules.splitFileName(renamed);
+    onSave(renamed, cleanStem);
+  }
+
+  return (
+    <Dialog
+      title="Rename file"
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="btn text" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="rename-file-form" className="btn solid" disabled={busy || !draft.trim()}>
+            {busy ? <Spinner small /> : 'Save'}
+          </button>
+        </>
+      }
+    >
+      <form id="rename-file-form" className="stack" style={{ gap: 10 }} onSubmit={submit} noValidate>
+        <Field label="File name">
+          <div className="file-rename-input">
+            <input
+              ref={inputRef}
+              value={draft}
+              placeholder="e.g. Assignment 1"
+              onChange={(e) => (setDraft(e.target.value.slice(0, effectiveMax)), setError(null))}
+            />
+            {ext && <span className="file-ext-pill" aria-label={`Extension ${ext}`}>{ext}</span>}
+          </div>
+        </Field>
+        {ext && (
+          <p className="small muted" style={{ margin: 0 }}>
+            {`The ${ext} file extension is kept so the file still opens properly.`}
+          </p>
+        )}
+        {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
+      </form>
+    </Dialog>
+  );
+}
+
+/** The ⋮ button on a row: copy the link for everyone, and rename/edit for officers. */
+function RowMenu({
+  item,
+  onRename,
+  onEdit,
+  onNotice,
+}: {
+  item: ContentItem;
+  onRename: (() => void) | null;
+  onEdit: (() => void) | null;
+  onNotice: (message: string) => void;
+}) {
   const [open, setOpen, ref] = useMenu();
   const copy = () => {
     setOpen(false);
@@ -96,8 +186,8 @@ function RowMenu({ item, onEdit, onNotice }: { item: ContentItem; onEdit: (() =>
       () => onNotice('The link could not be copied.'),
     );
   };
-  // An uploaded file has no link to copy, so without Edit there is nothing to show.
-  if (item.file && !onEdit) return null;
+  // An uploaded file has no link to copy, so without officer actions there is nothing to show.
+  if (item.file && !onEdit && !onRename) return null;
   return (
     <div className="menu-anchor" ref={ref}>
       <button type="button" className="icon-btn" aria-label={`More for "${item.title}"`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -112,6 +202,11 @@ function RowMenu({ item, onEdit, onNotice }: { item: ContentItem; onEdit: (() =>
           {!item.file && (
             <button type="button" role="menuitem" className="menu-item" onClick={copy}>
               Copy link
+            </button>
+          )}
+          {item.file && onRename && (
+            <button type="button" role="menuitem" className="menu-item" onClick={() => (setOpen(false), onRename())}>
+              Rename
             </button>
           )}
           {onEdit && (
@@ -131,6 +226,7 @@ function ContentRow({
   state,
   showCourse,
   showIcons,
+  onRename,
   onEdit,
   onNotice,
 }: {
@@ -138,6 +234,7 @@ function ContentRow({
   state: ClassState;
   showCourse: boolean;
   showIcons: boolean;
+  onRename: ((item: ContentItem) => void) | null;
   onEdit: ((id: string) => void) | null;
   onNotice: (message: string) => void;
 }) {
@@ -165,7 +262,7 @@ function ContentRow({
         <Link className="row grow link-reset" to={`/class/${state.classId}/file/${item.id}`}>
           {inner}
         </Link>
-        <RowMenu item={item} onEdit={onEdit && (() => onEdit(item.id))} onNotice={onNotice} />
+        <RowMenu item={item} onRename={onRename && (() => onRename(item))} onEdit={onEdit && (() => onEdit(item.id))} onNotice={onNotice} />
       </div>
     );
   }
@@ -185,7 +282,7 @@ function ContentRow({
       >
         {inner}
       </a>
-      <RowMenu item={item} onEdit={onEdit && (() => onEdit(item.id))} onNotice={onNotice} />
+      <RowMenu item={item} onRename={null} onEdit={onEdit && (() => onEdit(item.id))} onNotice={onNotice} />
     </div>
   );
 }
@@ -203,11 +300,13 @@ const NEW_SECTION_MIN_ITEMS = 10;
 
 export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; onEdit: (id: string) => void; onNotice: (message: string) => void }) {
   useSettingsVersion();
+  const { actions } = useClass();
   const [query, setQuery] = useState('');
   const [courseFilter, setCourseFilter] = useState(ALL);
   const [sort, setSort] = useState<ContentSort>('NEWEST');
   const [typeFilter, setTypeFilter] = useState<string>(ALL);
   const [groupByCourse, setGroupByCourse] = useState(true);
+  const [renaming, setRenaming] = useState<ContentItem | null>(null);
   const showIcons = showContentIcons();
   // Sections opened with "Show all".
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -264,7 +363,7 @@ export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; on
         </div>
         <div className="content-rows">
           {(folded ? items.slice(0, FOLDED_ROWS) : items).map((item) => (
-            <ContentRow key={item.id} item={item} state={state} showCourse={mixed} showIcons={showIcons} onEdit={canManage ? onEdit : null} onNotice={onNotice} />
+            <ContentRow key={item.id} item={item} state={state} showCourse={mixed} showIcons={showIcons} onRename={canManage ? setRenaming : null} onEdit={canManage ? onEdit : null} onNotice={onNotice} />
           ))}
         </div>
         {foldable && (
@@ -279,11 +378,8 @@ export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; on
   return (
     <div className="stack">
       <div className="contents-bar">
-        <label className="field grow">
-          <span className="sr-only">Search contents</span>
-          <input type="search" placeholder="Search contents" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <div className="row wrap">
+        <SearchInput aria-label="Search contents" placeholder="Search contents" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="row wrap contents-bar-chips">
           <MenuChip label={sortLabel} active={sort !== 'NEWEST'}>
             {(close) =>
               CONTENT_SORTS.map((option) => <MenuOption key={option.id} text={option.label} chosen={option.id === sort} onClick={() => (setSort(option.id), close())} />)
@@ -347,6 +443,27 @@ export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; on
         <div className="contents-grid">{groups.map(([course, items]) => section(course?.id ?? 'general', course?.name ?? 'General', items, false, course?.color))}</div>
       ) : (
         groups.map(([, items]) => section('all', 'All items', items, true))
+      )}
+
+      {renaming?.file && (
+        <RenameFileDialog
+          fileName={renaming.file.name}
+          initialStem={renaming.title || ContentRules.splitFileName(renaming.file.name).stem}
+          maxStemLength={ContentRules.MAX_TITLE}
+          busy={actions.busy}
+          onClose={() => setRenaming(null)}
+          onSave={(nextFileName, nextStem) => {
+            if (!renaming.file) return;
+            actions.saveContent(
+              {
+                ...renaming,
+                title: nextStem.slice(0, ContentRules.MAX_TITLE),
+                file: { ...renaming.file, name: nextFileName },
+              },
+              () => setRenaming(null),
+            );
+          }}
+        />
       )}
     </div>
   );
@@ -461,19 +578,31 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
   const typeColor = NEUTRAL_ICON;
   const courseName = state.courses.find((c) => c.id === courseId)?.name ?? 'General (no course)';
 
+  const fileExt = file ? ContentRules.splitFileName(file.name).ext : '';
+  const previewFileName = file ? (ContentRules.applyFileRename(title, file.name) ?? file.name) : '';
+
   function submit(e: FormEvent) {
     e.preventDefault();
     const asFile = source === 'FILE';
     const problem = asFile && !file ? 'Choose a file to upload.' : ContentRules.check(title, url, asFile);
     setError(problem);
     if (problem) return;
+    let nextFile = file;
+    if (asFile && file) {
+      const renamed = ContentRules.applyFileRename(title, file.name);
+      if (!renamed) {
+        setError('Give the file a name.');
+        return;
+      }
+      nextFile = { ...file, name: renamed };
+    }
     actions.saveContent(
       newContentItem({
         id: existing?.id ?? '',
         courseId,
         title,
         url: asFile ? '' : url,
-        file: asFile ? file : null,
+        file: asFile ? nextFile : null,
         kind: asFile ? 'FILE' : kind,
         note,
         icon,
@@ -531,7 +660,7 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
             <span className="upload-name small">{`Uploading ${sending}…`}</span>
           ) : file ? (
             <span className="upload-name">
-              <span className="semibold">{file.name}</span>
+              <span className="semibold">{previewFileName}</span>
               <span className="small muted">{` · ${sizeText(file.sizeBytes)}`}</span>
             </span>
           ) : (
@@ -549,10 +678,16 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
           {usage && <span className="small muted">{`This class has used ${sizeText(usage.usedBytes)} of ${sizeText(usage.limitBytes)} for files.`}</span>}
         </div>
       )}
-      {/* Uploading asks for no title (the file's name is used); it can be renamed later with Edit. */}
-      {(source === 'LINK' || existing?.file) && (
-        <Field label={source === 'FILE' ? 'Name' : 'Title'}>
-          <input value={title} placeholder="e.g. Unit 1 Module 3 - AdCal" onChange={(e) => (setTitle(e.target.value.slice(0, ContentRules.MAX_TITLE)), setError(null))} />
+      {(source === 'LINK' || file) && (
+        <Field label={source === 'FILE' ? 'File name' : 'Title'}>
+          {source === 'FILE' && fileExt ? (
+            <div className="file-rename-input">
+              <input value={title} placeholder="e.g. Unit 1 Module 3" onChange={(e) => (setTitle(e.target.value.slice(0, ContentRules.MAX_TITLE)), setError(null))} />
+              <span className="file-ext-pill" aria-label={`Extension ${fileExt}`}>{fileExt}</span>
+            </div>
+          ) : (
+            <input value={title} placeholder="e.g. Unit 1 Module 3 - AdCal" onChange={(e) => (setTitle(e.target.value.slice(0, ContentRules.MAX_TITLE)), setError(null))} />
+          )}
         </Field>
       )}
       {source === 'LINK' && (

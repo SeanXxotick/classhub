@@ -251,28 +251,28 @@ export function FundSummaryCard({ records, title }: { records: LedgerRecord[]; t
   const withdrawn = Ledger.total(records, 'WITHDRAWAL');
   const difference = Ledger.booksDifference(records);
   return (
-    <div className="card hero">
+    <div className="card hero ledger-hero-card">
       {title && <div className="bold" style={{ fontSize: 17, marginBottom: 6 }}>{title}</div>}
-      <div className="soft">Cash on hand</div>
+      <div className="ledger-hero-head">
+        <span className="small semibold muted">Cash on hand</span>
+        <span className={'ledger-books-pill ' + (difference === 0 ? 'ok' : 'off')}>
+          {difference === 0
+            ? '✓ Books balanced'
+            : `⚠ Books off by ${formatMoney(Math.abs(difference))}. A record may be missing or entered wrong.`}
+        </span>
+      </div>
       <BigMoney centavos={Ledger.cashOnHand(records)} />
-      <div className="tiles">
+      <div className="tiles ledger-tiles">
         <SummaryTile label="Net collected" centavos={Ledger.netCollected(records)} />
         <SummaryTile label="Charged to members" centavos={Ledger.total(records, 'CHARGE')} />
-      </div>
-      {withdrawn > 0 && (
-        <div className="small soft" style={{ marginTop: 6 }}>
-          {formatMoney(Ledger.total(records, 'PAYMENT'))} paid in, {formatMoney(withdrawn)} withdrawn.
-        </div>
-      )}
-      <div className="tiles">
         <SummaryTile label="Waiting to be paid out" centavos={Ledger.awaitingPayout(records)} />
         <SummaryTile label="Available cash" centavos={Ledger.availableCash(records)} />
       </div>
-      <div className="small semibold" style={{ marginTop: 10 }}>
-        {difference === 0
-          ? '✓ Books balanced'
-          : `⚠ Books off by ${formatMoney(Math.abs(difference))}. A record may be missing or entered wrong.`}
-      </div>
+      {withdrawn > 0 && (
+        <div className="small muted ledger-withdrawn-note">
+          {formatMoney(Ledger.total(records, 'PAYMENT'))} paid in, {formatMoney(withdrawn)} withdrawn.
+        </div>
+      )}
     </div>
   );
 }
@@ -283,18 +283,23 @@ export function MyBalanceCard({ records, balanceCentavos, myUid }: { records: Le
   const owes = balanceCentavos < 0;
   const withdrawn = Ledger.total(mine, 'WITHDRAWAL');
   return (
-    <div className={'card hero' + (owes ? ' hero-error' : '')}>
-      <div className="soft">{owes ? 'You owe' : 'Your balance'}</div>
+    <div className={'card hero ledger-hero-card' + (owes ? ' owes hero-error' : '')}>
+      <div className="ledger-hero-head">
+        <span className="small semibold muted">{owes ? 'You owe' : 'Your balance'}</span>
+        <span className={'home-bal-pill ' + (owes ? 'owes' : balanceCentavos > 0 ? 'credit' : 'settled')}>
+          {owes ? 'Owes' : balanceCentavos > 0 ? 'Credit' : 'Settled'}
+        </span>
+      </div>
       <BigMoney centavos={owes ? -balanceCentavos : balanceCentavos} />
-      <div className="small semibold">
+      <div className="small muted" style={{ marginTop: 2 }}>
         {owes ? 'Please settle it with your class officers.' : balanceCentavos > 0 ? 'Credit that will cover your next class charges.' : 'You are all settled.'}
       </div>
-      <div className="tiles">
+      <div className="tiles ledger-tiles">
         <SummaryTile label="You paid in" centavos={Ledger.total(mine, 'PAYMENT')} />
         <SummaryTile label="Charged to you" centavos={Ledger.total(mine, 'CHARGE')} />
       </div>
       {withdrawn > 0 && (
-        <div className="small soft" style={{ marginTop: 6 }}>
+        <div className="small muted ledger-withdrawn-note">
           You withdrew {formatMoney(withdrawn)} in total.
         </div>
       )}
@@ -334,9 +339,9 @@ export function LedgerSummaryCard({ state }: { state: ClassState }) {
 function HowToPayCard({ state }: { state: ClassState }) {
   if (!state.room?.paymentInfo.trim()) return null;
   return (
-    <div className="card">
-      <div className="small semibold muted">How to pay</div>
-      <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{state.room.paymentInfo}</p>
+    <div className="card ledger-how-to-pay">
+      <div className="tiny semibold muted" style={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>How to pay</div>
+      <p style={{ margin: '5px 0 0', whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>{state.room.paymentInfo}</p>
     </div>
   );
 }
@@ -640,12 +645,15 @@ function EntryDetailsDialog({
               value={payout ? `Paid out ${fullDate(payout.dateMillis)}` + (payout.paidTo.trim() ? ` to ${payout.paidTo}` : '') : 'Not yet paid out'}
             />
             <hr className="divider" />
-            <div className="bold">Charged</div>
-            {entry.records.map((r) => (
-              <div key={r.id} className="small">
-                • {r.memberName}&nbsp;&nbsp;{formatMoney(r.amountCentavos)}
-              </div>
-            ))}
+            <div className="small semibold muted" style={{ marginBottom: 4 }}>{`Charged (${entry.records.length})`}</div>
+            <div className="ledger-charged-list">
+              {entry.records.map((r) => (
+                <div key={r.id} className="ledger-charged-row small">
+                  <span className="ellipsis">{r.memberName}</span>
+                  <span className="money semibold">{formatMoney(r.amountCentavos)}</span>
+                </div>
+              ))}
+            </div>
           </>
         )}
       </div>

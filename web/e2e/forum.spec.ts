@@ -28,7 +28,7 @@ test('forum: an anonymous question, an answer, a reply, the best answer and a ta
 
   // The student asks anonymously, tagged with the course.
   await openTab(s, 'News');
-  await s.getByRole('button', { name: 'Forum' }).click();
+  await s.getByRole('group', { name: 'News' }).getByRole('button', { name: 'Forum' }).click();
   await s.getByRole('button', { name: 'Ask a question' }).click();
   const ask = s.getByRole('dialog', { name: 'Ask a question' });
   await ask.getByLabel('Question').fill('Is the OR long quiz open notes?');

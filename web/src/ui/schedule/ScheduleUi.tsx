@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
+import { db } from '../../data/firebase';
+import { isOneTimeMeeting, meetingOccursOn, useMeetings, useNoClass } from '../../data/features';
 import { newScheduleItem, SCHEDULE_KINDS, type ClassRoom, type ContentFile, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
 import { Icon as DesignIcon, type IconName } from '../../design/Icon';
 import { isSkippedWeekDate } from '../../domain/classWeek';
@@ -11,6 +13,7 @@ import { dayOf, monthLong, monthShort, noonMillis, parseDay, plusDays, today, we
 import { ConfirmDialog, DateField, DetailLine, Dialog, Field, LinkifiedText, PickerField, Spinner, StyledIcon, hexColor, useBack, CourseDot, NEUTRAL_ICON } from '../common';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
+import { RenameFileDialog } from '../contents/ContentsUi';
 import { Tag } from '../ledger/LedgerUi';
 
 export function kindLabel(kind: ScheduleKind): string {
@@ -142,9 +145,8 @@ export function ScheduleRow({
   const subtitle = [course, state.takes(item.courseId) ? null : 'Not your course', kindLabel(item.kind), showDate ? longDay(dayOf(item.dueMillis)) : null].filter(Boolean).join('  ·  ');
   const openOnlyFile = () => navigate(`/class/${state.classId}/schedule-file/${item.id}/${files[0].key}`);
   return (
-    <div className={'list-row' + (onClick ? ' clickable' : '')} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
+    <div className={'list-row sched-list-row' + (onClick ? ' clickable' : '')} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onClick()) : undefined}>
-      <KindBadge kind={item.kind} room={state.room} tint color={courseDoc?.color} />
       <span className="grow ellipsis-box">
         <span className={'title' + (cancelled ? ' struck' : '') + (cancelled || done ? ' muted' : '')}>
           {item.title}
@@ -229,9 +231,54 @@ export function ScheduleTab({
     [state.schedule, courseFilter],
   );
   const skippedWeeks = state.room?.skippedWeeks;
+  const noClassMarks = useNoClass(db, state.classId, true).data ?? [];
+  const rawMeetings = useMeetings(db, state.classId, true).data ?? [];
+  const liveMeetings = useMemo(
+    () =>
+      rawMeetings.filter(
+        (m) =>
+          ((isOneTimeMeeting(m) && !m.courseId) || state.courses.some((c) => c.id === m.courseId)) &&
+          state.takes(m.courseId),
+      ),
+    [rawMeetings, state],
+  );
+  // Days where the entire day has no classes (explicit whole-day mark, or every scheduled class for this student on that day is cancelled).
+  const noClassDays = useMemo(() => {
+    const map = new Map<DayKey, string>();
+    const byDate = new Map<DayKey, typeof noClassMarks>();
+    for (const mark of noClassMarks) {
+      const k = mark.dateKey as DayKey;
+      if (isSkippedWeekDate(k, skippedWeeks)) continue;
+      const list = byDate.get(k);
+      if (list) list.push(mark);
+      else byDate.set(k, [mark]);
+    }
+    for (const [k, marks] of byDate) {
+      const whole = marks.find((m) => !m.courseId);
+      if (whole) {
+        map.set(k, whole.reason.trim() || 'Whole day');
+        continue;
+      }
+      const dow = weekday(k);
+      const scheduled = liveMeetings.filter((m) => meetingOccursOn(m, k, dow));
+      if (scheduled.length > 0) {
+        const allCancelled = scheduled.every((m) =>
+          marks.some((mk) => !mk.courseId || (!!m.courseId && mk.courseId === m.courseId)),
+        );
+        if (allCancelled) {
+          const reasons = [...new Set(marks.map((m) => m.reason.trim()).filter(Boolean))];
+          map.set(k, reasons.join(', ') || 'All classes cancelled');
+        }
+      }
+    }
+    return map;
+  }, [noClassMarks, liveMeetings, skippedWeeks]);
+
   const week = ScheduleView.weekOf(anchor);
   const weekHasBreak = week.some((d) => isSkippedWeekDate(d, skippedWeeks));
+  const weekHasNoClass = week.some((d) => noClassDays.has(d));
   const selectedIsBreak = !!selectedDay && isSkippedWeekDate(selectedDay, skippedWeeks);
+  const selectedNoClassReason = selectedDay ? noClassDays.get(selectedDay) ?? null : null;
   const dotsByDay = useMemo(() => courseDotsByDay(byCourse, state.myDone, state.courses), [byCourse, state.myDone, state.courses]);
   const shown = selectedDay ? ScheduleView.onDay(byCourse, selectedDay) : ScheduleView.filter(byCourse, filter, now, state.myDone);
   const overdueCount = ScheduleView.filter(byCourse, 'OVERDUE', now, state.myDone).length;
@@ -257,7 +304,7 @@ export function ScheduleTab({
     <div className="split">
       <div className="card week-card">
         {/* Wide screens have room beside the list, so they show the whole month; phones keep the week strip. */}
-        <InlineMonth todayKey={todayKey} selectedDay={selectedDay} dotsByDay={dotsByDay} skippedWeeks={skippedWeeks} onSelectDay={onSelectDay} />
+        <InlineMonth todayKey={todayKey} selectedDay={selectedDay} dotsByDay={dotsByDay} skippedWeeks={skippedWeeks} noClassDays={noClassDays} onSelectDay={onSelectDay} />
         <div className="row cal-narrow">
           <button type="button" className="btn text" aria-label="Previous week" onClick={() => setAnchor(plusDays(anchor, -7))}>
             ‹
@@ -269,24 +316,35 @@ export function ScheduleTab({
             ›
           </button>
         </div>
-        {weekHasBreak && (
-          <div className="cal-break-bar cal-narrow">
-            <span className="cal-break-dot" aria-hidden />
-            <span>Break week</span>
+        {(weekHasBreak || weekHasNoClass) && (
+          <div className="cal-status-row cal-narrow">
+            {weekHasBreak && (
+              <div className="cal-break-bar">
+                <span className="cal-break-dot" aria-hidden />
+                <span>Break week</span>
+              </div>
+            )}
+            {weekHasNoClass && (
+              <div className="cal-noclass-bar">
+                <span className="cal-noclass-dot" aria-hidden />
+                <span>No classes</span>
+              </div>
+            )}
           </div>
         )}
         <div className="week cal-narrow">
           {week.map((day) => {
             const selected = day === selectedDay;
             const onBreak = isSkippedWeekDate(day, skippedWeeks);
+            const ncReason = noClassDays.get(day);
             return (
               <button
                 key={day}
                 type="button"
-                className={'day' + (onBreak ? ' break-day' : '') + (selected ? ' selected' : '') + (day === todayKey ? ' today' : '')}
+                className={'day' + (onBreak ? ' break-day' : '') + (ncReason ? ' no-class-day' : '') + (selected ? ' selected' : '') + (day === todayKey ? ' today' : '')}
                 aria-pressed={selected}
-                aria-label={onBreak ? `${longDay(day)}, break week` : longDay(day)}
-                title={onBreak ? 'Break week' : undefined}
+                aria-label={onBreak ? `${longDay(day)}, break week` : ncReason ? `${longDay(day)}, no classes: ${ncReason}` : longDay(day)}
+                title={onBreak ? 'Break week' : ncReason ? `No classes: ${ncReason}` : undefined}
                 onClick={() => onSelectDay(selected ? null : day)}
               >
                 <span className="tiny muted">{weekdayShort(weekday(day))}</span>
@@ -301,9 +359,10 @@ export function ScheduleTab({
       <div className="stack">
         {selectedDay ? (
           <div className="row">
-            <span className="semibold grow row" style={{ gap: 8 }}>
+            <span className="semibold grow row wrap" style={{ gap: 8 }}>
               <span>Due {longDay(selectedDay)}</span>
               {selectedIsBreak && <span className="cal-break-chip">Break</span>}
+              {selectedNoClassReason && <span className="cal-noclass-chip">{`No classes · ${selectedNoClassReason}`}</span>}
             </span>
             <button type="button" className="btn text" onClick={() => onSelectDay(null)}>
               Show all
@@ -354,6 +413,7 @@ export function ScheduleTab({
           selectedDay={selectedDay}
           dotsByDay={dotsByDay}
           skippedWeeks={skippedWeeks}
+          noClassDays={noClassDays}
           onPickDay={(day) => (setShowMonth(false), setAnchor(day), onSelectDay(day))}
           onToday={() => (setShowMonth(false), setAnchor(todayKey), onSelectDay(null))}
           onDismiss={() => setShowMonth(false)}
@@ -382,12 +442,14 @@ function InlineMonth({
   selectedDay,
   dotsByDay,
   skippedWeeks,
+  noClassDays,
   onSelectDay,
 }: {
   todayKey: DayKey;
   selectedDay: DayKey | null;
   dotsByDay: Map<DayKey, string[]>;
   skippedWeeks?: readonly string[] | null;
+  noClassDays: ReadonlyMap<DayKey, string>;
   onSelectDay: (day: DayKey | null) => void;
 }) {
   const startParts = parseDay(selectedDay ?? todayKey);
@@ -400,6 +462,7 @@ function InlineMonth({
   const onThisMonth = ym.year === today.year && ym.month === today.month;
   const grid = ScheduleView.monthGrid(ym.year, ym.month);
   const monthHasBreak = grid.some((d) => d !== null && isSkippedWeekDate(d, skippedWeeks));
+  const monthHasNoClass = grid.some((d) => d !== null && noClassDays.has(d));
   return (
     <div className="cal-wide">
       <div className="row">
@@ -424,14 +487,15 @@ function InlineMonth({
             <span key={`b${i}`} className="day blank" />
           ) : (() => {
             const onBreak = isSkippedWeekDate(day, skippedWeeks);
+            const ncReason = noClassDays.get(day);
             return (
               <button
                 key={day}
                 type="button"
-                className={'day small-day' + (onBreak ? ' break-day' : '') + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
+                className={'day small-day' + (onBreak ? ' break-day' : '') + (ncReason ? ' no-class-day' : '') + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
                 aria-pressed={day === selectedDay}
-                aria-label={onBreak ? `${longDay(day)}, break week` : longDay(day)}
-                title={onBreak ? 'Break week' : undefined}
+                aria-label={onBreak ? `${longDay(day)}, break week` : ncReason ? `${longDay(day)}, no classes: ${ncReason}` : longDay(day)}
+                title={onBreak ? 'Break week' : ncReason ? `No classes: ${ncReason}` : undefined}
                 onClick={() => onSelectDay(day === selectedDay ? null : day)}
               >
                 <span className="num">{parseDay(day).day}</span>
@@ -441,10 +505,20 @@ function InlineMonth({
           })(),
         )}
       </div>
-      {monthHasBreak && (
-        <div className="cal-break-legend">
-          <span className="cal-break-swatch" aria-hidden />
-          <span>Break week</span>
+      {(monthHasBreak || monthHasNoClass) && (
+        <div className="cal-legend-row">
+          {monthHasBreak && (
+            <span className="cal-break-legend">
+              <span className="cal-break-swatch" aria-hidden />
+              <span>Break week</span>
+            </span>
+          )}
+          {monthHasNoClass && (
+            <span className="cal-noclass-legend">
+              <span className="cal-noclass-swatch" aria-hidden />
+              <span>No classes</span>
+            </span>
+          )}
         </div>
       )}
       {(!onThisMonth || selectedDay) && (
@@ -468,6 +542,7 @@ function MonthCalendarDialog({
   selectedDay,
   dotsByDay,
   skippedWeeks,
+  noClassDays,
   onPickDay,
   onToday,
   onDismiss,
@@ -477,6 +552,7 @@ function MonthCalendarDialog({
   selectedDay: DayKey | null;
   dotsByDay: Map<DayKey, string[]>;
   skippedWeeks?: readonly string[] | null;
+  noClassDays: ReadonlyMap<DayKey, string>;
   onPickDay: (day: DayKey) => void;
   onToday: () => void;
   onDismiss: () => void;
@@ -489,6 +565,7 @@ function MonthCalendarDialog({
   };
   const grid = ScheduleView.monthGrid(ym.year, ym.month);
   const monthHasBreak = grid.some((d) => d !== null && isSkippedWeekDate(d, skippedWeeks));
+  const monthHasNoClass = grid.some((d) => d !== null && noClassDays.has(d));
   return (
     <Dialog
       title={
@@ -527,13 +604,14 @@ function MonthCalendarDialog({
             <span key={`b${i}`} className="day blank" />
           ) : (() => {
             const onBreak = isSkippedWeekDate(day, skippedWeeks);
+            const ncReason = noClassDays.get(day);
             return (
               <button
                 key={day}
                 type="button"
-                className={'day small-day' + (onBreak ? ' break-day' : '') + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
-                aria-label={onBreak ? `${longDay(day)}, break week` : longDay(day)}
-                title={onBreak ? 'Break week' : undefined}
+                className={'day small-day' + (onBreak ? ' break-day' : '') + (ncReason ? ' no-class-day' : '') + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
+                aria-label={onBreak ? `${longDay(day)}, break week` : ncReason ? `${longDay(day)}, no classes: ${ncReason}` : longDay(day)}
+                title={onBreak ? 'Break week' : ncReason ? `No classes: ${ncReason}` : undefined}
                 onClick={() => onPickDay(day)}
               >
                 <span className="num">{parseDay(day).day}</span>
@@ -543,10 +621,20 @@ function MonthCalendarDialog({
           })(),
         )}
       </div>
-      {monthHasBreak && (
-        <div className="cal-break-legend">
-          <span className="cal-break-swatch" aria-hidden />
-          <span>Break week</span>
+      {(monthHasBreak || monthHasNoClass) && (
+        <div className="cal-legend-row">
+          {monthHasBreak && (
+            <span className="cal-break-legend">
+              <span className="cal-break-swatch" aria-hidden />
+              <span>Break week</span>
+            </span>
+          )}
+          {monthHasNoClass && (
+            <span className="cal-noclass-legend">
+              <span className="cal-noclass-swatch" aria-hidden />
+              <span>No classes</span>
+            </span>
+          )}
         </div>
       )}
     </Dialog>
@@ -573,12 +661,14 @@ export function ScheduleDetailsDialog({
   onSetCancelled: (cancelled: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const { actions } = useClass();
   const canManage = state.can('SCHEDULE_MANAGE');
   const done = state.myDone.has(item.id);
   const cancelled = ScheduleLogic.isCancelled(item);
   const course = state.courses.find((c) => c.id === item.courseId)?.name;
   const files = item.files ?? [];
   const [showWho, setShowWho] = useState(false);
+  const [renamingFile, setRenamingFile] = useState<ContentFile | null>(null);
   const due = dayOf(item.dueMillis);
   const dueParts = parseDay(due);
   // Only the students who take the course are expected to finish it (untagged block items skip irregular students).
@@ -631,25 +721,37 @@ export function ScheduleDetailsDialog({
             </div>
             <div className="stack" style={{ gap: 6 }}>
               {files.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  className="sched-file-card"
-                  onClick={() => {
-                    onDismiss();
-                    navigate(`/class/${state.classId}/schedule-file/${item.id}/${f.key}`);
-                  }}
-                >
-                  <span className="sched-file-ico">
-                    <DesignIcon name={fileIconName(f)} size={18} />
-                  </span>
-                  <span className="grow sched-file-meta">
-                    <span className="semibold sched-file-name">{f.name}</span>
-                    <span className="small muted">{sizeText(f.sizeBytes)}</span>
-                  </span>
-                  <span className="small semibold sched-file-open">Open</span>
-                  <DesignIcon name="chev" size={16} className="muted" />
-                </button>
+                <div key={f.key} className="sched-file-row">
+                  <button
+                    type="button"
+                    className="sched-file-card grow"
+                    onClick={() => {
+                      onDismiss();
+                      navigate(`/class/${state.classId}/schedule-file/${item.id}/${f.key}`);
+                    }}
+                  >
+                    <span className="sched-file-ico">
+                      <DesignIcon name={fileIconName(f)} size={18} />
+                    </span>
+                    <span className="grow sched-file-meta">
+                      <span className="semibold sched-file-name">{f.name}</span>
+                      <span className="small muted">{sizeText(f.sizeBytes)}</span>
+                    </span>
+                    <span className="small semibold sched-file-open">Open</span>
+                    <DesignIcon name="chev" size={16} className="muted" />
+                  </button>
+                  {canManage && (
+                    <button
+                      type="button"
+                      className="sched-file-rename-btn"
+                      aria-label={`Rename ${f.name}`}
+                      title="Rename file"
+                      onClick={() => setRenamingFile(f)}
+                    >
+                      <DesignIcon name="edit" size={15} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </div>
@@ -713,6 +815,17 @@ export function ScheduleDetailsDialog({
           </>
         )}
       </div>
+      {renamingFile && (
+        <RenameFileDialog
+          fileName={renamingFile.name}
+          busy={actions.busy}
+          onClose={() => setRenamingFile(null)}
+          onSave={(nextFileName) => {
+            const nextFiles = files.map((f) => (f.key === renamingFile.key ? { ...f, name: nextFileName } : f));
+            actions.saveScheduleItem({ ...item, files: nextFiles }, () => setRenamingFile(null));
+          }}
+        />
+      )}
     </Dialog>
   );
 }
@@ -834,6 +947,7 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
 
   const [pickingCourse, setPickingCourse] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [renamingFile, setRenamingFile] = useState<ContentFile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const courseName = state.courses.find((c) => c.id === courseId)?.name ?? 'Whole class (no course)';
 
@@ -916,9 +1030,14 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
                     <div className="semibold upload-name">{f.name}</div>
                     <div className="small muted">{sizeText(f.sizeBytes)}</div>
                   </div>
-                  <button type="button" className="btn text small danger" disabled={busy || progress !== null} onClick={() => removeFile(f)}>
-                    Remove
-                  </button>
+                  <div className="row" style={{ gap: 2, flex: 'none' }}>
+                    <button type="button" className="btn text small" disabled={busy || progress !== null} onClick={() => setRenamingFile(f)}>
+                      Rename
+                    </button>
+                    <button type="button" className="btn text small danger" disabled={busy || progress !== null} onClick={() => removeFile(f)}>
+                      Remove
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -985,6 +1104,17 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
           danger
           onClose={() => setConfirmDelete(false)}
           onConfirm={() => actions.deleteScheduleItem(existing, back)}
+        />
+      )}
+
+      {renamingFile && (
+        <RenameFileDialog
+          fileName={renamingFile.name}
+          onClose={() => setRenamingFile(null)}
+          onSave={(nextFileName) => {
+            setFiles((prev) => prev.map((x) => (x.key === renamingFile.key ? { ...x, name: nextFileName } : x)));
+            setRenamingFile(null);
+          }}
         />
       )}
     </form>

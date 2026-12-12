@@ -195,14 +195,14 @@ export function ForumView({ state, questions, authors, seen, lastVisit, openId, 
   return (
     <div className="forum-layout">
     <div className="stack forum-main">
-      <div className="ch-row">
-        <Button icon="plus" onClick={() => setAsking(true)}>
+      <div className="news-toolbar">
+        <FilterChips label="Show" options={FILTERS} value={filter} onChange={setFilter} />
+        <Button size="small" icon="plus" onClick={() => setAsking(true)}>
           Ask a question
         </Button>
       </div>
-      <FilterChips label="Show" options={FILTERS} value={filter} onChange={setFilter} />
       <div className="forum-search">
-        <SearchInput aria-label="Search the Forum" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput aria-label="Search the Forum" placeholder="Search questions" value={search} onChange={(e) => setSearch(e.target.value)} />
         <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
       </div>
       {!wide && plain && questions && <TopHelpers state={state} questions={questions} seen={seen} rail={false} />}

@@ -70,6 +70,32 @@ function hostOf(url: string): string | null {
 
 export const ContentRules = {
   MAX_TITLE: 80,
+  MAX_FILE_NAME: 150,
+
+  /** Splits an uploaded file name into its editable stem and preserved trailing extension (e.g. ".pdf"). */
+  splitFileName(name: string): { stem: string; ext: string } {
+    const trimmed = name.trim();
+    const match = trimmed.match(/^(.+?)(\.[A-Za-z0-9]{1,10})$/);
+    if (!match) return { stem: trimmed, ext: '' };
+    return { stem: match[1], ext: match[2] };
+  },
+
+  /**
+   * Builds a safe renamed file name while keeping the original extension.
+   * Strips invalid path characters, avoids duplicating the extension if typed, and enforces the 150-char limit.
+   * Returns null when the resulting name would be empty.
+   */
+  applyFileRename(input: string, originalName: string, maxLen = 150): string | null {
+    const { ext } = ContentRules.splitFileName(originalName);
+    let stem = input.replace(/[/\\:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (ext && stem.toLowerCase().endsWith(ext.toLowerCase())) {
+      stem = stem.slice(0, stem.length - ext.length).trim();
+    }
+    if (ext) stem = stem.replace(/[. ]+$/, '').trim();
+    if (!stem) return null;
+    const budget = Math.max(1, maxLen - ext.length);
+    return `${stem.slice(0, budget).trim()}${ext}`;
+  },
 
   /** Adds "https://" when the link has no scheme, so "drive.google.com/..." works when pasted. */
   normalizeUrl(input: string): string {
@@ -154,10 +180,15 @@ export const ContentRules = {
     return null;
   },
 
-  /** Matches the search text against the title and the note, ignoring case. */
+  /** Matches the search text against the title, note, and uploaded file name, ignoring case. */
   matches(item: ContentItem, query: string): boolean {
     const q = query.trim().toLowerCase();
-    return !q || item.title.toLowerCase().includes(q) || item.note.toLowerCase().includes(q);
+    return (
+      !q ||
+      item.title.toLowerCase().includes(q) ||
+      item.note.toLowerCase().includes(q) ||
+      (item.file?.name.toLowerCase().includes(q) ?? false)
+    );
   },
 
   /** Items added at the same moment fall back to title order, and titles that tie fall back to the order they were added. */

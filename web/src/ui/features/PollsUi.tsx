@@ -68,32 +68,71 @@ function classTintStyle(state: ClassState, classId: string, storedAccent?: strin
 export function PollsView({ state, polls, votes }: { state: ClassState; polls: Poll[] | undefined; votes: PollVote[] }) {
   const manage = state.can('ANNOUNCEMENTS_MANAGE');
   const [tag, setTag] = useState('*');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<{ poll: Poll; hasVotes: boolean } | null>(null);
   const [taggingShared, setTaggingShared] = useState<Poll | null>(null);
   const [deleting, setDeleting] = useState<Poll | null>(null);
   const run = useRun();
+  const now = Date.now();
 
   const visible = useMemo(() => {
-    return (polls ?? []).filter((p) => (manage || state.takes(p.courseId)) && (tag === '*' || p.courseId === tag));
-  }, [polls, manage, state, tag]);
+    return (polls ?? []).filter((p) => {
+      if (!(manage || state.takes(p.courseId))) return false;
+      if (tag !== '*' && p.courseId !== tag) return false;
+      const open = isPollOpen(p, now);
+      if (statusFilter === 'open' && !open) return false;
+      if (statusFilter === 'closed' && open) return false;
+      return true;
+    });
+  }, [polls, manage, state, tag, statusFilter, now]);
 
   return (
     <div className="stack news-feed">
-      {manage && (
-        <div className="ch-row">
-          <Button icon="plus" onClick={() => setCreating(true)}>
-            New poll
-          </Button>
-        </div>
-      )}
-      {(polls ?? []).length > 0 && state.courses.length > 0 && (
-        <div className="forum-search">
-          <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
+      {(manage || (polls ?? []).length > 0) && (
+        <div className="news-toolbar">
+          <div className="news-toolbar-filters">
+            {(polls ?? []).length > 0 && (
+              <div className="home-work-tabs" role="tablist" aria-label="Filter polls by status">
+                {([
+                  ['all', 'All'],
+                  ['open', 'Open'],
+                  ['closed', 'Closed'],
+                ] as const).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === k}
+                    className={statusFilter === k ? 'active' : ''}
+                    onClick={() => setStatusFilter(k)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(polls ?? []).length > 0 && state.courses.length > 0 && (
+              <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
+            )}
+          </div>
+          {manage && (
+            <Button size="small" icon="plus" onClick={() => setCreating(true)}>
+              New poll
+            </Button>
+          )}
         </div>
       )}
       {polls && visible.length === 0 && (
-        <Notice tone="info">{tag === '*' ? 'No polls yet.' : 'No polls with this tag.'}</Notice>
+        <Notice tone="info">
+          {statusFilter === 'open'
+            ? 'No open polls right now.'
+            : statusFilter === 'closed'
+              ? 'No closed polls yet.'
+              : tag === '*'
+                ? 'No polls yet.'
+                : 'No polls with this tag.'}
+        </Notice>
       )}
       {visible.map((poll) => (
         <PollCard
@@ -224,8 +263,8 @@ function PollCard({
   }
 
   return (
-    <Card>
-      <div className="stack" style={{ gap: 10 }}>
+    <Card className={'news-poll-card' + (!open ? ' closed' : '')}>
+      <div className="stack" style={{ gap: 11 }}>
         <div className="card-head">
           <div className="stack" style={{ gap: 6 }}>
             <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
@@ -325,7 +364,7 @@ function PollCard({
           })}
         </div>
 
-        <div className="ch-row ch-wrap ch-gap-2" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="news-card-footer">
           <span className="ch-small ch-muted">
             {poll.shared
               ? `${tally.totalVoters} voted`

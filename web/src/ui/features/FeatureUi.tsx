@@ -316,16 +316,16 @@ export function RemindersCard({ state }: { state: ClassState }) {
             <span>Nobody owes the class fund right now.</span>
           </div>
         ) : (
-          <div className="stack" style={{ gap: 10 }}>
-            <p style={{ margin: 0 }}>
-              <strong>{`${owing.length} ${owing.length === 1 ? 'student owes' : 'students owe'}`}</strong>
-              {` ${formatMoney(total)} in all.`}
-            </p>
-            <div>
-              <Button size="small" icon="bell" onClick={() => setOpen(true)}>
-                Send reminders
-              </Button>
+          <div className="ledger-remind-bar">
+            <div className="stack" style={{ gap: 2 }}>
+              <span className="semibold">
+                {`${owing.length} ${owing.length === 1 ? 'student owes' : 'students owe'} ${formatMoney(total)} in all`}
+              </span>
+              <span className="tiny muted">Send a push notification with each student's balance.</span>
             </div>
+            <Button size="small" icon="bell" onClick={() => setOpen(true)}>
+              Send reminders
+            </Button>
           </div>
         )}
       </Card>
@@ -462,6 +462,8 @@ export function StatementCard({ state }: { state: ClassState }) {
   }
 
   const balance = lines.length > 0 ? lines[lines.length - 1].balance : 0;
+  const totalPaid = lines.filter((l) => l.r.type === 'PAYMENT').reduce((s, l) => s + l.r.amountCentavos, 0);
+  const totalCharged = lines.filter((l) => l.r.type === 'CHARGE').reduce((s, l) => s + l.r.amountCentavos, 0);
   return (
     <Section
       title="My statement"
@@ -483,18 +485,42 @@ export function StatementCard({ state }: { state: ClassState }) {
       {lines.length === 0 ? (
         <Notice tone="info">No records for you yet.</Notice>
       ) : (
-        <Card flush>
-          {lines.map(({ r, change, balance: rowBal }) => (
-            <ListRow
-              key={r.id}
-              leading={<TypeIcon icon={STATEMENT_ICON[r.type].icon} tone={STATEMENT_ICON[r.type].tone} size={32} />}
-              title={r.note || STATEMENT_ICON[r.type].label}
-              subtitle={`${shortDate(r.dateMillis)} · Balance after: ${formatMoney(rowBal)}`}
-              trailing={<Money centavos={change} sign tone={change >= 0 ? 'income' : 'charge'} />}
-            />
-          ))}
-          <ListRow title="Balance now" trailing={<Money centavos={balance} size="mid" />} />
-        </Card>
+        <div className="stack" style={{ gap: 12 }}>
+          <div className="att-kpi-grid">
+            <div className="card att-kpi-card">
+              <span className="tiny semibold muted">Balance now</span>
+              <span className="ch-row ch-wrap" style={{ gap: 8, alignItems: 'center' }}>
+                <span className="att-kpi-val">{formatMoney(balance < 0 ? -balance : balance)}</span>
+                <span className={'home-bal-pill ' + (balance < 0 ? 'owes' : balance > 0 ? 'credit' : 'settled')}>
+                  {balance < 0 ? 'Owes' : balance > 0 ? 'Credit' : 'Settled'}
+                </span>
+              </span>
+              <span className="tiny muted">{`${lines.length} record${lines.length === 1 ? '' : 's'}`}</span>
+            </div>
+            <div className="card att-kpi-card">
+              <span className="tiny semibold muted">Total paid in</span>
+              <span className="att-kpi-val att-rate-good">{formatMoney(totalPaid)}</span>
+              <span className="tiny muted">Confirmed payments</span>
+            </div>
+            <div className="card att-kpi-card">
+              <span className="tiny semibold muted">Total charged</span>
+              <span className="att-kpi-val">{formatMoney(totalCharged)}</span>
+              <span className="tiny muted">Class charges</span>
+            </div>
+          </div>
+          <Card flush>
+            {lines.map(({ r, change, balance: rowBal }) => (
+              <ListRow
+                key={r.id}
+                leading={<TypeIcon icon={STATEMENT_ICON[r.type].icon} tone={STATEMENT_ICON[r.type].tone} size={32} />}
+                title={r.note || STATEMENT_ICON[r.type].label}
+                subtitle={`${shortDate(r.dateMillis)} · Balance after: ${formatMoney(rowBal)}`}
+                trailing={<Money centavos={change} sign tone={change >= 0 ? 'income' : 'charge'} />}
+              />
+            ))}
+            <ListRow title="Balance now" trailing={<Money centavos={balance} size="mid" />} />
+          </Card>
+        </div>
       )}
     </Section>
   );
@@ -581,7 +607,13 @@ export function NewsTab({ state }: { state: ClassState }) {
     [polls, state, myVotedPollIds, sharedPolls.votesLoaded, myBallots, openVotes],
   );
   const [tag, setTag] = useState('*');
-  const posts = allPosts?.filter((p) => tag === '*' || p.courseId === tag);
+  const [search, setSearch] = useState('');
+  const searchWords = search.trim().toLowerCase();
+  const posts = allPosts?.filter(
+    (p) =>
+      (tag === '*' || p.courseId === tag) &&
+      (!searchWords || `${p.title} ${p.body}`.toLowerCase().includes(searchWords)),
+  );
   const loadedSeen = useSeen(db, state.classId, true).data;
   const seen = loadedSeen ?? [];
   const votes = useVotes(db, state.classId, true).data ?? [];
@@ -751,19 +783,37 @@ export function NewsTab({ state }: { state: ClassState }) {
   return (
     <div className="stack news-feed">
       {switcher}
-      {manage && (
-        <div className="ch-row">
-          <Button icon="bell" onClick={() => setEditing(newAnnouncement({}))}>
-            New announcement
-          </Button>
+      {(manage || (allPosts ?? []).length > 0) && (
+        <div className="news-toolbar">
+          <div className="news-toolbar-filters">
+            {(allPosts ?? []).length > 2 && (
+              <SearchInput
+                aria-label="Search announcements"
+                placeholder="Search announcements"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            )}
+            {(allPosts ?? []).length > 0 && state.courses.length > 0 && (
+              <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
+            )}
+          </div>
+          {manage && (
+            <Button size="small" icon="bell" onClick={() => setEditing(newAnnouncement({}))}>
+              New announcement
+            </Button>
+          )}
         </div>
       )}
-      {(allPosts ?? []).length > 0 && state.courses.length > 0 && (
-        <div className="forum-search">
-          <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
-        </div>
+      {posts && posts.length === 0 && (
+        <Notice tone="info">
+          {searchWords
+            ? 'No announcements match your search.'
+            : tag === '*'
+              ? 'No announcements yet.'
+              : 'No announcements with this tag.'}
+        </Notice>
       )}
-      {posts && posts.length === 0 && <Notice tone="info">{tag === '*' ? 'No announcements yet.' : 'No announcements with this tag.'}</Notice>}
       {(posts ?? []).map((p) => {
         const isHost = !p.shared || p.hostClassId === state.classId;
         const linkedList = p.shared
@@ -780,10 +830,21 @@ export function NewsTab({ state }: { state: ClassState }) {
         const showHostTag = !!p.shared && !state.members.some((m) => m.id === p.createdByUid) && !!hostLink?.tag;
         const seenStats = seenStatsOf(p);
         return (
-          <Card key={p.id}>
-            <div className="stack" style={{ gap: 8 }}>
+          <Card key={p.id} className={'news-post-card' + (p.pinned ? ' pinned' : '')}>
+            <div className="stack" style={{ gap: 10 }}>
               <div className="card-head">
-                <div className="stack" style={{ gap: 8 }}>
+                <div className="stack" style={{ gap: 7, minWidth: 0, flex: 1 }}>
+                  <Byline
+                    state={state}
+                    uid={p.createdByUid}
+                    fallback={authorFallback}
+                    when={p.createdAtMillis}
+                    edited={!!p.editedAtMillis}
+                    size={36}
+                    photoOverride={sharedAuthorAvatars.get(p.createdByUid)}
+                    classTag={showHostTag ? hostLink?.tag : undefined}
+                    classTint={showHostTag && p.hostClassId ? classTintStyle(state, p.hostClassId, hostLink?.accentColor) : undefined}
+                  />
                   {(p.pinned || p.courseId || p.shared) && (
                     <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
                       {p.pinned && (
@@ -793,23 +854,7 @@ export function NewsTab({ state }: { state: ClassState }) {
                       )}
                       {p.shared && <Badge tone="primary">Shared announcement</Badge>}
                       <TagBadge state={state} courseId={p.courseId} />
-                    </div>
-                  )}
-                  <Byline
-                    state={state}
-                    uid={p.createdByUid}
-                    fallback={authorFallback}
-                    when={p.createdAtMillis}
-                    edited={!!p.editedAtMillis}
-                    size={40}
-                    photoOverride={sharedAuthorAvatars.get(p.createdByUid)}
-                    classTag={showHostTag ? hostLink?.tag : undefined}
-                    classTint={showHostTag && p.hostClassId ? classTintStyle(state, p.hostClassId, hostLink?.accentColor) : undefined}
-                  />
-                  {p.shared && linkedList.length > 0 && (
-                    <div className="ch-row ch-wrap ch-gap-1" style={{ alignItems: 'center' }}>
-                      <span className="tiny muted">Classes:</span>
-                      {linkedList.map((c) => (
+                      {p.shared && linkedList.length > 0 && linkedList.map((c) => (
                         <span key={c.classId} className="grp-sec-tag" style={classTintStyle(state, c.classId, c.accentColor)}>
                           {c.name}
                         </span>
@@ -837,25 +882,25 @@ export function NewsTab({ state }: { state: ClassState }) {
                   ]}
                 />
               </div>
-              <div className="bold" style={{ fontSize: 18, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
-                {p.title}
-              </div>
-              {p.body && <div className="prose"><LinkifiedText text={p.body} /></div>}
-              <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-                <VoteBar
-                  state={state}
-                  votes={postVotes}
-                  memberIds={postMemberIds}
-                  targetId={p.id}
-                  sharedPostId={p.shared ? p.id : undefined}
-                />
-                {(!p.commentsOff || p.commentCount > 0) && (
-                  <Button size="small" variant={openId === p.id ? 'solid' : 'outline'} icon="comment" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? '' : p.id)}>
-                    {p.commentCount === 0 ? 'Comment' : `${p.commentCount} comment${p.commentCount === 1 ? '' : 's'}`}
-                  </Button>
-                )}
+              <div className="news-post-title">{p.title}</div>
+              {p.body && <div className="prose news-post-body"><LinkifiedText text={p.body} /></div>}
+              <div className="news-card-footer">
+                <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                  <VoteBar
+                    state={state}
+                    votes={postVotes}
+                    memberIds={postMemberIds}
+                    targetId={p.id}
+                    sharedPostId={p.shared ? p.id : undefined}
+                  />
+                  {(!p.commentsOff || p.commentCount > 0) && (
+                    <Button size="small" variant={openId === p.id ? 'solid' : 'outline'} icon="comment" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? '' : p.id)}>
+                      {p.commentCount === 0 ? 'Comment' : `${p.commentCount} comment${p.commentCount === 1 ? '' : 's'}`}
+                    </Button>
+                  )}
+                </div>
                 <button type="button" className="seen-link" onClick={() => setSeenOf(p)}>
-                  <Icon name="eye" size={16} />
+                  <Icon name="eye" size={15} />
                   <span>
                     <span className="seen-word">Seen by </span>
                     {seenStats.label}
@@ -1530,7 +1575,7 @@ function useLiveMeetings(state: ClassState): Meeting[] {
   );
 }
 
-/** Today and tomorrow, for Home. Shows nothing when the class has no timetable. */
+/** Today's classes and the next upcoming class day, for Home. Shows nothing when the class has no timetable. */
 export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeTimetable?: () => void }) {
   const meetings = useLiveMeetings(state);
   const marks = useNoClass(db, state.classId, true).data ?? [];
@@ -1541,13 +1586,35 @@ export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeT
     m.courseId ? (m.title?.trim() ? `${courseName(m.courseId)} · ${m.title.trim()}` : courseName(m.courseId)) : m.title?.trim() || 'One-time meeting';
   const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || undefined;
   const mine = (m: Meeting) => state.takes(m.courseId);
-  const days: [string, number][] = [
-    ['Today', now],
-    ['Tomorrow', now + 86_400_000],
-  ];
+  const skipped = state.room?.skippedWeeks;
+  const todayKey = manilaDay(now).dateKey;
+  const todayOnBreak = isSkippedWeekDate(todayKey, skipped);
+  const todayList = meetingsOn(meetings, marks, now, skipped).filter((x) => mine(x.meeting));
+
+  // Find the next day with at least one scheduled class for this student (scanning up to 14 days ahead).
+  let nextDay: { offset: number; at: number; dateKey: string; list: typeof todayList } | null = null;
+  for (let offset = 1; offset <= 14; offset++) {
+    const at = now + offset * 86_400_000;
+    const list = meetingsOn(meetings, marks, at, skipped).filter((x) => mine(x.meeting));
+    if (list.length > 0) {
+      nextDay = { offset, at, dateKey: manilaDay(at).dateKey, list };
+      break;
+    }
+  }
+
+  const nextMonth = nextDay
+    ? new Date(`${nextDay.dateKey}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+    : '';
+  const nextNum = nextDay ? Number(nextDay.dateKey.slice(8, 10)) : 0;
+  const nextDayLabel = nextDay
+    ? nextDay.offset === 1
+      ? 'Tomorrow'
+      : DAYS[manilaDay(nextDay.at).dayOfWeek].slice(0, 3)
+    : '';
+
   return (
     <Section
-      title="Classes"
+      title={todayList.length > 0 ? 'Classes' : 'Next class'}
       action={
         onSeeTimetable ? (
           <Button size="small" variant="text" onClick={onSeeTimetable}>
@@ -1556,30 +1623,98 @@ export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeT
         ) : undefined
       }
     >
-      <Card flush>
-        {days.map(([label, at]) => {
-          const list = meetingsOn(meetings, marks, at, state.room?.skippedWeeks).filter((x) => mine(x.meeting));
-          return (
-            <div key={label}>
-              <DayHeader>{label}</DayHeader>
-              {list.length === 0 && <ListRow leading={<TypeIcon icon="moon" tone="neutral" />} title="No classes" />}
-              {list.map(({ meeting: m, cancelled }) => {
-                const look = phaseLook(meetingPhase(m.startMinutes, m.endMinutes, at, now), !!cancelled);
+      <Card flush className="home-classes-card">
+        {todayList.length === 0 ? (
+          <div className="home-today-empty">
+            <span className="home-today-icon" aria-hidden>
+              <Icon name={todayOnBreak ? 'schedule' : 'moon'} size={16} />
+            </span>
+            <span>{todayOnBreak ? 'Break week · No classes today' : 'No classes today'}</span>
+          </div>
+        ) : (
+          <div className="home-today-list">
+            <DayHeader>Today</DayHeader>
+            {todayList.map(({ meeting: m, cancelled }) => {
+              const look = phaseLook(meetingPhase(m.startMinutes, m.endMinutes, now, now), !!cancelled);
+              return (
+                <ListRow
+                  key={m.id}
+                  voided={look.struck}
+                  leading={<TimeTile minutes={m.startMinutes} cancelled={!!cancelled} ended={look.ended} color={courseColor(m.courseId)} />}
+                  title={meetingTitle(m)}
+                  subtitle={`${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}${m.room ? ` · ${m.room}` : ''}${m.instructor ? ` · ${m.instructor}` : ''}${isOneTimeMeeting(m) ? ' · One-time' : ''}${look.suffix}`}
+                  trailing={look.trailing}
+                  children={cancelled ? <CancelledNote reason={cancelled.reason} /> : undefined}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {nextDay ? (
+          todayList.length === 0 ? (
+            <div className="home-next-zone">
+              {(() => {
+                const { meeting: m, cancelled } = nextDay.list[0];
+                const color = courseColor(m.courseId);
+                const oneTime = isOneTimeMeeting(m);
+                const extra = nextDay.list.length - 1;
                 return (
-                  <ListRow
-                    key={m.id}
-                    voided={look.struck}
-                    leading={<TimeTile minutes={m.startMinutes} cancelled={!!cancelled} ended={look.ended} color={courseColor(m.courseId)} />}
-                    title={meetingTitle(m)}
-                    subtitle={`${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}${m.room ? ` · ${m.room}` : ''}${m.instructor ? ` · ${m.instructor}` : ''}${isOneTimeMeeting(m) ? ' · One-time' : ''}${look.suffix}`}
-                    trailing={look.trailing}
-                    children={cancelled ? <CancelledNote reason={cancelled.reason} /> : undefined}
-                  />
+                  <>
+                    <button
+                      type="button"
+                      className={'home-next-row' + (cancelled ? ' cancelled' : '')}
+                      onClick={onSeeTimetable}
+                    >
+                      <span className="home-date-tile" aria-hidden>
+                        <span className="home-date-mon">{nextMonth}</span>
+                        <span className="home-date-day">{nextNum}</span>
+                      </span>
+                      <span className="home-next-body">
+                        <span className="home-next-title-row">
+                          {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                          <span className={'home-next-title' + (cancelled ? ' struck muted' : '')}>{meetingTitle(m)}</span>
+                        </span>
+                        <span className="home-next-meta">
+                          {nextDayLabel} · {clockText(m.startMinutes)} to {clockText(m.endMinutes)}
+                        </span>
+                        {(m.room || m.instructor) && (
+                          <span className="home-next-meta">
+                            {[m.room, m.instructor].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                        {(oneTime || cancelled) && (
+                          <span className="home-next-badges">
+                            {oneTime && <Badge tone="primary">One-time</Badge>}
+                            {cancelled && <CancelledNote reason={cancelled.reason} />}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    {extra > 0 && onSeeTimetable && (
+                      <button type="button" className="home-more-link" onClick={onSeeTimetable}>
+                        +{extra} more class{extra === 1 ? '' : 'es'} {nextDay.offset === 1 ? 'tomorrow' : `on ${niceDate(nextDay.dateKey)}`} ›
+                      </button>
+                    )}
+                  </>
                 );
-              })}
+              })()}
             </div>
-          );
-        })}
+          ) : (
+            onSeeTimetable && (
+              <button type="button" className="home-more-link" onClick={onSeeTimetable}>
+                Next: {nextDay.offset === 1 ? 'Tomorrow' : niceDate(nextDay.dateKey)} ·{' '}
+                {nextDay.list.length === 1
+                  ? meetingTitle(nextDay.list[0].meeting)
+                  : `${nextDay.list.length} classes`} ›
+              </button>
+            )
+          )
+        ) : (
+          todayList.length === 0 && (
+            <div className="home-next-empty">No upcoming classes in the next two weeks.</div>
+          )
+        )}
       </Card>
     </Section>
   );
@@ -3006,15 +3141,28 @@ function marksOf(sheet: { absent: string[]; late: string[]; excused?: string[] }
  * the meeting list show what is already taken, and saving asks first: a new sheet shows who is late, absent
  * and excused; replacing a saved one shows only what changed.
  */
-function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; meetings: Meeting[]; onClose: () => void }) {
+function AttendanceDialog({
+  state,
+  meetings,
+  onClose,
+  initialDateKey,
+  initialMeetingId,
+}: {
+  state: ClassState;
+  meetings: Meeting[];
+  onClose: () => void;
+  initialDateKey?: string;
+  initialMeetingId?: string;
+}) {
   const run = useRun();
   const sheets = useAttendance(db, state.classId, true).data;
   const noClass = useNoClass(db, state.classId, true).data ?? [];
   const now = useClockTick();
   const today = manilaDay(now).dateKey;
-  const [dateKey, setDateKey] = useState(today);
-  const [weekStart, setWeekStart] = useState(mondayOf(today));
-  const [pickedId, setPickedId] = useState('');
+  const startDay = initialDateKey || today;
+  const [dateKey, setDateKey] = useState(startDay);
+  const [weekStart, setWeekStart] = useState(mondayOf(startDay));
+  const [pickedId, setPickedId] = useState(initialMeetingId || '');
   const [marks, setMarks] = useState<Record<string, AttendanceMark>>({});
   const [confirming, setConfirming] = useState(false);
   // A meeting marked "No classes" opens without the student list until the officer chooses to take it anyway.
@@ -3322,6 +3470,7 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
 
         {meeting && saved && (
           <div className="att-banner taken">
+            <span className="att-banner-check" aria-hidden>✓</span>
             <span className="grow">{`Taken on ${shortDateTime(saved.takenAtMillis)} by ${takerName(saved.takenByUid)}.`}</span>
           </div>
         )}
@@ -3333,14 +3482,20 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
           </div>
         )}
 
-        {meeting && !hold && (
-          <div className="ch-row ch-wrap ch-gap-2">
-            <Badge tone="success">{`${withMark('PRESENT').length} present`}</Badge>
-            <Badge tone="warning">{`${withMark('LATE').length} late`}</Badge>
-            <Badge tone="danger">{`${withMark('ABSENT').length} absent`}</Badge>
-            <Badge tone="info">{`${withMark('EXCUSED').length} excused`}</Badge>
-          </div>
-        )}
+        {meeting && !hold && (() => {
+          const nPresent = withMark('PRESENT').length;
+          const nLate = withMark('LATE').length;
+          const nAbsent = withMark('ABSENT').length;
+          const nExcused = withMark('EXCUSED').length;
+          return (
+            <div className="ch-row ch-wrap ch-gap-2">
+              <Badge tone={nPresent > 0 ? 'success' : 'neutral'}>{`${nPresent} present`}</Badge>
+              <Badge tone={nLate > 0 ? 'warning' : 'neutral'}>{`${nLate} late`}</Badge>
+              <Badge tone={nAbsent > 0 ? 'danger' : 'neutral'}>{`${nAbsent} absent`}</Badge>
+              <Badge tone={nExcused > 0 ? 'info' : 'neutral'}>{`${nExcused} excused`}</Badge>
+            </div>
+          );
+        })()}
 
         {!hold && students.length > 5 && (
           <SearchInput aria-label="Find a student" placeholder="Find a student" value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} />
@@ -3378,18 +3533,22 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
   );
 }
 
-/** In the Schedule tab: a student's own absences, lates and excused days per course; officers also get everyone's counts. */
+/** In the Schedule tab: personal attendance dashboard for every student, plus class-wide dashboards and tools for officers. */
 export function AttendanceCard({ state }: { state: ClassState }) {
   const manage = state.can('ATTENDANCE_MANAGE');
   const mine = useMyAttendance(db, state.classId, state.myUid, true);
   const [openCourse, setOpenCourse] = useState<string | null>(null);
   const [openMine, setOpenMine] = useState<string | null>(null);
+  const [openStudentId, setOpenStudentId] = useState<string | null>(null);
+  const [expandedStudentCourse, setExpandedStudentCourse] = useState<string | null>(null);
   const [removingSheet, setRemovingSheet] = useState<AttendanceSheet | null>(null);
-  const [taking, setTaking] = useState(false);
+  const [takingTarget, setTakingTarget] = useState<{ dateKey?: string; meetingId?: string } | null>(null);
+  const [officerTab, setOfficerTab] = useState<'courses' | 'students' | 'sessions'>('courses');
+  const [studentFilter, setStudentFilter] = useState<'all' | 'absences' | 'perfect'>('all');
+  const [studentQuery, setStudentQuery] = useState('');
   const run = useRun();
   const { actions } = useClass();
   const all = useAttendance(db, state.classId, manage).data ?? [];
-  // For the export: cancelled meetings get their own NC column.
   const meetings = useMeetings(db, state.classId, manage).data ?? [];
   const noClass = useNoClass(db, state.classId, manage).data ?? [];
   const totalsLive = useAttendanceTotalsDocs(db, state.classId, true);
@@ -3403,6 +3562,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
     [...mine.absent, ...mine.late, ...mine.excused].find((s) => s.courseId === id && s.eventTitle)?.eventTitle ??
     meetings.find((m) => `event_${m.id}` === id && m.title)?.title ??
     (id.startsWith('event_') ? 'One-time meeting' : 'Course');
+  const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || 'var(--accent)';
   const takerName = (uid: string) => state.members.find((m) => m.id === uid)?.name ?? 'a former member';
   const sheetSummary = (s: AttendanceSheet) => {
     const parts = [
@@ -3412,28 +3572,148 @@ export function AttendanceCard({ state }: { state: ClassState }) {
     ].filter(Boolean);
     return parts.length > 0 ? parts.join(' · ') : 'Everyone present';
   };
-  // Marks from a course the student no longer takes stay in the records but are not shown or counted.
-  const courseIds = [...new Set([...mine.absent, ...mine.late, ...mine.excused].map((x) => x.courseId))].filter((id) =>
-    id.startsWith('event_') ? !state.isIrregular : state.takes(id),
+  const rateTone = (pct: number) => (pct >= 90 ? 'good' : pct >= 75 ? 'warn' : 'danger');
+  const shortDay = (dateKey: string) =>
+    new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+  // Student personal dashboard: every course this student takes with recorded attendance (even 100% perfect courses).
+  const myVisibleCourseIds = useMemo(() => {
+    const allowed = (id: string) => (id.startsWith('event_') ? !state.isIrregular : state.takes(id));
+    const fromTotals = Object.entries(totals)
+      .filter(([, taken]) => taken > 0)
+      .map(([id]) => id);
+    const fromMarks = [...mine.absent, ...mine.late, ...mine.excused].map((x) => x.courseId);
+    return [...new Set([...fromTotals, ...fromMarks])]
+      .filter(allowed)
+      .sort((a, b) => courseName(a).localeCompare(courseName(b)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totals, mine.absent, mine.late, mine.excused, state]);
+
+  const myCourseRows = useMemo(
+    () =>
+      myVisibleCourseIds.map((id) => {
+        const a = mine.absent.filter((x) => x.courseId === id);
+        const l = mine.late.filter((x) => x.courseId === id);
+        const e = mine.excused.filter((x) => x.courseId === id);
+        const taken = Math.max(totals[id] ?? 0, a.length + l.length + e.length);
+        const attended = Math.max(0, taken - a.length);
+        const rate = taken > 0 ? Math.round((attended / taken) * 100) : 100;
+        return { id, a, l, e, taken, attended, rate };
+      }),
+    [myVisibleCourseIds, mine.absent, mine.late, mine.excused, totals],
   );
-  const perCourse = [...new Set(all.map((x) => x.courseId))].map((courseId) => {
-    const sheets = all
-      .filter((x) => x.courseId === courseId)
-      .sort((a, b) => (b.dateKey < a.dateKey ? -1 : b.dateKey > a.dateKey ? 1 : b.takenAtMillis - a.takenAtMillis));
-    const isEvent = courseId.startsWith('event_');
-    const rows = state.members
-      .filter((m) => (isEvent ? !m.irregular : !m.excludedCourseIds.includes(courseId)))
-      .map((m) => ({
-        id: m.id,
-        name: listName(m),
-        absent: sheets.filter((x) => x.absent.includes(m.id)).length,
-        late: sheets.filter((x) => x.late.includes(m.id)).length,
-        excused: sheets.filter((x) => x.excused.includes(m.id)).length,
-      }))
-      .filter((r) => r.absent || r.late || r.excused)
-      .sort((a, b) => b.absent - a.absent || b.late - a.late || b.excused - a.excused);
-    return { courseId, taken: sheets.length, sheets, rows };
-  });
+
+  const mySummary = useMemo(() => {
+    const totalTaken = myCourseRows.reduce((s, r) => s + r.taken, 0);
+    const totalAbsent = myCourseRows.reduce((s, r) => s + r.a.length, 0);
+    const totalLate = myCourseRows.reduce((s, r) => s + r.l.length, 0);
+    const totalExcused = myCourseRows.reduce((s, r) => s + r.e.length, 0);
+    const attended = Math.max(0, totalTaken - totalAbsent);
+    const rate = totalTaken > 0 ? Math.round((attended / totalTaken) * 100) : 100;
+    return { totalTaken, totalAbsent, totalLate, totalExcused, attended, rate };
+  }, [myCourseRows]);
+
+  // Officer analytics: per-course stats, per-student roster stats, missing sessions, and chronological session log.
+  const perCourse = useMemo(
+    () =>
+      [...new Set(all.map((x) => x.courseId))]
+        .map((courseId) => {
+          const sheets = all
+            .filter((x) => x.courseId === courseId)
+            .sort((a, b) => (b.dateKey < a.dateKey ? -1 : b.dateKey > a.dateKey ? 1 : b.takenAtMillis - a.takenAtMillis));
+          const isEvent = courseId.startsWith('event_');
+          const enrolledMembers = state.members.filter((m) => (isEvent ? !m.irregular : !m.excludedCourseIds.includes(courseId)));
+          const enrolled = enrolledMembers.length;
+          const totalSlots = enrolled * sheets.length;
+          const totalAbs = sheets.reduce((sum, sh) => sum + sh.absent.filter((uid) => enrolledMembers.some((m) => m.id === uid)).length, 0);
+          const avgRate = totalSlots > 0 ? Math.round(((totalSlots - totalAbs) / totalSlots) * 100) : 100;
+          const rows = enrolledMembers
+            .map((m) => ({
+              id: m.id,
+              name: listName(m),
+              absent: sheets.filter((x) => x.absent.includes(m.id)).length,
+              late: sheets.filter((x) => x.late.includes(m.id)).length,
+              excused: sheets.filter((x) => x.excused.includes(m.id)).length,
+            }))
+            .filter((r) => r.absent || r.late || r.excused)
+            .sort((a, b) => b.absent - a.absent || b.late - a.late || b.excused - a.excused);
+          return { courseId, taken: sheets.length, enrolled, avgRate, sheets, rows };
+        })
+        .sort((a, b) => courseName(a.courseId).localeCompare(courseName(b.courseId))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, state.members, state.courses],
+  );
+
+  const studentDashboards = useMemo(() => {
+    if (!manage) return [];
+    return byLastName(state.members).map((m) => {
+      const eligibleCourses = perCourse.filter((c) =>
+        c.courseId.startsWith('event_') ? !m.irregular : !m.excludedCourseIds.includes(c.courseId),
+      );
+      let total = 0;
+      let absent = 0;
+      let late = 0;
+      let excused = 0;
+      const byCourse = eligibleCourses.map((c) => {
+        const aDays = c.sheets.filter((sh) => sh.absent.includes(m.id)).map((sh) => sh.dateKey).sort();
+        const lDays = c.sheets.filter((sh) => sh.late.includes(m.id)).map((sh) => sh.dateKey).sort();
+        const eDays = c.sheets.filter((sh) => sh.excused.includes(m.id)).map((sh) => sh.dateKey).sort();
+        total += c.taken;
+        absent += aDays.length;
+        late += lDays.length;
+        excused += eDays.length;
+        const attended = Math.max(0, c.taken - aDays.length);
+        const rate = c.taken > 0 ? Math.round((attended / c.taken) * 100) : 100;
+        return { courseId: c.courseId, taken: c.taken, attended, rate, aDays, lDays, eDays };
+      });
+      const attended = Math.max(0, total - absent);
+      const rate = total > 0 ? Math.round((attended / total) * 100) : 100;
+      const perfect = total > 0 && absent === 0 && late === 0 && excused === 0;
+      return { member: m, name: listName(m), total, attended, rate, absent, late, excused, perfect, byCourse };
+    });
+  }, [manage, state.members, perCourse]);
+
+  const classOverview = useMemo(() => {
+    const totalSlots = perCourse.reduce((s, c) => s + c.enrolled * c.taken, 0);
+    const attendedSlots = perCourse.reduce(
+      (s, c) => s + Math.round((c.avgRate / 100) * c.enrolled * c.taken),
+      0,
+    );
+    const avgRate = totalSlots > 0 ? Math.round((attendedSlots / totalSlots) * 100) : 100;
+    return { avgRate };
+  }, [perCourse]);
+
+  const knownMeetings = useMemo(
+    () => meetings.filter((m) => meetingTracksAttendance(m) && (isOneTimeMeeting(m) || state.courses.some((c) => c.id === m.courseId))),
+    [meetings, state.courses],
+  );
+  const missingSessions = useMemo(() => {
+    if (!manage || all.length === 0) return [];
+    return untakenMeetings(knownMeetings, all, noClass, manilaDay(Date.now()).dateKey, manilaMinutes(Date.now()))
+      .slice()
+      .sort((a, b) => (b.dateKey < a.dateKey ? -1 : b.dateKey > a.dateKey ? 1 : 0));
+  }, [manage, knownMeetings, all, noClass]);
+
+  const recentSessions = useMemo(
+    () =>
+      [...all]
+        .sort((a, b) => (b.dateKey < a.dateKey ? -1 : b.dateKey > a.dateKey ? 1 : b.takenAtMillis - a.takenAtMillis))
+        .slice(0, 20),
+    [all],
+  );
+
+  const filteredStudents = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    return studentDashboards
+      .filter((s) => {
+        if (studentFilter === 'absences' && s.absent === 0) return false;
+        if (studentFilter === 'perfect' && !s.perfect) return false;
+        if (q && !s.name.toLowerCase().includes(q) && !s.member.name.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => b.absent - a.absent || b.late - a.late || a.name.localeCompare(b.name));
+  }, [studentDashboards, studentFilter, studentQuery]);
+
   const counts = (absent: number, late: number, excused: number) => (
     <>
       {absent > 0 && <Badge tone="danger">{`${absent} absent`}</Badge>}
@@ -3441,11 +3721,10 @@ export function AttendanceCard({ state }: { state: ClassState }) {
       {excused > 0 && <Badge tone="info">{`${excused} excused`}</Badge>}
     </>
   );
+
   const [untaken, setUntaken] = useState<{ dateKey: string; courseId: string }[] | null>(null);
-  // Warns first when a class meeting since attendance began has no sheet and was not marked "No classes".
   function exportAttendance() {
-    const known = meetings.filter((m) => meetingTracksAttendance(m) && (isOneTimeMeeting(m) || state.courses.some((c) => c.id === m.courseId)));
-    const missing = untakenMeetings(known, all, noClass, manilaDay(Date.now()).dateKey, manilaMinutes(Date.now()));
+    const missing = untakenMeetings(knownMeetings, all, noClass, manilaDay(Date.now()).dateKey, manilaMinutes(Date.now()));
     if (missing.length > 0) setUntaken(missing);
     else writeExport();
   }
@@ -3457,7 +3736,6 @@ export function AttendanceCard({ state }: { state: ClassState }) {
       excludedCourseIds: m.excludedCourseIds,
       irregular: m.irregular,
     }));
-    // One sheet per course. Columns: name, days attended, then a column per day attendance was taken or the meeting was cancelled.
     const cancellations = { noClass, meetings, todayKey: manilaDay(Date.now()).dateKey };
     const sheets = attendanceExportSheets(courses, students, all, cancellations).map((s) => ({ ...s, widths: [30, 10, ...s.rows[0].slice(2).map(() => 10)] }));
     if (sheets.length === 0) return;
@@ -3465,16 +3743,47 @@ export function AttendanceCard({ state }: { state: ClassState }) {
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     saveFile(`${state.room?.name ?? 'class'} attendance.xlsx`, blob, actions.showNotice).catch((e) => actions.showNotice(friendlyMessage(e)));
   }
-  const hasAny = Object.keys(totals).length > 0 || courseIds.length > 0 || perCourse.length > 0;
+
+  function openMissingSession(dateKey: string, courseId: string) {
+    const dow = weekdayOf(dateKey);
+    const matched = knownMeetings.find(
+      (m) => attendanceCourseId(m) === courseId && meetingOccursOn(m, dateKey, dow),
+    );
+    setTakingTarget({ dateKey, meetingId: matched?.id });
+  }
+
+  function copyStudentReport(sd: (typeof studentDashboards)[number]) {
+    const lines = [
+      `${sd.member.name} (${state.room?.name ?? 'Class'})`,
+      `Attendance: ${sd.rate}% (${sd.attended}/${sd.total} attended · ${sd.absent} absent, ${sd.late} late, ${sd.excused} excused)`,
+      ...sd.byCourse.map((c) => {
+        const marks = [
+          c.aDays.length ? `Absent: ${c.aDays.map(niceDate).join(', ')}` : '',
+          c.lDays.length ? `Late: ${c.lDays.map(niceDate).join(', ')}` : '',
+          c.eDays.length ? `Excused: ${c.eDays.map(niceDate).join(', ')}` : '',
+        ].filter(Boolean);
+        return `- ${courseName(c.courseId)}: ${c.rate}% (${c.attended}/${c.taken})${marks.length ? ` · ${marks.join(' | ')}` : ''}`;
+      }),
+    ];
+    navigator.clipboard
+      ?.writeText(lines.join('\n'))
+      .then(() => actions.showNotice('Attendance summary copied.'))
+      .catch(() => actions.showNotice('Could not copy to clipboard.'));
+  }
+
+  const hasAny = Object.keys(totals).length > 0 || myCourseRows.length > 0 || perCourse.length > 0;
   const canTake = manage && meetings.some(meetingTracksAttendance);
   const showToolbar = canTake || (manage && perCourse.length > 0);
+  const openedStudent = openStudentId ? studentDashboards.find((s) => s.member.id === openStudentId) ?? null : null;
+  const openedMineRow = openMine ? myCourseRows.find((r) => r.id === openMine) ?? null : null;
+
   return (
-    <div className="stack" style={{ gap: 16 }}>
+    <div className="stack" style={{ gap: 18 }}>
       {showToolbar && (
         <div className="ch-row ch-wrap ch-gap-2" style={{ justifyContent: 'space-between' }}>
           <div className="ch-row ch-wrap ch-gap-2">
             {canTake && (
-              <Button size="small" icon="check" onClick={() => setTaking(true)}>
+              <Button size="small" icon="check" onClick={() => setTakingTarget({})}>
                 Take attendance
               </Button>
             )}
@@ -3487,202 +3796,619 @@ export function AttendanceCard({ state }: { state: ClassState }) {
           <ClassWeekBadge state={state} />
         </div>
       )}
+
       {!hasAny && !manage ? (
         <Notice tone="info">No attendance has been recorded yet.</Notice>
       ) : (
         <>
+          {/* STUDENT PERSONAL ATTENDANCE DASHBOARD */}
           <Section title="My attendance">
-        {courseIds.length === 0 ? (
-          <Notice tone="success">No absences, lates or excused days recorded for you.</Notice>
-        ) : (
-          <Card flush>
-            {courseIds.map((id) => {
-              const a = mine.absent.filter((x) => x.courseId === id);
-              const l = mine.late.filter((x) => x.courseId === id);
-              const e = mine.excused.filter((x) => x.courseId === id);
-              return (
-                <ListRow
-                  key={id}
-                  title={
-                    <span className="ch-row ch-wrap" style={{ gap: 8 }}>
-                      <span className="ch-grow">
-                        <CourseDot color={state.courses.find((c) => c.id === id)?.color || 'var(--accent)'} />
-                        {courseName(id)}
-                      </span>
-                      <span className="ch-row" style={{ gap: 6 }}>{counts(a.length, l.length, e.length)}</span>
-                    </span>
-                  }
-                  subtitle={totals[id] ? `Out of ${totals[id]} meeting${totals[id] === 1 ? '' : 's'}` : undefined}
-                  chevron
-                  onClick={() => setOpenMine(id)}
-                />
-              );
-            })}
-          </Card>
-        )}
-        {openMine && (
-          <Dialog
-            title={`My attendance: ${courseName(openMine)}`}
-            onClose={() => setOpenMine(null)}
-            actions={
-              <button className="btn text" onClick={() => setOpenMine(null)}>
-                Close
-              </button>
-            }
-          >
-            <div className="stack">
-              {([['Absent', mine.absent], ['Late', mine.late], ['Excused', mine.excused]] as const).map(([label, list]) => {
-                const days = list.filter((x) => x.courseId === openMine).map((x) => x.dateKey).sort();
-                if (days.length === 0) return null;
-                return (
-                  <div key={label}>
-                    <div className="ch-small ch-muted" style={{ fontWeight: 700, marginBottom: 4 }}>{`${label} (${days.length})`}</div>
-                    {days.map((day) => (
-                      <div key={day}>{niceDate(day)}</div>
-                    ))}
+            {myCourseRows.length === 0 ? (
+              <Notice tone="success">No absences, lates or excused days recorded for you.</Notice>
+            ) : (
+              <div className="stack" style={{ gap: 12 }}>
+                <div className="att-kpi-grid">
+                  <div className="card att-kpi-card">
+                    <span className="tiny semibold muted">Attendance rate</span>
+                    <span className={'att-kpi-val att-rate-' + rateTone(mySummary.rate)}>{`${mySummary.rate}%`}</span>
+                    <span className="tiny muted">{`${mySummary.attended} of ${mySummary.totalTaken} attended`}</span>
                   </div>
-                );
-              })}
-            </div>
-          </Dialog>
-        )}
-      </Section>
-      {manage && (
-        <Section title="Class attendance">
-          {perCourse.length === 0 ? (
-            <Notice tone="info">
-              {canTake
-                ? 'No attendance taken yet. Use "Take attendance" above to record a session.'
-                : 'Add a meeting in Timetable first, then take attendance here.'}
-            </Notice>
-          ) : (
-            <Card flush>
-              {perCourse.map((c) => (
-                <ListRow
-                  key={c.courseId}
-                  title={<><CourseDot color={state.courses.find((x) => x.id === c.courseId)?.color || 'var(--accent)'} />{courseName(c.courseId)}</>}
-                  subtitle={`Taken ${times(c.taken)}`}
-                  chevron
-                  onClick={() => setOpenCourse(c.courseId)}
-                />
-              ))}
-            </Card>
-          )}
-          {!removingSheet &&
-            perCourse
-              .filter((c) => c.courseId === openCourse)
-              .map((c) => (
+                  <div className="card att-kpi-card">
+                    <span className="tiny semibold muted">Sessions recorded</span>
+                    <span className="att-kpi-val">{mySummary.totalTaken}</span>
+                    <span className="tiny muted">{`Across ${myCourseRows.length} course${myCourseRows.length === 1 ? '' : 's'}`}</span>
+                  </div>
+                  <div className="card att-kpi-card">
+                    <span className="tiny semibold muted">Standing</span>
+                    {mySummary.totalAbsent + mySummary.totalLate + mySummary.totalExcused === 0 ? (
+                      <>
+                        <span className="att-kpi-val att-rate-good" style={{ fontSize: 18 }}>Perfect</span>
+                        <span className="tiny muted">No misses recorded</span>
+                      </>
+                    ) : (
+                      <div className="ch-row ch-wrap" style={{ gap: 6, marginTop: 4 }}>
+                        {counts(mySummary.totalAbsent, mySummary.totalLate, mySummary.totalExcused)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <Card flush>
+                  {myCourseRows.map((row) => (
+                    <button key={row.id} type="button" className="list-row clickable att-course-row" onClick={() => setOpenMine(row.id)}>
+                      <span className="att-course-main">
+                        <span className="att-course-top">
+                          <span className="att-course-name">
+                            <span className="home-course-sq" style={{ background: courseColor(row.id), marginTop: 0 }} aria-hidden />
+                            <span className="semibold">{courseName(row.id)}</span>
+                          </span>
+                          <span className="att-course-right">
+                            {row.a.length === 0 && row.l.length === 0 && row.e.length === 0 ? (
+                              <Badge tone="success">Perfect</Badge>
+                            ) : (
+                              counts(row.a.length, row.l.length, row.e.length)
+                            )}
+                            <span className={'att-pct-num att-rate-' + rateTone(row.rate)}>{`${row.rate}%`}</span>
+                            <span className="muted" aria-hidden>›</span>
+                          </span>
+                        </span>
+                        <span className="small muted">{`Out of ${row.taken} meeting${row.taken === 1 ? '' : 's'} · ${row.attended} attended`}</span>
+                        <span className="att-bar-track" aria-hidden>
+                          <span
+                            className={'att-bar-fill att-bar-' + rateTone(row.rate)}
+                            style={{ width: `${row.rate}%` }}
+                          />
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </Card>
+              </div>
+            )}
+
+            {openedMineRow && (
               <Dialog
-                key={c.courseId}
-                title={`Attendance: ${courseName(c.courseId)}`}
-                onClose={() => setOpenCourse(null)}
+                title={`My attendance: ${courseName(openedMineRow.id)}`}
+                onClose={() => setOpenMine(null)}
                 actions={
-                  <button className="btn text" onClick={() => setOpenCourse(null)}>
+                  <button className="btn text" onClick={() => setOpenMine(null)}>
                     Close
                   </button>
                 }
               >
-                <div className="stack">
-                  <div>
-                    <div className="ch-small ch-muted" style={{ fontWeight: 700, marginBottom: 6 }}>
-                      {`Sessions (${c.taken})`}
+                <div className="stack" style={{ gap: 14 }}>
+                  <div className="att-mini-stats">
+                    <div className="att-mini-box">
+                      <span className="tiny muted">Rate</span>
+                      <span className={'bold att-rate-' + rateTone(openedMineRow.rate)}>{`${openedMineRow.rate}%`}</span>
                     </div>
+                    <div className="att-mini-box">
+                      <span className="tiny muted">Present</span>
+                      <span className="bold">{Math.max(0, openedMineRow.taken - openedMineRow.a.length - openedMineRow.l.length - openedMineRow.e.length)}</span>
+                    </div>
+                    <div className="att-mini-box">
+                      <span className="tiny muted">Late</span>
+                      <span className="bold">{openedMineRow.l.length}</span>
+                    </div>
+                    <div className="att-mini-box">
+                      <span className="tiny muted">Absent</span>
+                      <span className="bold">{openedMineRow.a.length}</span>
+                    </div>
+                  </div>
+                  {openedMineRow.a.length + openedMineRow.l.length + openedMineRow.e.length === 0 ? (
+                    <Notice tone="success">No absences, lates or excused days in this course.</Notice>
+                  ) : (
+                    ([['Absent', openedMineRow.a], ['Late', openedMineRow.l], ['Excused', openedMineRow.e]] as const).map(([label, list]) => {
+                      const days = list.map((x) => x.dateKey).sort();
+                      if (days.length === 0) return null;
+                      return (
+                        <div key={label}>
+                          <div className="ch-small ch-muted" style={{ fontWeight: 700, marginBottom: 4 }}>{`${label} (${days.length})`}</div>
+                          <div className="att-date-chips">
+                            {days.map((day) => (
+                              <span
+                                key={day}
+                                className={'att-date-chip ' + (label === 'Absent' ? 'danger' : label === 'Late' ? 'warn' : 'info')}
+                                title={niceDate(day)}
+                              >
+                                {shortDay(day)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </Dialog>
+            )}
+          </Section>
+
+          {/* OFFICER ATTENDANCE COMMAND CENTER */}
+          {manage && (
+            <Section
+              title="Class attendance"
+              action={
+                perCourse.length > 0 ? (
+                  <div className="home-work-tabs" role="tablist" aria-label="Class attendance views">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={officerTab === 'courses'}
+                      className={officerTab === 'courses' ? 'active' : ''}
+                      onClick={() => setOfficerTab('courses')}
+                    >
+                      By course
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={officerTab === 'students'}
+                      className={officerTab === 'students' ? 'active' : ''}
+                      onClick={() => setOfficerTab('students')}
+                    >
+                      Students
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={officerTab === 'sessions'}
+                      className={officerTab === 'sessions' ? 'active' : ''}
+                      onClick={() => setOfficerTab('sessions')}
+                    >
+                      Sessions
+                    </button>
+                  </div>
+                ) : undefined
+              }
+            >
+              {perCourse.length === 0 ? (
+                <Notice tone="info">
+                  {canTake
+                    ? 'No attendance taken yet. Use "Take attendance" above to record a session.'
+                    : 'Add a meeting in Timetable first, then take attendance here.'}
+                </Notice>
+              ) : (
+                <div className="stack" style={{ gap: 14 }}>
+                  {/* Missing attendance quick catch-up strip */}
+                  {missingSessions.length > 0 && (
+                    <div className="card att-missing-card">
+                      <div className="att-missing-head">
+                        <span className="semibold small">
+                          {`${missingSessions.length} past meeting${missingSessions.length === 1 ? '' : 's'} without attendance`}
+                        </span>
+                        <span className="tiny muted">Take now or mark No classes in Timetable</span>
+                      </div>
+                      <div className="att-missing-list">
+                        {missingSessions.slice(0, 3).map((u) => (
+                          <div key={`${u.dateKey}|${u.courseId}`} className="att-missing-row">
+                            <span className="small">
+                              <b>{niceDate(u.dateKey)}</b> · {courseName(u.courseId)}
+                            </span>
+                            <Button size="small" variant="outline" onClick={() => openMissingSession(u.dateKey, u.courseId)}>
+                              Take now
+                            </Button>
+                          </div>
+                        ))}
+                        {missingSessions.length > 3 && (
+                          <span className="tiny muted">{`+${missingSessions.length - 3} more untaken session${missingSessions.length - 3 === 1 ? '' : 's'}`}</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Officer KPI Summary Strip */}
+                  <div className="att-kpi-grid">
+                    <div className="card att-kpi-card">
+                      <span className="tiny semibold muted">Class average</span>
+                      <span className={'att-kpi-val att-rate-' + rateTone(classOverview.avgRate)}>{`${classOverview.avgRate}%`}</span>
+                      <span className="tiny muted">{`${all.length} session${all.length === 1 ? '' : 's'} logged`}</span>
+                    </div>
+                    <div className="card att-kpi-card">
+                      <span className="tiny semibold muted">Courses tracked</span>
+                      <span className="att-kpi-val">{perCourse.length}</span>
+                      <span className="tiny muted">{`Of ${state.courses.length} course${state.courses.length === 1 ? '' : 's'}`}</span>
+                    </div>
+                    <div className="card att-kpi-card">
+                      <span className="tiny semibold muted">Untaken</span>
+                      <span className={'att-kpi-val ' + (missingSessions.length > 0 ? 'att-rate-warn' : 'att-rate-good')}>
+                        {missingSessions.length}
+                      </span>
+                      <span className="tiny muted">{missingSessions.length === 0 ? 'All caught up' : 'Need attendance'}</span>
+                    </div>
+                  </div>
+
+                  {/* SUB-VIEW 1: BY COURSE */}
+                  {officerTab === 'courses' && (
                     <Card flush>
-                      {c.sheets.map((s) => {
+                      {perCourse.map((c) => (
+                        <button key={c.courseId} type="button" className="list-row clickable att-course-row" onClick={() => setOpenCourse(c.courseId)}>
+                          <span className="att-course-main">
+                            <span className="att-course-top">
+                              <span className="att-course-name">
+                                <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 0 }} aria-hidden />
+                                <span className="semibold">{courseName(c.courseId)}</span>
+                              </span>
+                              <span className="att-course-right">
+                                <span className={'att-pct-num att-rate-' + rateTone(c.avgRate)}>{`${c.avgRate}%`}</span>
+                                <span className="muted" aria-hidden>›</span>
+                              </span>
+                            </span>
+                            <span className="small muted">{`Taken ${times(c.taken)} · ${c.enrolled} enrolled`}</span>
+                            <span className="att-bar-track" aria-hidden>
+                              <span className={'att-bar-fill att-bar-' + rateTone(c.avgRate)} style={{ width: `${c.avgRate}%` }} />
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </Card>
+                  )}
+
+                  {/* SUB-VIEW 2: BY STUDENT */}
+                  {officerTab === 'students' && (
+                    <div className="stack" style={{ gap: 10 }}>
+                      <SearchInput
+                        value={studentQuery}
+                        onChange={(e) => setStudentQuery(e.target.value)}
+                        placeholder="Search students"
+                        aria-label="Search student attendance"
+                      />
+                      <div className="chips" role="tablist" aria-label="Filter student attendance">
+                        {([
+                          ['all', `All (${studentDashboards.length})`],
+                          ['absences', 'Has absences'],
+                          ['perfect', 'Perfect'],
+                        ] as const).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            role="tab"
+                            aria-selected={studentFilter === id}
+                            className={'chip' + (studentFilter === id ? ' selected' : '')}
+                            onClick={() => setStudentFilter(id)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <Card flush>
+                        {filteredStudents.length === 0 ? (
+                          <p className="empty">No students match this filter.</p>
+                        ) : (
+                          filteredStudents.map((sd) => {
+                            const role = state.roleOf(sd.member);
+                            return (
+                              <button
+                                key={sd.member.id}
+                                type="button"
+                                className="list-row clickable"
+                                onClick={() => setOpenStudentId(sd.member.id)}
+                              >
+                                <Avatar photo={state.avatars.get(sd.member.id)} name={sd.member.name} color={hexColor(role?.colorHex, '#6B768A')} size={36} />
+                                <span className="grow ellipsis-box">
+                                  <span className="title ellipsis">{sd.name}</span>
+                                  <span className="sub ellipsis">{`${sd.rate}% · ${sd.attended} of ${sd.total} sessions`}</span>
+                                </span>
+                                <span className="ch-row ch-wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                                  {sd.perfect ? <Badge tone="success">Perfect</Badge> : counts(sd.absent, sd.late, sd.excused)}
+                                </span>
+                                <span className="muted" aria-hidden>›</span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </Card>
+                    </div>
+                  )}
+
+                  {/* SUB-VIEW 3: RECENT SESSIONS */}
+                  {officerTab === 'sessions' && (
+                    <Card flush>
+                      {recentSessions.map((s) => {
                         const mtg = meetings.find((m) => m.id === s.meetingId);
                         return (
                           <ListRow
                             key={s.id}
-                            title={`${niceDate(s.dateKey)}${mtg ? ` · ${clockText(mtg.startMinutes)}` : ''}`}
-                            subtitle={sheetSummary(s)}
+                            title={
+                              <span className="att-course-name">
+                                <span className="home-course-sq" style={{ background: courseColor(s.courseId), marginTop: 0 }} aria-hidden />
+                                <span>{courseName(s.courseId)}</span>
+                              </span>
+                            }
+                            subtitle={`${niceDate(s.dateKey)}${mtg ? ` · ${clockText(mtg.startMinutes)}` : ''} · ${sheetSummary(s)} · by ${takerName(s.takenByUid)}`}
                             actions={
-                              <Button size="small" variant="text" danger onClick={() => setRemovingSheet(s)}>
-                                Remove
-                              </Button>
+                              <span className="ch-row" style={{ gap: 4 }}>
+                                {mtg && (
+                                  <Button
+                                    size="small"
+                                    variant="text"
+                                    onClick={() => setTakingTarget({ dateKey: s.dateKey, meetingId: s.meetingId })}
+                                  >
+                                    Edit
+                                  </Button>
+                                )}
+                                <Button size="small" variant="text" danger onClick={() => setRemovingSheet(s)}>
+                                  Remove
+                                </Button>
+                              </span>
                             }
                           />
                         );
                       })}
                     </Card>
-                  </div>
-                  {c.rows.length > 0 && (
-                    <div>
-                      <div className="ch-small ch-muted" style={{ fontWeight: 700, marginBottom: 6 }}>
-                        Absences, lates and excused
-                      </div>
-                      <Card flush>
-                        {c.rows.map((r) => (
-                          <ListRow key={r.id} title={r.name} trailing={counts(r.absent, r.late, r.excused)} />
-                        ))}
-                      </Card>
-                    </div>
                   )}
                 </div>
-              </Dialog>
-            ))}
-          {removingSheet && (() => {
-            const mtg = meetings.find((m) => m.id === removingSheet.meetingId);
-            const remaining = all
-              .filter((s) => s.courseId === removingSheet.courseId && s.id !== removingSheet.id)
-              .map((s) => s.dateKey)
-              .sort();
-            const nextFirstDateKey = remaining[0] ?? '';
-            return (
-              <ConfirmDialog
-                title="Remove this attendance?"
-                text={`${courseName(removingSheet.courseId)} · ${niceDate(removingSheet.dateKey)}${mtg ? ` ${clockText(mtg.startMinutes)}` : ''} goes back to not taken. The marks saved for it are deleted.`}
-                confirm="Remove"
-                danger
-                onClose={() => setRemovingSheet(null)}
-                onConfirm={() =>
-                  run(
-                    'Attendance removed.',
-                    () =>
-                      removeAttendance(
-                        db,
-                        state.classId,
-                        removingSheet,
-                        {
-                          actorUid: state.myUid,
-                          kind: 'ATTENDANCE_REMOVED',
-                          text: `Removed attendance: ${courseName(removingSheet.courseId)} · ${niceDate(removingSheet.dateKey)}${mtg ? `, ${clockText(mtg.startMinutes)}` : ''} · originally by ${takerName(removingSheet.takenByUid)}`,
+              )}
+
+              {/* Course Detail Dialog (with Edit + Remove per session) */}
+              {!removingSheet &&
+                perCourse
+                  .filter((c) => c.courseId === openCourse)
+                  .map((c) => (
+                    <Dialog
+                      key={c.courseId}
+                      title={`Attendance: ${courseName(c.courseId)}`}
+                      onClose={() => setOpenCourse(null)}
+                      actions={
+                        <button className="btn text" onClick={() => setOpenCourse(null)}>
+                          Close
+                        </button>
+                      }
+                    >
+                      <div className="stack" style={{ gap: 14 }}>
+                        <div className="att-mini-stats">
+                          <div className="att-mini-box">
+                            <span className="tiny muted">Class avg</span>
+                            <span className={'bold att-rate-' + rateTone(c.avgRate)}>{`${c.avgRate}%`}</span>
+                          </div>
+                          <div className="att-mini-box">
+                            <span className="tiny muted">Sessions</span>
+                            <span className="bold">{c.taken}</span>
+                          </div>
+                          <div className="att-mini-box">
+                            <span className="tiny muted">Enrolled</span>
+                            <span className="bold">{c.enrolled}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="ch-small ch-muted" style={{ fontWeight: 700, marginBottom: 6 }}>
+                            {`Sessions (${c.taken})`}
+                          </div>
+                          <Card flush>
+                            {c.sheets.map((s) => {
+                              const mtg = meetings.find((m) => m.id === s.meetingId);
+                              return (
+                                <ListRow
+                                  key={s.id}
+                                  title={`${niceDate(s.dateKey)}${mtg ? ` · ${clockText(mtg.startMinutes)}` : ''}`}
+                                  subtitle={sheetSummary(s)}
+                                  actions={
+                                    <span className="ch-row" style={{ gap: 4 }}>
+                                      {mtg && (
+                                        <Button
+                                          size="small"
+                                          variant="text"
+                                          onClick={() => {
+                                            setOpenCourse(null);
+                                            setTakingTarget({ dateKey: s.dateKey, meetingId: s.meetingId });
+                                          }}
+                                        >
+                                          Edit
+                                        </Button>
+                                      )}
+                                      <Button size="small" variant="text" danger onClick={() => setRemovingSheet(s)}>
+                                        Remove
+                                      </Button>
+                                    </span>
+                                  }
+                                />
+                              );
+                            })}
+                          </Card>
+                        </div>
+                        {c.rows.length > 0 && (
+                          <div>
+                            <div className="ch-small ch-muted" style={{ fontWeight: 700, marginBottom: 6 }}>
+                              Absences, lates and excused
+                            </div>
+                            <Card flush>
+                              {c.rows.map((r) => (
+                                <ListRow
+                                  key={r.id}
+                                  title={r.name}
+                                  trailing={counts(r.absent, r.late, r.excused)}
+                                  onClick={() => {
+                                    setOpenCourse(null);
+                                    setOpenStudentId(r.id);
+                                  }}
+                                />
+                              ))}
+                            </Card>
+                          </div>
+                        )}
+                      </div>
+                    </Dialog>
+                  ))}
+
+              {/* Officer Student Attendance Profile Dialog */}
+              {openedStudent && (
+                <Dialog
+                  title={openedStudent.name}
+                  onClose={() => (setOpenStudentId(null), setExpandedStudentCourse(null))}
+                  actions={
+                    <>
+                      <button className="btn outline small" onClick={() => copyStudentReport(openedStudent)}>
+                        Copy summary
+                      </button>
+                      <button className="btn text" onClick={() => (setOpenStudentId(null), setExpandedStudentCourse(null))}>
+                        Close
+                      </button>
+                    </>
+                  }
+                >
+                  <div className="stack" style={{ gap: 14 }}>
+                    <div className="att-mini-stats">
+                      <div className="att-mini-box">
+                        <span className="tiny muted">Rate</span>
+                        <span className={'bold att-rate-' + rateTone(openedStudent.rate)}>{`${openedStudent.rate}%`}</span>
+                      </div>
+                      <div className="att-mini-box">
+                        <span className="tiny muted">Absent</span>
+                        <span className="bold">{openedStudent.absent}</span>
+                      </div>
+                      <div className="att-mini-box">
+                        <span className="tiny muted">Late</span>
+                        <span className="bold">{openedStudent.late}</span>
+                      </div>
+                      <div className="att-mini-box">
+                        <span className="tiny muted">Excused</span>
+                        <span className="bold">{openedStudent.excused}</span>
+                      </div>
+                    </div>
+                    {openedStudent.byCourse.length === 0 ? (
+                      <Notice tone="info">No attendance sheets apply to this student yet.</Notice>
+                    ) : (
+                      <Card flush>
+                        {openedStudent.byCourse.map((c) => {
+                          const hasMarks = c.aDays.length > 0 || c.lDays.length > 0 || c.eDays.length > 0;
+                          const expanded = hasMarks && expandedStudentCourse === c.courseId;
+                          return (
+                            <div key={c.courseId} className="att-student-course-item">
+                              <button
+                                type="button"
+                                className={'list-row att-student-course-row' + (hasMarks ? ' clickable' : '')}
+                                disabled={!hasMarks}
+                                aria-expanded={hasMarks ? expanded : undefined}
+                                onClick={() => hasMarks && setExpandedStudentCourse(expanded ? null : c.courseId)}
+                              >
+                                <span className="att-course-main">
+                                  <span className="att-course-top">
+                                    <span className="att-course-name">
+                                      <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 0 }} aria-hidden />
+                                      <span className="semibold small">{courseName(c.courseId)}</span>
+                                    </span>
+                                    <span className="att-course-right">
+                                      <span className={'att-pct-num att-rate-' + rateTone(c.rate)}>{`${c.rate}%`}</span>
+                                      {hasMarks && (
+                                        <Icon name="chevDown" size={14} className={'home-details-chev muted' + (expanded ? ' open' : '')} />
+                                      )}
+                                    </span>
+                                  </span>
+                                  <span className="att-student-sub">
+                                    <span className="tiny muted">{`${c.attended} of ${c.taken} attended`}</span>
+                                    {hasMarks && (
+                                      <span className="ch-row ch-wrap" style={{ gap: 5 }}>
+                                        {counts(c.aDays.length, c.lDays.length, c.eDays.length)}
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                              </button>
+                              {expanded && (
+                                <div className="att-student-dates-tray">
+                                  {([
+                                    ['Absent', c.aDays, 'danger'],
+                                    ['Late', c.lDays, 'warn'],
+                                    ['Excused', c.eDays, 'info'],
+                                  ] as const).map(([label, days, tone]) => {
+                                    if (days.length === 0) return null;
+                                    return (
+                                      <div key={label} className="att-student-date-group">
+                                        <span className="tiny semibold muted">{label}</span>
+                                        <div className="att-date-chips">
+                                          {days.map((day) => (
+                                            <span key={day} className={'att-date-chip ' + tone} title={niceDate(day)}>
+                                              {shortDay(day)}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </Card>
+                    )}
+                  </div>
+                </Dialog>
+              )}
+
+              {removingSheet && (() => {
+                const mtg = meetings.find((m) => m.id === removingSheet.meetingId);
+                const remaining = all
+                  .filter((s) => s.courseId === removingSheet.courseId && s.id !== removingSheet.id)
+                  .map((s) => s.dateKey)
+                  .sort();
+                const nextFirstDateKey = remaining[0] ?? '';
+                return (
+                  <ConfirmDialog
+                    title="Remove this attendance?"
+                    text={`${courseName(removingSheet.courseId)} · ${niceDate(removingSheet.dateKey)}${mtg ? ` ${clockText(mtg.startMinutes)}` : ''} goes back to not taken. The marks saved for it are deleted.`}
+                    confirm="Remove"
+                    danger
+                    onClose={() => setRemovingSheet(null)}
+                    onConfirm={() =>
+                      run(
+                        'Attendance removed.',
+                        () =>
+                          removeAttendance(
+                            db,
+                            state.classId,
+                            removingSheet,
+                            {
+                              actorUid: state.myUid,
+                              kind: 'ATTENDANCE_REMOVED',
+                              text: `Removed attendance: ${courseName(removingSheet.courseId)} · ${niceDate(removingSheet.dateKey)}${mtg ? `, ${clockText(mtg.startMinutes)}` : ''} · originally by ${takerName(removingSheet.takenByUid)}`,
+                            },
+                            nextFirstDateKey,
+                            remaining.length,
+                          ),
+                        () => {
+                          setRemovingSheet(null);
+                          if (remaining.length === 0) setOpenCourse(null);
                         },
-                        nextFirstDateKey,
-                        remaining.length,
-                      ),
-                    () => {
-                      setRemovingSheet(null);
-                      if (remaining.length === 0) setOpenCourse(null);
-                    },
-                  )
-                }
-              />
-            );
-          })()}
-        </Section>
-      )}
-      {untaken && (
-        <ConfirmDialog
-          title={`${untaken.length} ${untaken.length === 1 ? 'class has' : 'classes have'} no attendance yet`}
-          text={
-            <span className="att-untaken">
-              {untaken.slice(0, 6).map((u) => (
-                <span key={`${u.dateKey}|${u.courseId}`}>{`${niceDate(u.dateKey)} · ${courseName(u.courseId)}`}</span>
-              ))}
-              {untaken.length > 6 && <span className="ch-muted">{`and ${untaken.length - 6} more`}</span>}
-            </span>
-          }
-          confirm="Export anyway"
-          onClose={() => setUntaken(null)}
-          onConfirm={() => {
-            setUntaken(null);
-            writeExport();
-          }}
-        />
-      )}
+                      )
+                    }
+                  />
+                );
+              })()}
+            </Section>
+          )}
+
+          {untaken && (
+            <ConfirmDialog
+              title={`${untaken.length} ${untaken.length === 1 ? 'class has' : 'classes have'} no attendance yet`}
+              text={
+                <span className="att-untaken">
+                  {untaken.slice(0, 6).map((u) => (
+                    <span key={`${u.dateKey}|${u.courseId}`}>{`${niceDate(u.dateKey)} · ${courseName(u.courseId)}`}</span>
+                  ))}
+                  {untaken.length > 6 && <span className="ch-muted">{`and ${untaken.length - 6} more`}</span>}
+                </span>
+              }
+              confirm="Export anyway"
+              onClose={() => setUntaken(null)}
+              onConfirm={() => {
+                setUntaken(null);
+                writeExport();
+              }}
+            />
+          )}
         </>
       )}
-      {taking && <AttendanceDialog state={state} meetings={meetings} onClose={() => setTaking(false)} />}
+
+      {takingTarget && (
+        <AttendanceDialog
+          state={state}
+          meetings={meetings}
+          initialDateKey={takingTarget.dateKey}
+          initialMeetingId={takingTarget.meetingId}
+          onClose={() => setTakingTarget(null)}
+        />
+      )}
     </div>
   );
 }

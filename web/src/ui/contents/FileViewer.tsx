@@ -3,10 +3,12 @@ import { useParams } from 'react-router-dom';
 import { officeViewerUrl, readFile, sizeText, viewOf } from '../../data/files';
 import type { ContentFile } from '../../data/models';
 import { blobBase64, nativeApp } from '../../data/native';
+import { ContentRules } from '../../domain/contentRules';
 import { saveFile, Spinner } from '../common';
 import { useClass } from '../classroom/ClassContext';
 import { SubPage } from '../classroom/SubPage';
 import { ErrorBoundary, lazyWithReload } from '../ErrorBoundary';
+import { RenameFileDialog } from './ContentsUi';
 
 // Loaded on the first PDF. After an update the old file is gone, so the page reloads once to get the new one.
 const PdfPages = lazyWithReload(() => import('./PdfPages'));
@@ -14,8 +16,10 @@ const PdfPages = lazyWithReload(() => import('./PdfPages'));
 /** /class/:classId/file/:contentId: an uploaded file, opened inside ClassHub where it can be. */
 export function FileViewerScreen() {
   const { contentId = '' } = useParams();
-  const { state } = useClass();
+  const { state, actions } = useClass();
+  const [renaming, setRenaming] = useState(false);
   const item = state.contents.find((c) => c.id === contentId);
+  const canManage = state.can('CONTENTS_MANAGE');
   if (!state.loading && (!item || !item.file)) {
     return (
       <SubPage title="File">
@@ -25,7 +29,34 @@ export function FileViewerScreen() {
   }
   return (
     <SubPage title={item?.title ?? 'File'} wide>
-      {item?.file && <FileBody key={item.file.key} classId={state.classId} file={item.file} />}
+      {item?.file && (
+        <FileBody
+          key={item.file.key}
+          classId={state.classId}
+          file={item.file}
+          onRename={canManage ? () => setRenaming(true) : undefined}
+        />
+      )}
+      {renaming && item?.file && (
+        <RenameFileDialog
+          fileName={item.file.name}
+          initialStem={item.title || ContentRules.splitFileName(item.file.name).stem}
+          maxStemLength={ContentRules.MAX_TITLE}
+          busy={actions.busy}
+          onClose={() => setRenaming(false)}
+          onSave={(nextFileName, nextStem) => {
+            if (!item.file) return;
+            actions.saveContent(
+              {
+                ...item,
+                title: nextStem.slice(0, ContentRules.MAX_TITLE),
+                file: { ...item.file, name: nextFileName },
+              },
+              () => setRenaming(false),
+            );
+          }}
+        />
+      )}
     </SubPage>
   );
 }
@@ -33,9 +64,11 @@ export function FileViewerScreen() {
 /** /class/:classId/schedule-file/:itemId/:fileKey: a file attached to a schedule item. */
 export function ScheduleFileViewerScreen() {
   const { itemId = '', fileKey = '' } = useParams();
-  const { state } = useClass();
+  const { state, actions } = useClass();
+  const [renaming, setRenaming] = useState(false);
   const item = state.schedule.find((s) => s.id === itemId);
   const file = (item?.files ?? []).find((f) => f.key === fileKey);
+  const canManage = state.can('SCHEDULE_MANAGE');
   if (!state.loading && (!item || !file)) {
     return (
       <SubPage title="File">
@@ -45,12 +78,30 @@ export function ScheduleFileViewerScreen() {
   }
   return (
     <SubPage title={item?.title ?? 'File'} wide>
-      {file && <FileBody key={file.key} classId={state.classId} file={file} />}
+      {file && (
+        <FileBody
+          key={file.key}
+          classId={state.classId}
+          file={file}
+          onRename={canManage ? () => setRenaming(true) : undefined}
+        />
+      )}
+      {renaming && item && file && (
+        <RenameFileDialog
+          fileName={file.name}
+          busy={actions.busy}
+          onClose={() => setRenaming(false)}
+          onSave={(nextFileName) => {
+            const nextFiles = (item.files ?? []).map((f) => (f.key === file.key ? { ...f, name: nextFileName } : f));
+            actions.saveScheduleItem({ ...item, files: nextFiles }, () => setRenaming(false));
+          }}
+        />
+      )}
     </SubPage>
   );
 }
 
-function FileBody({ classId, file }: { classId: string; file: ContentFile }) {
+function FileBody({ classId, file, onRename }: { classId: string; file: ContentFile; onRename?: () => void }) {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -62,17 +113,20 @@ function FileBody({ classId, file }: { classId: string; file: ContentFile }) {
   // An Office file is shown by Microsoft's viewer, so it is only downloaded here when it is saved or shared.
   const lazy = view === 'OFFICE' && !viewerError;
 
+  const fileKey = file.key;
+  const fileMime = file.mimeType;
+  const fileSize = file.sizeBytes;
   useEffect(() => {
     if (lazy) return;
     let cancelled = false;
-    readFile(classId, file).then(
+    readFile(classId, { key: fileKey, name: '', mimeType: fileMime, sizeBytes: fileSize }).then(
       (b) => !cancelled && setBlob(b),
       (e: Error) => !cancelled && setError(e.message),
     );
     return () => {
       cancelled = true;
     };
-  }, [classId, file, lazy]);
+  }, [classId, fileKey, fileMime, fileSize, lazy]);
 
   useEffect(() => {
     if (view !== 'OFFICE') return;
@@ -119,6 +173,11 @@ function FileBody({ classId, file }: { classId: string; file: ContentFile }) {
     <div className="stack file-view">
       <div className="row file-view-bar">
         <span className="grow small muted file-view-name">{`${file.name} · ${sizeText(file.sizeBytes)}`}</span>
+        {onRename && (
+          <button type="button" className="btn outline small" onClick={onRename}>
+            Rename
+          </button>
+        )}
         {buttons && native && (
           <button type="button" className="btn outline small" disabled={fetching} onClick={share}>
             Share

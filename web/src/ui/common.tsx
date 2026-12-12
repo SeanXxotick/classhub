@@ -175,9 +175,23 @@ export function Loading() {
   );
 }
 
-export function TopBar({ title, subtitle, back, backLabel = 'Back', actions }: { title: ReactNode; subtitle?: string; back?: () => void; backLabel?: string; actions?: ReactNode }) {
+export function TopBar({
+  title,
+  subtitle,
+  back,
+  backLabel = 'Back',
+  actions,
+  desktopHidden = false,
+}: {
+  title: ReactNode;
+  subtitle?: string;
+  back?: () => void;
+  backLabel?: string;
+  actions?: ReactNode;
+  desktopHidden?: boolean;
+}) {
   return (
-    <header className="topbar">
+    <header className={'topbar' + (desktopHidden ? ' topbar-desktop-hidden' : '')}>
       <div className="topbar-inner">
         {back && (
           <button type="button" className="btn text" onClick={back}>

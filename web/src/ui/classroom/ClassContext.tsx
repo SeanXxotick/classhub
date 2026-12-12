@@ -556,9 +556,13 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           if (before && before.kind !== clean.kind) diffs.push(`type ${before.kind.toLowerCase()} → ${clean.kind.toLowerCase()}`);
           if (before && before.courseId !== clean.courseId) diffs.push('updated course');
           if (before && before.note.trim() !== clean.note) diffs.push('updated note');
-          const beforeKeys = (before?.files ?? []).map((f) => f.key).join(',');
+          const beforeFiles = before?.files ?? [];
+          const beforeKeys = beforeFiles.map((f) => f.key).join(',');
           const afterKeys = clean.files.map((f) => f.key).join(',');
+          const beforeNames = beforeFiles.map((f) => `${f.key}:${f.name}`).join(',');
+          const afterNames = clean.files.map((f) => `${f.key}:${f.name}`).join(',');
           if (before && beforeKeys !== afterKeys) diffs.push('updated attachments');
+          else if (before && beforeNames !== afterNames) diffs.push('renamed attachment');
           const text = diffs.length > 0 ? `Edited "${before?.title ?? clean.title}": ${diffs.join(' · ')}` : `Edited "${clean.title}"`;
           runAction(`Saved "${clean.title}".`, onDone, () => dataRepo.updateScheduleItem(classId, clean, { actorUid: uid, kind: 'SCHEDULE_EDITED', text }));
         }
@@ -600,6 +604,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           const diffs: string[] = [];
           if (before && before.title !== clean.title) diffs.push(`renamed to "${clean.title}"`);
           if (before?.file && clean.file && before.file.key !== clean.file.key) diffs.push('replaced file');
+          else if (before?.file && clean.file && before.file.name !== clean.file.name && before.title === clean.title) diffs.push(`renamed file to "${clean.file.name}"`);
           else if (before && !before.file && before.url !== clean.url) diffs.push('updated link');
           if (before && before.note.trim() !== clean.note) diffs.push('updated note');
           if (before && before.courseId !== clean.courseId) diffs.push('updated course');

@@ -292,6 +292,27 @@ describe('ContentRules', () => {
     expect(ContentRules.sourceOf('https://www.desmos.com/calculator')).toBe('desmos.com');
     expect(ContentRules.sourceOf('not a link')).toBe('');
   });
+
+  it('file renaming preserves extensions and sanitizes names', () => {
+    expect(ContentRules.splitFileName('946691251_2769154406859788_n.jpg')).toEqual({
+      stem: '946691251_2769154406859788_n',
+      ext: '.jpg',
+    });
+    expect(ContentRules.splitFileName('Unit 1.2 Notes.PDF')).toEqual({ stem: 'Unit 1.2 Notes', ext: '.PDF' });
+    expect(ContentRules.splitFileName('README')).toEqual({ stem: 'README', ext: '' });
+    expect(ContentRules.splitFileName('.hidden')).toEqual({ stem: '.hidden', ext: '' });
+
+    expect(ContentRules.applyFileRename('Assignment 1', '946691251_n.jpg')).toBe('Assignment 1.jpg');
+    expect(ContentRules.applyFileRename('Assignment 1.jpg', '946691251_n.jpg')).toBe('Assignment 1.jpg');
+    expect(ContentRules.applyFileRename('Assignment 1.JPG', '946691251_n.jpg')).toBe('Assignment 1.jpg');
+    expect(ContentRules.applyFileRename('Week 5 / Notes: Graph*', 'raw.pdf')).toBe('Week 5 Notes Graph.pdf');
+    expect(ContentRules.applyFileRename('   ', 'raw.pdf')).toBeNull();
+    expect(ContentRules.applyFileRename('///', 'raw.pdf')).toBeNull();
+    expect(ContentRules.applyFileRename('Syllabus Final', 'README')).toBe('Syllabus Final');
+    const longName = ContentRules.applyFileRename('A'.repeat(200), 'raw.docx');
+    expect(longName?.length).toBe(150);
+    expect(longName?.endsWith('.docx')).toBe(true);
+  });
 });
 
 describe('Icon styles', () => {
