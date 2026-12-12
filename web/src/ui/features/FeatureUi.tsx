@@ -1889,8 +1889,18 @@ function weekRangeText(mondayKey: string, sundayKey: string): string {
   return `${fmt(mondayKey)} – ${fmt(sundayKey)}`;
 }
 
-/** Officer dialog to set an optional semester length and skip break weeks (e.g. Christmas break) in the school week counter. */
-function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState; firstDateKey: string; onClose: () => void }) {
+/** Dialog showing the class's school week schedule; schedule officers can also set a semester length and skip break weeks. */
+function SchoolWeeksDialog({
+  state,
+  firstDateKey,
+  canManage,
+  onClose,
+}: {
+  state: ClassState;
+  firstDateKey: string;
+  canManage: boolean;
+  onClose: () => void;
+}) {
   const run = useRun();
   const todayKey = manilaDay(Date.now()).dateKey;
   const initial = useMemo(() => normalizeSkippedWeeks(state.room?.skippedWeeks), [state.room?.skippedWeeks]);
@@ -1933,57 +1943,73 @@ function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState
       title="School weeks"
       onClose={onClose}
       actions={
-        <>
+        canManage ? (
+          <>
+            <button type="button" className="btn text" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" className="btn solid" disabled={!changed || !totalValid || run.busy} onClick={save}>
+              Save
+            </button>
+          </>
+        ) : (
           <button type="button" className="btn text" onClick={onClose}>
-            Cancel
+            Close
           </button>
-          <button type="button" className="btn solid" disabled={!changed || !totalValid || run.busy} onClick={save}>
-            Save
-          </button>
-        </>
+        )
       }
     >
       <div className="stack" style={{ gap: 10 }}>
-        <p className="small muted" style={{ margin: 0 }}>
-          Set an optional semester length and skip break weeks (such as Christmas or semestral break) so they do not advance the week count.
-        </p>
-        <div className="sw-total-row">
-          <div className="sw-total-copy grow">
-            <label htmlFor="sw-total-weeks" className="semibold">
-              Total weeks
-            </label>
-            {!totalValid ? (
-              <span className="small sw-total-err">Enter 1 to 52, or leave blank.</span>
-            ) : draftTotal > 0 && finalRow ? (
-              <span className="small muted">{`Ends ${weekRangeText(finalRow.mondayKey, finalRow.sundayKey)}`}</span>
-            ) : (
-              <span className="small muted">Optional · Leave blank for no limit</span>
-            )}
-          </div>
-          <div className="sw-total-ctrl">
-            <input
-              id="sw-total-weeks"
-              type="number"
-              className="sw-total-input"
-              min={1}
-              max={52}
-              step={1}
-              inputMode="numeric"
-              placeholder="No limit"
-              value={totalInput}
-              onChange={(e) => setTotalInput(e.target.value)}
-            />
-            {trimmedTotal === '' ? (
-              <button type="button" className="btn small outline" onClick={() => setTotalInput('18')}>
-                18 wks
-              </button>
-            ) : (
-              <button type="button" className="btn small text" onClick={() => setTotalInput('')}>
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
+        {canManage ? (
+          <>
+            <p className="small muted" style={{ margin: 0 }}>
+              Set an optional semester length and skip break weeks (such as Christmas or semestral break) so they do not advance the week count.
+            </p>
+            <div className="sw-total-row">
+              <div className="sw-total-copy grow">
+                <label htmlFor="sw-total-weeks" className="semibold">
+                  Total weeks
+                </label>
+                {!totalValid ? (
+                  <span className="small sw-total-err">Enter 1 to 52, or leave blank.</span>
+                ) : draftTotal > 0 && finalRow ? (
+                  <span className="small muted">{`Ends ${weekRangeText(finalRow.mondayKey, finalRow.sundayKey)}`}</span>
+                ) : (
+                  <span className="small muted">Optional · Leave blank for no limit</span>
+                )}
+              </div>
+              <div className="sw-total-ctrl">
+                <input
+                  id="sw-total-weeks"
+                  type="number"
+                  className="sw-total-input"
+                  min={1}
+                  max={52}
+                  step={1}
+                  inputMode="numeric"
+                  placeholder="No limit"
+                  value={totalInput}
+                  onChange={(e) => setTotalInput(e.target.value)}
+                />
+                {trimmedTotal === '' ? (
+                  <button type="button" className="btn small outline" onClick={() => setTotalInput('18')}>
+                    18 wks
+                  </button>
+                ) : (
+                  <button type="button" className="btn small text" onClick={() => setTotalInput('')}>
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="small muted" style={{ margin: 0 }}>
+            {initialTotal > 0 && finalRow
+              ? `${initialTotal} school week${initialTotal === 1 ? '' : 's'} · Ends ${weekRangeText(finalRow.mondayKey, finalRow.sundayKey)}${initial.length > 0 ? ` · ${initial.length} break week${initial.length === 1 ? '' : 's'} skipped` : ''}.`
+              : `Counted from the first attendance on ${niceDate(firstDateKey)}${initial.length > 0 ? ` · ${initial.length} break week${initial.length === 1 ? '' : 's'} skipped` : ''}.`}
+          </p>
+        )}
         <div className="scroll-list sw-list">
           {rows.map((r) => (
             <div
@@ -2003,13 +2029,15 @@ function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                className={'btn small ' + (r.skipped ? 'outline' : 'text')}
-                onClick={() => toggle(r.mondayKey)}
-              >
-                {r.skipped ? 'Include' : 'Skip'}
-              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  className={'btn small ' + (r.skipped ? 'outline' : 'text')}
+                  onClick={() => toggle(r.mondayKey)}
+                >
+                  {r.skipped ? 'Include' : 'Skip'}
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -2018,10 +2046,10 @@ function SchoolWeeksDialog({ state, firstDateKey, onClose }: { state: ClassState
   );
 }
 
-/** Compact "Week N" (or "Break") pill based on the class's first attendance taken. Schedule officers can tap it to manage school weeks. */
+/** Compact "Week N" (or "Break") pill based on the class's first attendance taken. Everyone can tap it to view school weeks; schedule officers can edit them. */
 export function ClassWeekBadge({ state }: { state: ClassState }) {
   const info = useClassWeek(state);
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   if (!info) return null;
   const canManage = state.can('SCHEDULE_MANAGE');
   if (info.ended && !canManage) return null;
@@ -2037,7 +2065,7 @@ export function ClassWeekBadge({ state }: { state: ClassState }) {
     : info.onBreak
       ? 'Break week (skipped in school week count)'
       : `${info.totalWeeks > 0 ? `Week ${info.week} of ${info.totalWeeks} · ` : ''}Based on first attendance taken on ${niceDate(info.firstDateKey)}${info.skippedBefore > 0 ? ` (${info.skippedBefore} break week${info.skippedBefore === 1 ? '' : 's'} skipped)` : ''}`;
-  const tip = canManage ? `${baseTip} · Click to manage school weeks` : baseTip;
+  const tip = canManage ? `${baseTip} · Tap to manage school weeks` : `${baseTip} · Tap to view school weeks`;
   const badge = (
     <Badge tone={info.ended ? 'neutral' : info.onBreak ? 'warning' : 'primary'} icon="schedule">
       {label}
@@ -2045,22 +2073,16 @@ export function ClassWeekBadge({ state }: { state: ClassState }) {
   );
   return (
     <>
-      {canManage ? (
-        <button
-          type="button"
-          className="week-badge-btn"
-          title={tip}
-          aria-label={`${label}. ${tip}`}
-          onClick={() => setEditing(true)}
-        >
-          {badge}
-        </button>
-      ) : (
-        <span title={tip} aria-label={`${label}, ${baseTip.toLowerCase()}`}>
-          {badge}
-        </span>
-      )}
-      {editing && <SchoolWeeksDialog state={state} firstDateKey={info.firstDateKey} onClose={() => setEditing(false)} />}
+      <button
+        type="button"
+        className="week-badge-btn"
+        title={tip}
+        aria-label={`${label}. ${tip}`}
+        onClick={() => setOpen(true)}
+      >
+        {badge}
+      </button>
+      {open && <SchoolWeeksDialog state={state} firstDateKey={info.firstDateKey} canManage={canManage} onClose={() => setOpen(false)} />}
     </>
   );
 }
