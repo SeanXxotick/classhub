@@ -126,6 +126,7 @@ function Sidebar({ user }: { user: AppUser }) {
         </span>
         <span className="grow">Add a class</span>
       </button>
+      <div id="class-sidebar-slot" className="class-sidebar-slot" />
       <div className="side-spacer" />
       {thisDeviceCard() === 'android' && (
         <a className="side-item" href={ANDROID_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">

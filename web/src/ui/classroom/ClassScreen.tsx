@@ -1,6 +1,7 @@
 import { FileViewerScreen, ScheduleFileViewerScreen } from '../contents/FileViewer';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { JoinRequest, Member, Permission, ScheduleItem } from '../../data/models';
 import { db } from '../../data/firebase';
 import { useAnnouncements, useClaims, useCommentsSince, useMyComments } from '../../data/features';
@@ -23,7 +24,7 @@ import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } fr
 import { ContentFormScreen, ContentsTab } from '../contents/ContentsUi';
 import { AddRecordChooser, balanceText, EntryRow, LedgerSummaryCard, LedgerTab, myBalanceValue } from '../ledger/LedgerUi';
 import { ChargeStudentsScreen, RecordRoute } from '../ledger/RecordForms';
-import { monthDay, ScheduleFormScreen, ScheduleRow, ScheduleTab } from '../schedule/ScheduleUi';
+import { monthDay, ScheduleDetailsDialog, ScheduleFormScreen, ScheduleRow, ScheduleTab } from '../schedule/ScheduleUi';
 import { ClassProvider, useClass, type ClassState } from './ClassContext';
 import { byLastName, listName, PERMISSIONS } from '../../data/models';
 import { CLASS_TABS, tabShownIn, type ClassTabId } from './classTabs';
@@ -48,6 +49,8 @@ function ClassFrame() {
   const { state, actions } = useClass();
   useSettingsVersion();
   const navigate = useNavigate();
+  const [navCounts, setNavCounts] = useState<Partial<Record<ClassTabId, number>>>({});
+  const accent = hexColor(myAccent(state.classId) ?? state.room?.accentColor);
 
   // Removed from the class, or the class was deleted: forget it and go back to My classes.
   useEffect(() => {
@@ -68,9 +71,10 @@ function ClassFrame() {
   }, [roomName]);
 
   return (
-    <div className="accented ch-accented class-frame" style={{ '--accent': hexColor(myAccent(state.classId) ?? state.room?.accentColor) } as CSSProperties}>
+    <div className="accented ch-accented class-frame" style={{ '--accent': accent } as CSSProperties}>
+      <ClassSidebarPortal state={state} accent={accent} counts={navCounts} />
       <Routes>
-        <Route index element={<ClassScreen />} />
+        <Route index element={<ClassScreen onCountsChange={setNavCounts} />} />
         <Route path="member/:memberId" element={<MemberDetailScreen />} />
         <Route path="roles" element={<RolesScreen />} />
         <Route path="roles/:roleId" element={<RoleEditorScreen />} />
@@ -85,13 +89,117 @@ function ClassFrame() {
         <Route path="file/:contentId" element={<FileViewerScreen />} />
         <Route path="schedule-file/:itemId/:fileKey" element={<ScheduleFileViewerScreen />} />
         <Route path="schedule/:itemId" element={<ScheduleFormScreen />} />
-        <Route path="*" element={<ClassScreen />} />
+        <Route path="*" element={<ClassScreen onCountsChange={setNavCounts} />} />
       </Routes>
     </div>
   );
 }
 
-function ClassScreen() {
+/** Portals the active class's section links and Manage shortcuts into the desktop sidebar. */
+function ClassSidebarPortal({
+  state,
+  accent,
+  counts,
+}: {
+  state: ClassState;
+  accent: string;
+  counts: Partial<Record<ClassTabId, number>>;
+}) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setSlot(document.getElementById('class-sidebar-slot'));
+  }, []);
+  const room = state.room;
+  if (!slot || !room || !state.me) return null;
+
+  const base = `/class/${state.classId}`;
+  const isIndex = pathname === base || pathname === `${base}/`;
+  const tabs = CLASS_TABS.filter((t) => tabShownIn(t.id, room));
+  const wanted = params.get('tab') ?? startTab(state.classId) ?? 'HOME';
+  const activeTab: ClassTabId | null = isIndex ? tabs.find((t) => t.id === wanted)?.id ?? 'HOME' : null;
+  const canRoles = state.can('ROLES_MANAGE');
+  const canSettings = state.can('CLASS_SETTINGS');
+  const goTab = (id: ClassTabId) => {
+    const query = id === 'HOME' && !startTab(state.classId) ? '' : `?tab=${id}`;
+    navigate(`${base}${query}`, { replace: isIndex });
+  };
+
+  return createPortal(
+    <div className="accented ch-accented side-class-nav" style={{ '--accent': accent } as CSSProperties}>
+      <div className="side-label">Workspace</div>
+      {tabs.map((t) => {
+        const active = activeTab === t.id;
+        const n = active ? 0 : counts[t.id] ?? 0;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            className={'side-item' + (active ? ' active' : '')}
+            aria-current={active ? 'page' : undefined}
+            onClick={() => goTab(t.id)}
+          >
+            <Icon name={t.icon} size={18} />
+            <span className="grow">{t.label}</span>
+            {n > 0 && <span className="side-count">{countLabel(n)}</span>}
+          </button>
+        );
+      })}
+      {(canRoles || canSettings) && (
+        <>
+          <div className="side-label">Manage</div>
+          {canSettings && (
+            <button
+              type="button"
+              className={'side-item' + (pathname.startsWith(`${base}/courses`) ? ' active' : '')}
+              onClick={() => navigate(`${base}/courses`)}
+            >
+              <Icon name="ic_sched_book" size={18} />
+              <span className="grow">Courses</span>
+              <span className="tiny muted">{state.courses.length}</span>
+            </button>
+          )}
+          {canRoles && (
+            <button
+              type="button"
+              className={'side-item' + (pathname.startsWith(`${base}/roles`) ? ' active' : '')}
+              onClick={() => navigate(`${base}/roles`)}
+            >
+              <Icon name="ic_tab_members" size={18} />
+              <span className="grow">Roles</span>
+              <span className="tiny muted">{state.roles.length}</span>
+            </button>
+          )}
+          {canSettings && (
+            <button
+              type="button"
+              className={'side-item' + (pathname.startsWith(`${base}/settings`) ? ' active' : '')}
+              onClick={() => navigate(`${base}/settings`)}
+            >
+              <Icon name="ic_my_settings" size={18} />
+              <span className="grow">Class settings</span>
+            </button>
+          )}
+          {canSettings && (
+            <button
+              type="button"
+              className={'side-item' + (pathname.startsWith(`${base}/history`) ? ' active' : '')}
+              onClick={() => navigate(`${base}/history`)}
+            >
+              <Icon name="ic_sched_clock" size={18} />
+              <span className="grow">History log</span>
+            </button>
+          )}
+        </>
+      )}
+    </div>,
+    slot,
+  );
+}
+
+function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<ClassTabId, number>>) => void }) {
   const { state, actions } = useClass();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -161,6 +269,11 @@ function ClassScreen() {
     takes: state.takes,
   });
   const counts = { ...tabCounts, NEWS: tabCounts.NEWS + forumNew };
+  const countsKey = `${counts.LEDGER}|${counts.SCHEDULE}|${counts.CONTENTS}|${counts.NEWS}|${counts.MEMBERS}`;
+  useEffect(() => {
+    onCountsChange?.(counts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countsKey, onCountsChange]);
   // The open tab never shows a count.
   const countOf = (id: ClassTabId) => (id === tab || id === 'HOME' ? 0 : counts[id]);
   const tabLabel = (id: ClassTabId, label: string) => {
@@ -233,7 +346,15 @@ function ClassScreen() {
         ) : state.error ? (
           <p className="error-text center" style={{ padding: 32 }}>{state.error}</p>
         ) : !room || !state.me ? null : tab === 'HOME' ? (
-          <HomeTab state={state} onSeeLedger={() => setTab('LEDGER')} onSeeSchedule={() => setTab('SCHEDULE')} onSeeNews={() => setTab('NEWS')} onToggleDone={onToggleDone} />
+          <HomeTab
+            state={state}
+            posts={posts}
+            onSeeLedger={() => setTab('LEDGER')}
+            onSeeSchedule={() => setTab('SCHEDULE')}
+            onSeeTimetable={() => setParams({ tab: 'SCHEDULE', view: 'timetable' }, { replace: true })}
+            onSeeNews={() => setTab('NEWS')}
+            onToggleDone={onToggleDone}
+          />
         ) : tab === 'NEWS' ? (
           <NewsTab state={state} />
         ) : tab === 'MEMBERS' ? (
@@ -358,14 +479,18 @@ function useScrollingDown(): boolean {
 
 function HomeTab({
   state,
+  posts,
   onSeeLedger,
   onSeeSchedule,
+  onSeeTimetable,
   onSeeNews,
   onToggleDone,
 }: {
   state: ClassState;
+  posts: { id: string; title: string; body: string; pinned: boolean; courseId: string; createdByUid: string; createdByName?: string; createdAtMillis: number; shared?: boolean; linkedClasses?: Record<string, { tag: string }> }[];
   onSeeLedger: () => void;
   onSeeSchedule: () => void;
+  onSeeTimetable: () => void;
   onSeeNews: () => void;
   onToggleDone: (item: ScheduleItem, done: boolean) => void;
 }) {
@@ -373,6 +498,7 @@ function HomeTab({
   const navigate = useNavigate();
   const [confirmNewCode, setConfirmNewCode] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [openedScheduleId, setOpenedScheduleId] = useState<string | null>(null);
   const room = state.room!;
   const base = `/class/${state.classId}`;
   const canRoles = state.can('ROLES_MANAGE');
@@ -385,6 +511,15 @@ function HomeTab({
   const ledgerOfficer = state.can('RECORDS_MANAGE');
   const recent = LedgerView.entries(state.records).slice(0, 3);
   const defaultRoleName = state.roles.find((r) => r.id === room.defaultRoleId)?.name ?? 'Member';
+  const visiblePosts = useMemo(
+    () =>
+      posts
+        .filter((p) => state.takes(p.courseId))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAtMillis - a.createdAtMillis),
+    [posts, state],
+  );
+  const latestPost = visiblePosts[0] ?? null;
+  const openedSchedule = openedScheduleId ? state.schedule.find((i) => i.id === openedScheduleId) : undefined;
 
   const shareCode = () => setInviteOpen(true);
 
@@ -407,10 +542,10 @@ function HomeTab({
           </span>
         </section>
 
-        <SetupChecklist state={state} go={{ courses: () => navigate(`${base}/courses`), timetable: onSeeSchedule, ledger: onSeeLedger, invite: shareCode, news: onSeeNews }} />
+        <SetupChecklist state={state} go={{ courses: () => navigate(`${base}/courses`), timetable: onSeeTimetable, ledger: onSeeLedger, invite: shareCode, news: onSeeNews }} />
 
         {(canRoles || canCourses) && (
-          <section className="home-section home-order-1">
+          <section className="home-section home-order-1 phone-only">
             <SectionHead title="Manage" />
             <div className="card manage-card">
               {canRoles && (
@@ -439,7 +574,7 @@ function HomeTab({
 
         {room.scheduleEnabled !== false && (
           <div className="home-order-1 home-today">
-            <TodayCard state={state} />
+            <TodayCard state={state} onSeeTimetable={onSeeTimetable} />
           </div>
         )}
 
@@ -462,7 +597,15 @@ function HomeTab({
                 </div>
               )}
               {upcoming.map((item) => (
-                <ScheduleRow key={item.id} item={item} state={state} now={now} showDate onToggleDone={onToggleDone} />
+                <ScheduleRow
+                  key={item.id}
+                  item={item}
+                  state={state}
+                  now={now}
+                  showDate
+                  onClick={() => setOpenedScheduleId(item.id)}
+                  onToggleDone={onToggleDone}
+                />
               ))}
             </div>
           </section>
@@ -484,6 +627,36 @@ function HomeTab({
                 </div>
               );
             })()}
+          </section>
+        )}
+
+        {room.announcementsEnabled !== false && latestPost && (
+          <section className="home-section home-order-4">
+            <SectionHead
+              title={latestPost.pinned ? 'Pinned announcement' : 'Latest news'}
+              action={
+                <button className="btn text" onClick={onSeeNews}>
+                  News ›
+                </button>
+              }
+            />
+            <button type="button" className="card home-news-card" onClick={onSeeNews}>
+              <div className="row" style={{ gap: 8 }}>
+                <span className="semibold grow" style={{ textAlign: 'left' }}>{latestPost.title}</span>
+                {latestPost.pinned && <span className="pill home-news-pin">Pinned</span>}
+              </div>
+              {latestPost.body.trim() && (
+                <p className="small muted clamp-2" style={{ margin: 0, textAlign: 'left', lineHeight: 1.5 }}>
+                  {latestPost.body.trim()}
+                </p>
+              )}
+              <div className="small muted" style={{ textAlign: 'left' }}>
+                {state.members.find((m) => m.id === latestPost.createdByUid)?.name ?? latestPost.createdByName ?? 'Officer'}
+                {latestPost.shared && latestPost.linkedClasses
+                  ? ` · ${Object.values(latestPost.linkedClasses).map((l) => l.tag).join(' + ')}`
+                  : ''}
+              </div>
+            </button>
           </section>
         )}
 
@@ -553,6 +726,19 @@ function HomeTab({
           })()}
         </section>
       </div>
+
+      {openedSchedule && (
+        <ScheduleDetailsDialog
+          item={openedSchedule}
+          state={state}
+          progress={state.progress}
+          now={now}
+          onDismiss={() => setOpenedScheduleId(null)}
+          onEdit={() => (setOpenedScheduleId(null), navigate(`${base}/schedule/${openedSchedule.id}`))}
+          onToggleDone={(done) => onToggleDone(openedSchedule, done)}
+          onSetCancelled={(cancelled) => (setOpenedScheduleId(null), actions.setCancelled(openedSchedule, cancelled))}
+        />
+      )}
 
       {inviteOpen && (
         <InviteDialog className={room.name} code={room.inviteCode} roleName={defaultRoleName} notify={actions.showNotice} onClose={() => setInviteOpen(false)} />

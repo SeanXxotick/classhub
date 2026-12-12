@@ -1534,7 +1534,7 @@ function useLiveMeetings(state: ClassState): Meeting[] {
 }
 
 /** Today and tomorrow, for Home. Shows nothing when the class has no timetable. */
-export function TodayCard({ state }: { state: ClassState }) {
+export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeTimetable?: () => void }) {
   const meetings = useLiveMeetings(state);
   const marks = useNoClass(db, state.classId, true).data ?? [];
   const now = useClockTick();
@@ -1549,7 +1549,16 @@ export function TodayCard({ state }: { state: ClassState }) {
     ['Tomorrow', now + 86_400_000],
   ];
   return (
-    <Section title="Classes">
+    <Section
+      title="Classes"
+      action={
+        onSeeTimetable ? (
+          <Button size="small" variant="text" onClick={onSeeTimetable}>
+            Full week ›
+          </Button>
+        ) : undefined
+      }
+    >
       <Card flush>
         {days.map(([label, at]) => {
           const list = meetingsOn(meetings, marks, at, state.room?.skippedWeeks).filter((x) => mine(x.meeting));
@@ -1873,7 +1882,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const [editing, setEditing] = useState<Meeting | null>(null);
   const [marking, setMarking] = useState(false);
   const [taking, setTaking] = useState(false);
-  const [fullWeek, setFullWeek] = useState(false);
+  const [fullWeek, setFullWeek] = useState(() => (typeof window !== 'undefined' ? window.matchMedia('(min-width: 900px)').matches : false));
   const [moreDays, setMoreDays] = useState(false);
   const [viewing, setViewing] = useState<Meeting | null>(null);
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
@@ -1941,34 +1950,63 @@ export function TimetableCard({ state }: { state: ClassState }) {
 
   return (
     <Section title="Timetable" action={<ClassWeekBadge state={state} />}>
-      {(manage || state.can('ATTENDANCE_MANAGE')) && (
-        <div className="ch-row ch-wrap ch-gap-2">
-          {state.can('ATTENDANCE_MANAGE') && meetings.some(meetingTracksAttendance) && (
-            <Button size="small" icon="check" onClick={() => setTaking(true)}>
-              Take attendance
-            </Button>
+      {(manage || state.can('ATTENDANCE_MANAGE') || chartMeetings.length > 0) && (
+        <div className="tt-toolbar">
+          {chartMeetings.length > 0 && (
+            <div className="ch-segmented tt-view-toggle" role="tablist" aria-label="Timetable view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={fullWeek}
+                className={fullWeek ? 'ch-selected' : ''}
+                onClick={() => (setFullWeek(true), setMoreDays(false))}
+              >
+                Week grid
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!fullWeek}
+                className={!fullWeek ? 'ch-selected' : ''}
+                onClick={() => setFullWeek(false)}
+              >
+                List
+              </button>
+            </div>
           )}
-          {manage && (
-            <Button
-              size="small"
-              variant="outline"
-              icon="plus"
-              onClick={() =>
-                setEditing(
-                  state.courses.length > 0
-                    ? newMeeting({ courseId: state.courses[0].id })
-                    : newMeeting({ courseId: '', dateKey: todayKey, takeAttendance: true }),
-                )
-              }
-            >
-              Add meeting
-            </Button>
-          )}
-          {manage && meetings.length > 0 && (
-            <Button size="small" variant="outline" icon="ban" onClick={() => setMarking(true)}>
-              No classes
-            </Button>
-          )}
+          <div className="ch-row ch-wrap ch-gap-2">
+            {state.can('ATTENDANCE_MANAGE') && meetings.some(meetingTracksAttendance) && (
+              <Button size="small" icon="check" onClick={() => setTaking(true)}>
+                Take attendance
+              </Button>
+            )}
+            {manage && (
+              <Button
+                size="small"
+                variant="outline"
+                icon="plus"
+                onClick={() =>
+                  setEditing(
+                    state.courses.length > 0
+                      ? newMeeting({ courseId: state.courses[0].id })
+                      : newMeeting({ courseId: '', dateKey: todayKey, takeAttendance: true }),
+                  )
+                }
+              >
+                Add meeting
+              </Button>
+            )}
+            {manage && meetings.length > 0 && (
+              <Button size="small" variant="outline" icon="ban" onClick={() => setMarking(true)}>
+                No classes
+              </Button>
+            )}
+            {fullWeek && recurringMeetings.length > 0 && (
+              <Button size="small" variant="outline" icon="download" disabled={saving} onClick={saveImage}>
+                Save PNG
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {meetings.length === 0 ? (
@@ -2031,23 +2069,13 @@ export function TimetableCard({ state }: { state: ClassState }) {
             </div>
           )}
           {fullWeek && <WeekGrid state={state} meetings={chartMeetings} marks={marks} onOpen={setViewing} />}
-          <div className="ch-row ch-wrap" style={{ padding: '4px 12px 0' }}>
-            {!fullWeek && (
+          {!fullWeek && (
+            <div className="ch-row ch-wrap" style={{ padding: '4px 12px 0' }}>
               <Button size="small" variant="text" icon={moreDays ? 'up' : 'down'} onClick={() => setMoreDays(!moreDays)}>
                 {moreDays ? 'Show less' : 'Show more'}
               </Button>
-            )}
-            {chartMeetings.length > 0 && (
-              <Button size="small" variant="text" icon={fullWeek ? 'x' : 'list'} onClick={() => (setFullWeek(!fullWeek), setMoreDays(false))}>
-                {fullWeek ? 'Show today and tomorrow only' : 'Full week'}
-              </Button>
-            )}
-            {fullWeek && recurringMeetings.length > 0 && (
-              <Button size="small" variant="text" icon="download" disabled={saving} onClick={saveImage}>
-                Save as image
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </Card>
       )}
       {comingGroups.length > 0 && (() => {

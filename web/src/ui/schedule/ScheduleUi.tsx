@@ -553,7 +553,7 @@ function MonthCalendarDialog({
   );
 }
 
-function ScheduleDetailsDialog({
+export function ScheduleDetailsDialog({
   item,
   state,
   progress,

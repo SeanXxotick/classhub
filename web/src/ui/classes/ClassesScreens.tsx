@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Avatar, hexColor, ColorPicker, ACCENT_CHOICES, Dialog, Field, Spinner, TopBar, useBack, Loading } from '../common';
 import { db } from '../../data/firebase';
@@ -68,16 +68,25 @@ export function ClassesScreen({ user }: { user: AppUser }) {
             <p className="muted" style={{ margin: 0 }}>
               Signed in as {user.displayName}
             </p>
-            <div className="grid-2">
-              {classes.map((m) => (
-                <Link key={m.classId} to={`/class/${m.classId}`} className="card row" style={{ textDecoration: 'none', color: 'inherit', padding: 14 }}>
-                  <Avatar photo={photos.get(m.classId)} name={m.className} color={hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E')} circle={false} />
-                  <span className="grow">
-                    <span className="semibold" style={{ display: 'block', fontSize: 16 }}>{m.className}</span>
-                    {pinned.has(m.classId) && <span className="small" style={{ color: 'var(--primary)' }}>Pinned</span>}
-                  </span>
-                </Link>
-              ))}
+            <div className="grid-2 classes-grid">
+              {classes.map((m) => {
+                const c = hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E');
+                return (
+                  <Link
+                    key={m.classId}
+                    to={`/class/${m.classId}`}
+                    className="card row class-tile"
+                    style={{ '--tile-accent': c } as CSSProperties}
+                  >
+                    <Avatar photo={photos.get(m.classId)} name={m.className} color={c} size={46} circle={false} />
+                    <span className="grow ellipsis-box">
+                      <span className="semibold ellipsis" style={{ display: 'block', fontSize: 15.5 }}>{m.className}</span>
+                      <span className="small muted">{pinned.has(m.classId) ? 'Pinned class' : 'Open workspace'}</span>
+                    </span>
+                    <span className="muted" aria-hidden style={{ fontSize: 18 }}>›</span>
+                  </Link>
+                );
+              })}
             </div>
             {requests.length > 0 && (
               <>
