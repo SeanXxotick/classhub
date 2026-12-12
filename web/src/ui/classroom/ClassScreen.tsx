@@ -950,7 +950,7 @@ function HomeTab({
             )}
 
             {room.announcementsEnabled !== false && (firstPost || unvotedPoll) && (
-              <section className="home-section">
+              <section className="home-section home-news-section">
                 <div className="home-sec-head">
                   <div className="home-sec-title-wrap">
                     <h2>Class news</h2>
@@ -1035,7 +1035,7 @@ function HomeTab({
             )}
 
             {room.ledgerEnabled && (
-              <section className="home-section">
+              <section className="home-section home-balance-section">
                 <div className="home-sec-head">
                   <h2>Your balance</h2>
                   <button type="button" className="btn text small" onClick={onSeeLedger}>
@@ -1159,9 +1159,6 @@ function HomeTab({
           <section className="home-section">
             <div className="home-sec-head">
               <h2>Recent transactions</h2>
-              <button type="button" className="btn text small" onClick={onSeeLedger}>
-                Ledger ›
-              </button>
             </div>
             {recent.length === 0 ? (
               <div className="home-tx-empty muted small">No transactions yet.</div>
