@@ -546,7 +546,7 @@ function HomeTab({
             </span>
             {room.description.trim() && <span className="muted clamp-2">{room.description}</span>}
             <span className="small semibold muted class-meta">
-              {state.members.length} member{s(state.members.length)}&nbsp;&nbsp;·&nbsp;&nbsp;You are {state.myRole?.name ?? 'a member'}
+              {state.members.length} member{s(state.members.length)}&nbsp;&nbsp;·&nbsp;&nbsp;{state.myRole?.name ?? 'Member'}
             </span>
           </span>
         </section>
@@ -841,7 +841,7 @@ function MembersTab({
                   <Avatar name={r.name} color="#6B768A" />
                   <span className="grow ellipsis-box">
                     <span className="title ellipsis">{r.name}</span>
-                    <span className="sub ellipsis">Asked to join with the invite code</span>
+                    <span className="sub ellipsis">Pending approval</span>
                   </span>
                   <button type="button" className="btn text" onClick={() => onReject(r)}>
                     Reject

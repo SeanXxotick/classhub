@@ -509,12 +509,10 @@ export function CoursesScreen() {
     const irregularTaking = irregularMembers.filter((m) => !m.excludedCourseIds.includes(course.id)).length;
     const count = `${takers} student${takers === 1 ? '' : 's'}`;
     if (regularMembers.length === 0) return count;
-    if (regularSkipped === 0 && irregularTaking === 0) return `${count} · All regular members`;
     const parts: string[] = [];
-    if (regularSkipped === 0) parts.push('All regular');
-    else parts.push(`${regularSkipped} regular skipped`);
-    if (irregularTaking > 0) parts.push(`${irregularTaking} irregular`);
-    return `${count} · ${parts.join(', ')}`;
+    if (regularSkipped > 0) parts.push(`${regularSkipped} regular skipped`);
+    if (irregularTaking > 0) parts.push(`+${irregularTaking} irregular`);
+    return parts.length > 0 ? `${count} · ${parts.join(', ')}` : count;
   };
 
   return (

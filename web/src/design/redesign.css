@@ -570,6 +570,108 @@ button.list-row:hover {
 }
 
 /* ---------------- Desktop Sidebar Class Navigation ---------------- */
+.class-dropdown-wrap {
+  position: relative;
+  margin-bottom: 4px;
+}
+.class-switcher-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.class-switcher-btn:hover,
+.class-switcher-btn.open {
+  border-color: var(--outline);
+  background: color-mix(in srgb, var(--on-surface) 5%, var(--surface-variant));
+}
+.class-switcher-empty {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.class-switcher-chev {
+  color: var(--muted);
+  transition: transform 0.14s ease;
+}
+.class-switcher-chev.open {
+  transform: rotate(180deg);
+}
+.class-dropdown-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--outline);
+  box-shadow: var(--ch-shadow-2), var(--inner-sheen);
+  animation: ch-modal-in 0.12s cubic-bezier(0.2, 0, 0, 1);
+}
+.class-dropdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.class-dropdown-sep {
+  height: 1px;
+  background: var(--card-border);
+  margin: 5px 4px;
+}
+.class-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.class-dropdown-item:hover {
+  background: var(--surface-variant);
+}
+.class-dropdown-item.active {
+  background: var(--surface-variant);
+  font-weight: 600;
+}
+.class-dropdown-check {
+  color: var(--primary);
+  flex: none;
+}
+.class-pin-pill {
+  background: var(--surface-variant);
+  color: var(--muted);
+  border: 1px solid var(--card-border);
+}
 .class-sidebar-slot {
   display: flex;
   flex-direction: column;
@@ -578,8 +680,8 @@ button.list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid var(--card-border);
 }
 .side-class-nav .side-item svg {

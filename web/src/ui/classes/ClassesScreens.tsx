@@ -15,7 +15,7 @@ import { myAccent, pinnedClasses, useSettingsVersion } from '../settings';
 import { InfoButton } from './AboutDialog';
 
 /** The "My classes" list, sorted by name with pinned classes first. Null while loading. */
-export function useMyClasses(uid: string): { classes: ClassMembership[] | null; requests: JoinRequest[]; error: string | null } {
+export function useMyClasses(uid: string): { classes: (ClassMembership & { description?: string })[] | null; requests: JoinRequest[]; error: string | null } {
   const live = useMyClassesLive(db, uid);
   useSettingsVersion();
   const pinned = pinnedClasses();
@@ -23,7 +23,12 @@ export function useMyClasses(uid: string): { classes: ClassMembership[] | null; 
     ? live.data.classes
         // A class that no longer exists, or is being deleted, is not listed.
         .filter((c) => c.room !== null && !(c.room && c.room.deletingAtMillis > 0))
-        .map((c) => ({ classId: c.classId, className: c.room?.name ?? '', joinedAtMillis: c.member.joinedAtMillis }))
+        .map((c) => ({
+          classId: c.classId,
+          className: c.room?.name ?? '',
+          description: c.room?.description?.trim() || '',
+          joinedAtMillis: c.member.joinedAtMillis,
+        }))
         .sort((a, b) => compareStrings(a.className.toLowerCase(), b.className.toLowerCase()))
         .sort((a, b) => Number(pinned.has(b.classId)) - Number(pinned.has(a.classId)))
     : null;
@@ -71,6 +76,7 @@ export function ClassesScreen({ user }: { user: AppUser }) {
             <div className="grid-2 classes-grid">
               {classes.map((m) => {
                 const c = hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E');
+                const isPinned = pinned.has(m.classId);
                 return (
                   <Link
                     key={m.classId}
@@ -81,8 +87,9 @@ export function ClassesScreen({ user }: { user: AppUser }) {
                     <Avatar photo={photos.get(m.classId)} name={m.className} color={c} size={46} circle={false} />
                     <span className="grow ellipsis-box">
                       <span className="semibold ellipsis" style={{ display: 'block', fontSize: 15.5 }}>{m.className}</span>
-                      <span className="small muted">{pinned.has(m.classId) ? 'Pinned class' : 'Open workspace'}</span>
+                      {m.description && <span className="small muted ellipsis" style={{ display: 'block' }}>{m.description}</span>}
                     </span>
+                    {isPinned && <span className="pill class-pin-pill">Pinned</span>}
                     <span className="muted" aria-hidden style={{ fontSize: 18 }}>›</span>
                   </Link>
                 );

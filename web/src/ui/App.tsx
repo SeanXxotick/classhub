@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import * as authRepo from '../data/authRepo';
 import type { AppUser } from '../data/models';
@@ -89,7 +89,7 @@ function PasswordRoute({ user }: { user: AppUser }) {
   return <ChangePasswordScreen name={user.displayName} email={user.email} forced={false} onDone={back} onLeave={back} />;
 }
 
-/** The wide-screen sidebar: My classes (pinned first), Add a class, Account and the Android app. Hidden on phones. */
+/** The wide-screen sidebar: Class switcher dropdown, active class workspace slot, and Account. Hidden on phones. */
 function Sidebar({ user }: { user: AppUser }) {
   const { classes } = useMyClasses(user.uid);
   useSettingsVersion();
@@ -98,36 +98,121 @@ function Sidebar({ user }: { user: AppUser }) {
   const accents = useClassAccents(classIds);
   const avatar = useAvatar(user.uid);
   const [adding, setAdding] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const activeClassId = pathname.match(/^\/class\/([^/]+)/)?.[1] ?? null;
+  const activeClass = classes?.find((c) => c.classId === activeClassId) ?? null;
   const itemClass = ({ isActive }: { isActive: boolean }) => 'side-item' + (isActive ? ' active' : '');
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  const activeColor = activeClass ? hexColor(myAccent(activeClass.classId) ?? accents.get(activeClass.classId), '#0F766E') : '#0F766E';
 
   return (
     <aside className="sidebar" aria-label="ClassHub">
       <NavLink to="/" className="brand link-reset">
-        <Logo size={34} />
+        <Logo size={32} />
         ClassHub
       </NavLink>
-      <NavLink to="/" end className={itemClass}>
-        <DesignIcon name="home" size={17} />
-        <span className="grow">My classes</span>
-      </NavLink>
-      <div className="side-label">Classes</div>
-      {classes === null ? (
-        <div className="side-item muted">Loading…</div>
-      ) : (
-        classes.map((m) => (
-          <NavLink key={m.classId} to={`/class/${m.classId}`} className={itemClass} title={m.className}>
-            <Avatar photo={photos.get(m.classId)} name={m.className} color={hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E')} size={30} circle={false} />
-            <span className="grow">{m.className}</span>
-          </NavLink>
-        ))
-      )}
-      <button type="button" className="side-item" onClick={() => setAdding(true)}>
-        <span className="side-plus" aria-hidden>
-          +
-        </span>
-        <span className="grow">Add a class</span>
-      </button>
+
+      <div className="class-dropdown-wrap" ref={dropdownRef}>
+        <button
+          type="button"
+          className={'class-switcher-btn' + (menuOpen ? ' open' : '')}
+          aria-haspopup="listbox"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          {activeClass ? (
+            <Avatar photo={photos.get(activeClass.classId)} name={activeClass.className} color={activeColor} size={30} circle={false} />
+          ) : (
+            <span className="class-switcher-empty" aria-hidden>
+              <DesignIcon name="home" size={16} />
+            </span>
+          )}
+          <span className="grow ellipsis-box">
+            <span className="semibold ellipsis" style={{ display: 'block', fontSize: 13.5 }}>
+              {activeClass ? activeClass.className : classes === null ? 'Loading…' : 'Select a class'}
+            </span>
+            {classes && (
+              <span className="tiny muted" style={{ display: 'block' }}>
+                {`${classes.length} class${classes.length === 1 ? '' : 'es'}`}
+              </span>
+            )}
+          </span>
+          <DesignIcon name="down" size={15} className={'class-switcher-chev' + (menuOpen ? ' open' : '')} />
+        </button>
+
+        {menuOpen && (
+          <div className="class-dropdown-menu" role="listbox" aria-label="Switch class">
+            <button
+              type="button"
+              className={'class-dropdown-item' + (pathname === '/' ? ' active' : '')}
+              onClick={() => (setMenuOpen(false), navigate('/'))}
+            >
+              <span className="class-switcher-empty" aria-hidden>
+                <DesignIcon name="home" size={15} />
+              </span>
+              <span className="grow ellipsis">All classes</span>
+              {pathname === '/' && <DesignIcon name="check" size={15} className="class-dropdown-check" />}
+            </button>
+            {classes && classes.length > 0 && <div className="class-dropdown-sep" />}
+            <div className="class-dropdown-list">
+              {classes === null ? (
+                <div className="small muted" style={{ padding: '8px 10px' }}>Loading…</div>
+              ) : classes.length === 0 ? (
+                <div className="small muted" style={{ padding: '8px 10px' }}>No classes yet.</div>
+              ) : (
+                classes.map((m) => {
+                  const isCurrent = m.classId === activeClassId;
+                  const c = hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E');
+                  return (
+                    <button
+                      key={m.classId}
+                      type="button"
+                      role="option"
+                      aria-selected={isCurrent}
+                      className={'class-dropdown-item' + (isCurrent ? ' active' : '')}
+                      title={m.className}
+                      onClick={() => (setMenuOpen(false), navigate(`/class/${m.classId}`))}
+                    >
+                      <Avatar photo={photos.get(m.classId)} name={m.className} color={c} size={26} circle={false} />
+                      <span className="grow ellipsis">{m.className}</span>
+                      {isCurrent && <DesignIcon name="check" size={15} className="class-dropdown-check" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            <div className="class-dropdown-sep" />
+            <button
+              type="button"
+              className="class-dropdown-item"
+              onClick={() => (setMenuOpen(false), setAdding(true))}
+            >
+              <span className="side-plus" style={{ width: 26, height: 26 }} aria-hidden>+</span>
+              <span className="grow">Add a class</span>
+            </button>
+          </div>
+        )}
+      </div>
+
       <div id="class-sidebar-slot" className="class-sidebar-slot" />
       <div className="side-spacer" />
       {thisDeviceCard() === 'android' && (
@@ -138,9 +223,9 @@ function Sidebar({ user }: { user: AppUser }) {
       )}
       <NavLink to="/account" className={itemClass}>
         <Avatar photo={avatar} name={user.displayName} color="#0F766E" size={30} />
-        <span className="grow">
-          {user.displayName}
-          <span className="tiny muted" style={{ display: 'block' }}>Account</span>
+        <span className="grow ellipsis-box">
+          <span className="ellipsis" style={{ display: 'block' }}>{user.displayName}</span>
+          {user.email && <span className="tiny muted ellipsis" style={{ display: 'block' }}>{user.email}</span>}
         </span>
       </NavLink>
       {adding && <AddClassDialog onClose={() => setAdding(false)} onPick={(to) => (setAdding(false), navigate(to))} />}
