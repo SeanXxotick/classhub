@@ -1,0 +1,549 @@
+/* ==========================================================================
+   ClassHub Unified UI Redesign Layer (ui-redesign branch)
+   Synchronizes legacy styles.css + design/components.css onto one visual
+   system: Inter + tabular-nums, stepped obsidian/alabaster surfaces,
+   disciplined accent usage, crisp segmented controls, readable timetable,
+   and spacious desktop layouts.
+   ========================================================================== */
+
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-variant: #f0f2f5;
+  --surface-elevated: #ffffff;
+  --on-surface: #0f172a;
+  --muted: #64748b;
+  --outline: rgba(15, 23, 42, 0.11);
+  --card-border: rgba(15, 23, 42, 0.08);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --inner-sheen: 0 0 0 0 transparent;
+  --sidebar: 252px;
+  --radius: 16px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme='dark'] {
+  --bg: #090b0f;
+  --surface: #11141b;
+  --surface-variant: #171b24;
+  --surface-elevated: #161b26;
+  --on-surface: #f1f5f9;
+  --muted: #8b96a9;
+  --outline: rgba(255, 255, 255, 0.11);
+  --card-border: rgba(255, 255, 255, 0.075);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --inner-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --primary-container: color-mix(in srgb, var(--primary) 16%, transparent);
+  --hero: linear-gradient(155deg, color-mix(in srgb, var(--primary) 18%, var(--surface)) 0%, var(--surface) 74%);
+  --scrim: rgba(0, 0, 0, 0.68);
+}
+
+:root[data-theme='dark'] .accented {
+  --primary-container: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+body {
+  background: var(--bg);
+  color: var(--on-surface);
+  font-family: var(--ch-font);
+  letter-spacing: -0.005em;
+}
+
+/* Tabular figures everywhere numbers/money/dates appear */
+.money,
+.money-big,
+.ch-money,
+.num,
+.tab-count,
+.ch-count,
+.ch-week-time,
+.att-num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ---------------- Desktop Sidebar ---------------- */
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--card-border);
+  padding: 16px 10px;
+}
+.sidebar .brand {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  font-size: 16px;
+  padding: 4px 10px 14px;
+}
+.sidebar .side-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 12px 10px 6px;
+}
+.sidebar .side-item {
+  position: relative;
+  border-radius: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--on-surface);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.sidebar .side-item:hover {
+  background: var(--surface-variant);
+}
+.sidebar .side-item.active {
+  background: var(--surface-variant);
+  font-weight: 600;
+}
+.sidebar .side-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
+}
+
+/* ---------------- Frosted TopBar & Unified Class Navigation ---------------- */
+.topbar {
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--card-border);
+  min-height: 56px;
+}
+.topbar-title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Desktop horizontal class tabs: clean neutral pill bar (kills dated boxed orange border!) */
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-bottom: 1px solid var(--card-border);
+  box-shadow: var(--shadow), var(--inner-sheen);
+  margin-bottom: 20px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tabs .tab {
+  position: relative;
+  border: 0;
+  border-bottom: 0;
+  margin-bottom: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.tabs .tab:hover {
+  color: var(--on-surface);
+  background: var(--surface-variant);
+}
+.tabs .tab.selected {
+  color: var(--on-surface);
+  background: var(--surface-variant);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), inset 0 0 0 1px var(--outline);
+}
+:root[data-theme='light'] .tabs .tab.selected {
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 0 0 1px var(--outline);
+}
+.tabs .tab.selected svg {
+  color: var(--primary);
+}
+.tabs .tab .tab-count {
+  background: var(--ch-primary-soft);
+  color: var(--ch-primary-text);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+}
+
+/* Mobile bottom nav polish */
+.bottom-nav {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--card-border);
+}
+
+/* ---------------- Cards & Surfaces ---------------- */
+.card,
+.ch-card {
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), var(--inner-sheen);
+}
+.card.hero,
+.ch-card.ch-hero {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent, var(--brand)) 18%, var(--surface)) 0%, var(--surface) 74%);
+  color: var(--on-surface);
+  border: 1px solid color-mix(in srgb, var(--accent, var(--brand)) 32%, var(--card-border));
+  box-shadow: var(--shadow), var(--inner-sheen);
+}
+.card.hero.owes,
+.ch-card.ch-hero.ch-owes {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--ch-danger) 16%, var(--surface)) 0%, var(--surface) 74%);
+  color: var(--on-surface);
+  border: 1px solid color-mix(in srgb, var(--ch-danger) 32%, var(--card-border));
+}
+.card.hero .tile,
+.ch-card.ch-hero .ch-tile {
+  background: var(--surface-variant);
+  border: 1px solid var(--card-border);
+  color: var(--on-surface);
+}
+.card.hero .tile .small,
+.card.hero .muted,
+.ch-card.ch-hero .ch-tile-label,
+.ch-card.ch-hero .ch-hero-label,
+.ch-card.ch-hero .ch-hero-status {
+  color: var(--muted);
+  opacity: 1;
+}
+.card.hero .btn.outline,
+.ch-card.ch-hero .ch-btn.ch-outline {
+  color: var(--on-surface);
+  border-color: var(--outline);
+  background: var(--surface-variant);
+}
+.card.hero .btn.outline:hover,
+.ch-card.ch-hero .ch-btn.ch-outline:hover {
+  background: color-mix(in srgb, var(--on-surface) 8%, var(--surface-variant));
+}
+
+.class-header {
+  padding: 16px 18px;
+}
+.class-name {
+  letter-spacing: -0.025em;
+}
+.section-head h2,
+.ch-section-title {
+  letter-spacing: -0.015em;
+}
+
+/* ---------------- Segmented Controls (Kills Muddy Brown Tabs!) ---------------- */
+.ch-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-variant);
+  border: 1px solid var(--card-border);
+  overflow: visible;
+}
+.ch-segmented button {
+  border: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.ch-segmented button + button {
+  border-left: 0;
+}
+.ch-segmented button:hover:not(.ch-selected) {
+  color: var(--on-surface);
+}
+.ch-segmented button.ch-selected {
+  background: var(--surface-elevated);
+  color: var(--on-surface);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--card-border);
+}
+:root[data-theme='light'] .ch-segmented button.ch-selected {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+.ch-segmented .news-count {
+  background: var(--ch-primary-soft);
+  color: var(--ch-primary-text);
+}
+
+/* Sub-tab bar for Schedule & Ledger */
+.subtab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ---------------- Buttons & Chips (Unified Clean Geometry) ---------------- */
+.btn,
+.ch-btn {
+  border-radius: 10px;
+  min-height: 38px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.btn.small,
+.ch-btn.ch-small {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.btn.big,
+.ch-btn.ch-big {
+  min-height: 46px;
+  border-radius: 11px;
+}
+.btn.solid,
+.ch-btn.ch-solid {
+  background: var(--accent, var(--brand));
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.btn.solid:hover:not(:disabled),
+.ch-btn.ch-solid:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.btn.solid:disabled,
+.ch-btn.ch-solid:disabled {
+  background: var(--surface-variant);
+  color: var(--muted);
+  border-color: var(--card-border);
+  box-shadow: none;
+  opacity: 0.85;
+}
+.btn.solid.danger,
+.ch-btn.ch-solid.ch-danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+.btn.outline,
+.ch-btn.ch-outline {
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  border-color: var(--outline);
+}
+.btn.outline:hover:not(:disabled),
+.ch-btn.ch-outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--on-surface) 7%, var(--surface-variant));
+  border-color: color-mix(in srgb, var(--on-surface) 22%, transparent);
+}
+.btn.outline.danger,
+.ch-btn.ch-outline.ch-danger {
+  color: var(--ch-danger);
+  border-color: color-mix(in srgb, var(--ch-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--ch-danger) 8%, transparent);
+}
+.btn.fab,
+.ch-fab {
+  border-radius: 14px;
+  background: var(--accent, var(--brand));
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.chip,
+.ch-chip {
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  color: var(--muted);
+  transition: all 0.14s ease;
+}
+.chip:hover:not(.selected),
+.ch-chip:hover:not(.ch-selected) {
+  color: var(--on-surface);
+  border-color: color-mix(in srgb, var(--on-surface) 22%, transparent);
+}
+.chip.selected,
+.ch-chip.ch-selected {
+  background: var(--ch-primary-soft);
+  color: var(--ch-primary-text);
+  border-color: color-mix(in srgb, var(--accent, var(--brand)) 34%, transparent);
+  font-weight: 600;
+}
+
+/* ---------------- Inputs & Dialogs ---------------- */
+.field input,
+.field select,
+.field textarea,
+.ch-input {
+  border-radius: 10px;
+  border: 1px solid var(--outline);
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  font-size: 14px;
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.ch-input:focus {
+  background: var(--surface);
+  border-color: var(--ch-primary-text);
+  box-shadow: 0 0 0 3px var(--ch-primary-soft);
+}
+
+.scrim,
+.ch-scrim {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.dialog,
+.ch-dialog {
+  background: var(--surface-elevated);
+  border: 1px solid var(--outline);
+  border-radius: 18px;
+  box-shadow: var(--ch-shadow-3), var(--inner-sheen);
+  animation: ch-modal-in 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes ch-modal-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------------- List Rows & Hairlines ---------------- */
+.list-row + .list-row,
+.ch-list-row + .ch-list-row {
+  border-top: 1px solid var(--card-border);
+}
+.list-row:hover,
+button.list-row:hover {
+  background: color-mix(in srgb, var(--on-surface) 3.5%, transparent);
+}
+
+/* ---------------- Timetable Grid: Legible Cancelled Blocks ---------------- */
+.ch-week-col {
+  border-color: var(--card-border);
+  background-image: linear-gradient(to bottom, var(--card-border) 1px, transparent 1px);
+}
+.ch-week-block {
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.ch-week-block:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.ch-week-block.cancelled {
+  opacity: 1;
+  text-decoration: none;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--surface-variant),
+    var(--surface-variant) 6px,
+    color-mix(in srgb, var(--on-surface) 4%, var(--surface-variant)) 6px,
+    color-mix(in srgb, var(--on-surface) 4%, var(--surface-variant)) 12px
+  );
+  border: 1px solid var(--outline);
+  border-left: 3px solid color-mix(in srgb, var(--block-color, var(--ch-danger)) 65%, var(--muted));
+  color: var(--muted);
+  box-shadow: none;
+}
+.ch-week-block.cancelled .ch-week-name {
+  text-decoration: line-through;
+  color: var(--on-surface);
+  opacity: 0.72;
+}
+.ch-week-block.cancelled .ch-week-sub {
+  color: var(--muted);
+  opacity: 0.9;
+}
+.ch-week-cancelled-pill {
+  background: var(--ch-danger-soft);
+  color: var(--ch-danger);
+}
+
+/* ---------------- Members Grid: Spacious 2-Col on Desktop (No Crushed Names!) ---------------- */
+@media (min-width: 780px) {
+  .members-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px 12px 12px;
+  }
+  .members-grid .list-row {
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    background: var(--surface-variant);
+    padding: 10px 14px;
+  }
+  .members-grid .list-row + .list-row {
+    border-top: 1px solid var(--card-border);
+  }
+  .members-grid .list-row:hover {
+    border-color: var(--outline);
+    background: color-mix(in srgb, var(--on-surface) 4%, var(--surface-variant));
+  }
+}
+
+/* ---------------- Courses Grid: Clean 2-Col Layout on Desktop ---------------- */
+.courses-add-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.courses-add-bar .btn {
+  min-height: 44px;
+}
+.courses-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 12px;
+}
+@media (min-width: 720px) {
+  .courses-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.courses-grid .list-row {
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--surface-variant);
+  padding: 12px 14px;
+}
+.courses-grid .list-row + .list-row {
+  border-top: 1px solid var(--card-border);
+}
+.courses-grid .list-row:hover {
+  border-color: var(--outline);
+  background: color-mix(in srgb, var(--on-surface) 4%, var(--surface-variant));
+}
+
+/* ---------------- Home Page Polish ---------------- */
+.home-grid {
+  gap: 18px;
+}
+.manage-card {
+  gap: 8px;
+  padding: 12px 14px;
+}

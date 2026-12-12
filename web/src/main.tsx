@@ -7,6 +7,7 @@ import './styles.css';
 // The 2.0 design: tokens and the shared components, used by the newer cards while the older screens move over.
 import './design/tokens.css';
 import './design/components.css';
+import './design/redesign.css';
 import { App } from './ui/App';
 import { NoticeProvider } from './ui/common';
 import { AppCrashed, ErrorBoundary } from './ui/ErrorBoundary';

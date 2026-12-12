@@ -404,10 +404,16 @@ export function LedgerTab({
   onRecordPayout,
   onSaveSettings,
   extras,
+  view = 'overview',
+  claimsSection,
+  statementSection,
 }: {
   state: ClassState;
   /** Shown under the fund summary: the statement and the payment claims. */
   extras?: ReactNode;
+  view?: 'overview' | 'claims' | 'statement';
+  claimsSection?: ReactNode;
+  statementSection?: ReactNode;
   onSaveSettings: (visibility: BalanceVisibility, paymentInfo: string) => void;
   onDeleteRecord: (record: LedgerRecord, reason: string) => void;
   onUndoCharge: (batch: ChargeBatch, reason: string) => void;
@@ -432,6 +438,19 @@ export function LedgerTab({
   }, [filteredEntries, search, state.courses]);
   let lastHeader = '';
 
+  if (view === 'claims') {
+    return <div className="ledger-tab">{claimsSection}</div>;
+  }
+
+  if (view === 'statement') {
+    return (
+      <div className="ledger-tab stack" style={{ gap: 16 }}>
+        {statementSection}
+        {state.can('RECORDS_MANAGE') && <LedgerSettingsCard key={`${state.room?.balanceVisibility}|${state.room?.paymentInfo}`} state={state} onSave={onSaveSettings} />}
+      </div>
+    );
+  }
+
   return (
     <div className="ledger-tab">
       <div className="split">
@@ -451,7 +470,7 @@ export function LedgerTab({
             })()}
           </div>
           {extras}
-          {state.can('RECORDS_MANAGE') && <LedgerSettingsCard key={`${state.room?.balanceVisibility}|${state.room?.paymentInfo}`} state={state} onSave={onSaveSettings} />}
+          {!statementSection && state.can('RECORDS_MANAGE') && <LedgerSettingsCard key={`${state.room?.balanceVisibility}|${state.room?.paymentInfo}`} state={state} onSave={onSaveSettings} />}
         </div>
         <div className="stack">
           {state.records.length > 0 && (

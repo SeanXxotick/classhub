@@ -501,11 +501,27 @@ export function CoursesScreen() {
     );
   }
 
+  const regularMembers = state.members.filter((m) => !m.irregular);
+  const irregularMembers = state.members.filter((m) => m.irregular);
+  const courseSub = (course: Course) => {
+    const takers = CourseRules.takers(course, state.members);
+    const regularSkipped = regularMembers.filter((m) => m.excludedCourseIds.includes(course.id)).length;
+    const irregularTaking = irregularMembers.filter((m) => !m.excludedCourseIds.includes(course.id)).length;
+    const count = `${takers} student${takers === 1 ? '' : 's'}`;
+    if (regularMembers.length === 0) return count;
+    if (regularSkipped === 0 && irregularTaking === 0) return `${count} · All regular members`;
+    const parts: string[] = [];
+    if (regularSkipped === 0) parts.push('All regular');
+    else parts.push(`${regularSkipped} regular skipped`);
+    if (irregularTaking > 0) parts.push(`${irregularTaking} irregular`);
+    return `${count} · ${parts.join(', ')}`;
+  };
+
   return (
-    <SubPage title="Courses">
+    <SubPage title="Courses" wide>
       <div className="stack">
         <form
-          className="card row"
+          className="card courses-add-bar"
           onSubmit={(e) => {
             e.preventDefault();
             if (newName.trim()) actions.addCourse(newName, () => setNewName(''));
@@ -517,34 +533,32 @@ export function CoursesScreen() {
               <input value={newName} placeholder="e.g. Operations Research" onChange={(e) => setNewName(e.target.value.slice(0, CourseRules.MAX_NAME))} />
             </Field>
           </span>
-          <button className="btn solid" type="submit" style={{ alignSelf: 'flex-end', minHeight: 48 }} disabled={actions.busy || !newName.trim()}>
-            Add
+          <button className="btn solid" type="submit" disabled={actions.busy || !newName.trim()}>
+            + Add course
           </button>
         </form>
         <div className="card flush">
-          {state.courses.length === 0 && (
-            <p className="muted" style={{ margin: 0, padding: '8px 16px' }}>
+          {state.courses.length === 0 ? (
+            <p className="muted" style={{ margin: 0, padding: '16px' }}>
               No courses yet. Add the subjects your class takes, then mark who does not take each one from their member page.
             </p>
-          )}
-          {state.courses.map((course) => {
-            const takers = CourseRules.takers(course, state.members);
-            return (
-              <button key={course.id} type="button" className="list-row" onClick={() => setEditing(course)}>
-                <span className="avatar" aria-hidden style={{ width: 42, height: 42, background: course.color || 'var(--primary)', color: course.color ? '#fff' : 'var(--on-primary)', fontSize: 15 }}>
-                  {initialsOf(course.name)}
-                </span>
-                <span className="grow">
-                  <span className="title">{course.name}</span>
-                  <span className="sub">
-                    {takers} of {state.members.length} take this
+          ) : (
+            <div className="courses-grid">
+              {state.courses.map((course) => (
+                <button key={course.id} type="button" className="list-row" onClick={() => setEditing(course)}>
+                  <span className="avatar" aria-hidden style={{ width: 42, height: 42, borderRadius: 11, background: course.color || 'var(--primary)', color: course.color ? '#fff' : 'var(--on-primary)', fontSize: 14 }}>
+                    {initialsOf(course.name)}
                   </span>
-                </span>
-                <span className="muted">›</span>
-              </button>
-            );
-          })}
-          <p className="small muted" style={{ margin: 0, padding: 16 }}>
+                  <span className="grow ellipsis-box">
+                    <span className="title">{course.name}</span>
+                    <span className="sub">{courseSub(course)}</span>
+                  </span>
+                  <span className="muted">›</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="small muted" style={{ margin: 0, padding: '8px 16px 16px' }}>
             A new course includes everyone. Mark the students who do not take it on their member page: charges by course skip them, and they do not see its schedule, contents, meetings or attendance.
           </p>
         </div>

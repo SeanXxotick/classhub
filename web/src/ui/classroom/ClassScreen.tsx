@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { JoinRequest, Member, Permission, ScheduleItem } from '../../data/models';
 import { db } from '../../data/firebase';
-import { useAnnouncements, useCommentsSince, useMyComments } from '../../data/features';
+import { useAnnouncements, useClaims, useCommentsSince, useMyComments } from '../../data/features';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useGroupings } from '../../data/groupings';
 import { usePolls, useSharedPolls } from '../../data/polls';
@@ -111,11 +111,22 @@ function ClassScreen() {
 
   const setTab = (id: ClassTabId) => setParams(id === 'HOME' && !startTab(state.classId) ? {} : { tab: id }, { replace: true });
   const setScheduleDay = (day: DayKey | null) => setParams(day ? { tab: 'SCHEDULE', day } : { tab: 'SCHEDULE' }, { replace: true });
+  const viewParam = params.get('view') ?? '';
+  const schedView: 'deliverables' | 'timetable' | 'attendance' =
+    viewParam === 'timetable' || viewParam === 'attendance' ? viewParam : 'deliverables';
+  const setSchedView = (v: 'deliverables' | 'timetable' | 'attendance') =>
+    setParams(v === 'deliverables' ? { tab: 'SCHEDULE' } : { tab: 'SCHEDULE', view: v }, { replace: true });
+  const ledgerView: 'overview' | 'claims' | 'statement' =
+    viewParam === 'claims' || viewParam === 'statement' ? viewParam : 'overview';
+  const setLedgerView = (v: 'overview' | 'claims' | 'statement') =>
+    setParams(v === 'overview' ? { tab: 'LEDGER' } : { tab: 'LEDGER', view: v }, { replace: true });
 
   const onToggleDone = (item: ScheduleItem, done: boolean) => actions.setDone(item, done);
 
   // The red counts: what is new on each tab since this user last opened it (domain/tabCounts).
   const hasMe = !!state.me;
+  const ledgerManage = hasMe && state.can('RECORDS_MANAGE');
+  const pendingClaimsCount = (useClaims(db, state.classId, state.myUid, hasMe && tab === 'LEDGER', ledgerManage).data ?? []).filter((c) => c.status === 'PENDING').length;
   const seen = useTabsSeen(db, state.myUid, state.classId);
   const newsOn = hasMe && tabs.some((t) => t.id === 'NEWS');
   const localPosts = useAnnouncements(db, state.classId, newsOn).data ?? [];
@@ -173,8 +184,8 @@ function ClassScreen() {
   }, [tab, hasMe, state.myUid, state.classId]);
 
   let fab: { label: string; onClick: () => void } | null = null;
-  if (tab === 'LEDGER' && state.can('RECORDS_MANAGE')) fab = { label: 'New record', onClick: () => setChoosingRecord(true) };
-  if (tab === 'SCHEDULE' && state.can('SCHEDULE_MANAGE')) {
+  if (tab === 'LEDGER' && ledgerView === 'overview' && state.can('RECORDS_MANAGE')) fab = { label: 'New record', onClick: () => setChoosingRecord(true) };
+  if (tab === 'SCHEDULE' && schedView === 'deliverables' && state.can('SCHEDULE_MANAGE')) {
     fab = {
       label: scheduleDay ? `Add on ${monthDay(scheduleDay)}` : 'Add',
       onClick: () => navigate(`${base}/schedule/new` + (scheduleDay ? `?day=${scheduleDay}` : '')),
@@ -228,33 +239,62 @@ function ClassScreen() {
         ) : tab === 'MEMBERS' ? (
           <MembersTab state={state} groupActions={groupActions} onApprove={actions.approveRequest} onReject={actions.rejectRequest} onOpenMember={(id) => navigate(`${base}/member/${id}`)} />
         ) : tab === 'LEDGER' ? (
-          <LedgerTab
-            state={state}
-            extras={
-              <>
-                <StatementCard state={state} />
-                <ClaimsCard state={state} />
-                <RemindersCard state={state} />
-              </>
-            }
-            onDeleteRecord={actions.deleteRecord}
-            onUndoCharge={actions.undoCharge}
-            onSaveSettings={(visibility, info) => actions.saveLedgerSettings(visibility, info)}
-            onRecordPayout={(batchId) => navigate(`${base}/record/EXPENSE?batch=${encodeURIComponent(batchId)}`)}
-          />
+          <div className="stack" style={{ gap: 16 }}>
+            <div className="ch-segmented ch-full news-switch" role="tablist" aria-label="Ledger sections">
+              <button type="button" role="tab" aria-selected={ledgerView === 'overview'} className={ledgerView === 'overview' ? 'ch-selected' : ''} onClick={() => setLedgerView('overview')}>
+                Overview
+              </button>
+              <button type="button" role="tab" aria-selected={ledgerView === 'claims'} className={ledgerView === 'claims' ? 'ch-selected' : ''} onClick={() => setLedgerView('claims')}>
+                Claims
+                {pendingClaimsCount > 0 && <span className="news-count">{countLabel(pendingClaimsCount)}</span>}
+              </button>
+              <button type="button" role="tab" aria-selected={ledgerView === 'statement'} className={ledgerView === 'statement' ? 'ch-selected' : ''} onClick={() => setLedgerView('statement')}>
+                Statement
+              </button>
+            </div>
+            <LedgerTab
+              state={state}
+              view={ledgerView}
+              claimsSection={
+                <div className="stack" style={{ gap: 16 }}>
+                  <ClaimsCard state={state} />
+                  <RemindersCard state={state} />
+                </div>
+              }
+              statementSection={<StatementCard state={state} />}
+              onDeleteRecord={actions.deleteRecord}
+              onUndoCharge={actions.undoCharge}
+              onSaveSettings={(visibility, info) => actions.saveLedgerSettings(visibility, info)}
+              onRecordPayout={(batchId) => navigate(`${base}/record/EXPENSE?batch=${encodeURIComponent(batchId)}`)}
+            />
+          </div>
         ) : tab === 'SCHEDULE' ? (
           <div className="stack" style={{ gap: 16 }}>
-            <ScheduleTab
-              state={state}
-              selectedDay={scheduleDay}
-              onSelectDay={setScheduleDay}
-              onEdit={(id) => navigate(`${base}/schedule/${id}`)}
-              onToggleDone={onToggleDone}
-              onSetCancelled={actions.setCancelled}
-            />
-            {/* The timetable and attendance sit below the schedule deliverables. */}
-            <TimetableCard state={state} />
-            <AttendanceCard state={state} />
+            <div className="ch-segmented ch-full news-switch" role="tablist" aria-label="Schedule sections">
+              <button type="button" role="tab" aria-selected={schedView === 'deliverables'} className={schedView === 'deliverables' ? 'ch-selected' : ''} onClick={() => setSchedView('deliverables')}>
+                Deliverables
+              </button>
+              <button type="button" role="tab" aria-selected={schedView === 'timetable'} className={schedView === 'timetable' ? 'ch-selected' : ''} onClick={() => setSchedView('timetable')}>
+                Timetable
+              </button>
+              <button type="button" role="tab" aria-selected={schedView === 'attendance'} className={schedView === 'attendance' ? 'ch-selected' : ''} onClick={() => setSchedView('attendance')}>
+                Attendance
+              </button>
+            </div>
+            {schedView === 'deliverables' ? (
+              <ScheduleTab
+                state={state}
+                selectedDay={scheduleDay}
+                onSelectDay={setScheduleDay}
+                onEdit={(id) => navigate(`${base}/schedule/${id}`)}
+                onToggleDone={onToggleDone}
+                onSetCancelled={actions.setCancelled}
+              />
+            ) : schedView === 'timetable' ? (
+              <TimetableCard state={state} />
+            ) : (
+              <AttendanceCard state={state} />
+            )}
           </div>
         ) : (
           <ContentsTab state={state} onEdit={(id) => navigate(`${base}/content/${id}`)} onNotice={actions.showNotice} />

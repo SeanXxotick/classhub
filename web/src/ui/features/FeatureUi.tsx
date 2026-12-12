@@ -1671,6 +1671,12 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
                       <span className="short">{dateTag || 'Once'}</span>
                     </span>
                   )}
+                  {!oneTime && cancelled && (
+                    <span className="ch-week-once ch-week-cancelled-pill">
+                      <span className="full">{cancelled.id === 'break' ? 'Break week' : 'No classes'}</span>
+                      <span className="short">{cancelled.id === 'break' ? 'Break' : 'NC'}</span>
+                    </span>
+                  )}
                   <span className="ch-week-name" style={{ WebkitLineClamp: nameLines }}>
                     <span className="full">{name}</span>
                     <span className="short">{shortLabel}</span>
@@ -3265,6 +3271,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
   const [openCourse, setOpenCourse] = useState<string | null>(null);
   const [openMine, setOpenMine] = useState<string | null>(null);
   const [removingSheet, setRemovingSheet] = useState<AttendanceSheet | null>(null);
+  const [taking, setTaking] = useState(false);
   const run = useRun();
   const { actions } = useClass();
   const all = useAttendance(db, state.classId, manage).data ?? [];
@@ -3344,11 +3351,30 @@ export function AttendanceCard({ state }: { state: ClassState }) {
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     saveFile(`${state.room?.name ?? 'class'} attendance.xlsx`, blob, actions.showNotice).catch((e) => actions.showNotice(friendlyMessage(e)));
   }
-  // Nothing to show until attendance has been taken at least once.
-  if (Object.keys(totals).length === 0 && courseIds.length === 0 && perCourse.length === 0) return null;
+  const hasAny = Object.keys(totals).length > 0 || courseIds.length > 0 || perCourse.length > 0;
+  const canTake = manage && meetings.some(meetingTracksAttendance);
   return (
-    <>
-      <Section title="My attendance">
+    <div className="stack" style={{ gap: 16 }}>
+      {canTake && (
+        <div className="ch-row ch-wrap ch-gap-2" style={{ justifyContent: 'space-between' }}>
+          <div className="ch-row ch-wrap ch-gap-2">
+            <Button size="small" icon="check" onClick={() => setTaking(true)}>
+              Take attendance
+            </Button>
+            {perCourse.length > 0 && (
+              <Button size="small" variant="outline" icon="download" onClick={exportAttendance}>
+                Export to Excel
+              </Button>
+            )}
+          </div>
+          <ClassWeekBadge state={state} />
+        </div>
+      )}
+      {!hasAny && !manage ? (
+        <Notice tone="info">No attendance has been recorded yet.</Notice>
+      ) : (
+        <>
+          <Section title="My attendance">
         {courseIds.length === 0 ? (
           <Notice tone="success">No absences, lates or excused days recorded for you.</Notice>
         ) : (
@@ -3416,7 +3442,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
           }
         >
           {perCourse.length === 0 ? (
-            <Notice tone="info">No attendance taken yet. Use "Take attendance" in the timetable above.</Notice>
+            <Notice tone="info">No attendance taken yet. Use "Take attendance" above to record a session.</Notice>
           ) : (
             <Card flush>
               {perCourse.map((c) => (
@@ -3542,6 +3568,9 @@ export function AttendanceCard({ state }: { state: ClassState }) {
           }}
         />
       )}
-    </>
+        </>
+      )}
+      {taking && <AttendanceDialog state={state} meetings={meetings} onClose={() => setTaking(false)} />}
+    </div>
   );
 }
