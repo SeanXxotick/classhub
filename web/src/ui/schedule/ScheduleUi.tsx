@@ -275,8 +275,6 @@ export function ScheduleTab({
   }, [noClassMarks, liveMeetings, skippedWeeks]);
 
   const week = ScheduleView.weekOf(anchor);
-  const weekHasBreak = week.some((d) => isSkippedWeekDate(d, skippedWeeks));
-  const weekHasNoClass = week.some((d) => noClassDays.has(d));
   const selectedIsBreak = !!selectedDay && isSkippedWeekDate(selectedDay, skippedWeeks);
   const selectedNoClassReason = selectedDay ? noClassDays.get(selectedDay) ?? null : null;
   const dotsByDay = useMemo(() => courseDotsByDay(byCourse, state.myDone, state.courses), [byCourse, state.myDone, state.courses]);
@@ -316,22 +314,6 @@ export function ScheduleTab({
             ›
           </button>
         </div>
-        {(weekHasBreak || weekHasNoClass) && (
-          <div className="cal-status-row cal-narrow">
-            {weekHasBreak && (
-              <div className="cal-break-bar">
-                <span className="cal-break-dot" aria-hidden />
-                <span>Break week</span>
-              </div>
-            )}
-            {weekHasNoClass && (
-              <div className="cal-noclass-bar">
-                <span className="cal-noclass-dot" aria-hidden />
-                <span>No classes</span>
-              </div>
-            )}
-          </div>
-        )}
         <div className="week cal-narrow">
           {week.map((day) => {
             const selected = day === selectedDay;
