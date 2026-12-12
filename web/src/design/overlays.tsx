@@ -41,7 +41,9 @@ export function Dialog({ open, title, onClose, busy, actions, children }: Dialog
     if (!open) return;
     const opener = document.activeElement;
     // Keep the class accent: the dialog lives in <body>, outside the Accented wrapper of its opener.
-    if (opener instanceof HTMLElement) setAccent(getComputedStyle(opener).getPropertyValue('--ch-accent').trim());
+    const fromEl = (el: Element | null) =>
+      el instanceof HTMLElement ? (getComputedStyle(el).getPropertyValue('--accent') || getComputedStyle(el).getPropertyValue('--ch-accent')).trim() : '';
+    setAccent(fromEl(opener) || fromEl(document.querySelector('.class-frame')));
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const first = dialogRef.current ? focusables(dialogRef.current)[0] : undefined;
@@ -87,8 +89,8 @@ export function Dialog({ open, title, onClose, busy, actions, children }: Dialog
 
   return createPortal(
     <div
-      className="ch-scrim ch-accented"
-      style={accent ? { ['--ch-accent' as string]: accent } : undefined}
+      className={accent ? 'ch-scrim accented ch-accented' : 'ch-scrim ch-accented'}
+      style={accent ? { ['--accent' as string]: accent, ['--ch-accent' as string]: accent } : undefined}
       onMouseDown={(e) => {
         downOnScrim.current = e.target === e.currentTarget;
       }}

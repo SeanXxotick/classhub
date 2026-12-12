@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { ICONS } from './iconData';
@@ -410,9 +410,20 @@ export async function saveFile(name: string, blob: Blob, notify: (message: strin
 
 // ------------------------------------------------------------------ Dialogs
 
+/** Reads the active class accent color from the triggering control or .class-frame so portaled overlays inherit it. */
+function activeClassAccent(): string {
+  const fromEl = (el: Element | null) => {
+    if (!(el instanceof HTMLElement)) return '';
+    const s = getComputedStyle(el);
+    return (s.getPropertyValue('--accent') || s.getPropertyValue('--ch-accent')).trim();
+  };
+  return fromEl(document.activeElement) || fromEl(document.querySelector('.class-frame')) || '';
+}
+
 export function Dialog({ title, children, actions, onClose }: { title: ReactNode; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const [accent] = useState(activeClassAccent);
   // Escape uses the latest onClose, so a dialog that refuses to close while busy still refuses.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -428,7 +439,11 @@ export function Dialog({ title, children, actions, onClose }: { title: ReactNode
   // Drawn on the page body: inside the top bar (which blurs what is behind it) a fixed scrim is placed
   // within the bar instead of the screen, which cut the About dialog in half on wide screens.
   return createPortal(
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className={accent ? 'scrim accented ch-accented' : 'scrim'}
+      style={accent ? ({ '--accent': accent, '--ch-accent': accent } as CSSProperties) : undefined}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
         <h2 id={titleId}>{title}</h2>
         {children}
@@ -487,20 +502,25 @@ const NoticeContext = createContext<(message: string) => void>(() => {});
 
 /** Shows one-off messages such as "Role saved" at the bottom of the screen, like the Android snackbar. */
 export function NoticeProvider({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ message: string; accent: string } | null>(null);
   const timer = useRef<number>();
   const show = useCallback((m: string) => {
-    setMessage(m);
+    setNotice({ message: m, accent: activeClassAccent() });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setMessage(null), Math.min(9000, 3500 + m.length * 40));
+    timer.current = window.setTimeout(() => setNotice(null), Math.min(9000, 3500 + m.length * 40));
   }, []);
   return (
     <NoticeContext.Provider value={show}>
       {children}
-      {message && (
-        <div className="snackbar" role="status" aria-live="polite">
-          <span className="grow">{message}</span>
-          <button type="button" className="btn text small" onClick={() => setMessage(null)}>
+      {notice && (
+        <div
+          className={notice.accent ? 'snackbar accented ch-accented' : 'snackbar'}
+          style={notice.accent ? ({ '--accent': notice.accent, '--ch-accent': notice.accent } as CSSProperties) : undefined}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="grow">{notice.message}</span>
+          <button type="button" className="btn text small" onClick={() => setNotice(null)}>
             OK
           </button>
         </div>

@@ -212,9 +212,9 @@ export function ClaimsCard({ state }: { state: ClassState }) {
             </ListRow>
           ))}
         </Card>
-      ) : (
-        null
-      )}
+      ) : (!manage || waiting.length === 0) ? (
+        <Notice tone="info">No payment claims yet. Tap "I paid" after sending money to the treasurer.</Notice>
+      ) : null}
       {adding && <ClaimDialog state={state} onClose={() => setAdding(false)} />}
       {rejecting && (
         <Dialog
@@ -438,9 +438,8 @@ const STATEMENT_ICON = {
   OPENING: { icon: 'flag', tone: 'opening', label: 'Opening balance' },
 } as const;
 
-/** In the Ledger tab: a student's statement with a running balance, and the CSV export for those who see every record. */
+/** In the Ledger > Statement sub-tab: the student's running statement inline, plus Print and CSV export. */
 export function StatementCard({ state }: { state: ClassState }) {
-  const [open, setOpen] = useState(false);
   const { actions } = useClass();
   const lines = useMemo(() => {
     const mine = state.records.filter((r) => r.memberId === state.myUid && !r.voidedAtMillis).sort((a, b) => a.dateMillis - b.dateMillis);
@@ -464,51 +463,40 @@ export function StatementCard({ state }: { state: ClassState }) {
 
   const balance = lines.length > 0 ? lines[lines.length - 1].balance : 0;
   return (
-    <div className="ch-row ch-wrap ch-gap-2">
-      <Button variant="outline" icon="file" onClick={() => setOpen(true)}>
-        My statement
-      </Button>
-      {state.seeAll && (
-        <Button variant="outline" icon="download" onClick={exportCsv}>
-          Export CSV
-        </Button>
-      )}
-      {open && (
-        <Dialog
-          title={`Statement of ${state.me?.name ?? ''}`}
-          onClose={() => setOpen(false)}
-          actions={
-            <>
-              {!inAndroidApp() && (
-                <button className="btn text" onClick={() => window.print()}>
-                  Print
-                </button>
-              )}
-              <button className="btn text" onClick={() => setOpen(false)}>
-                Close
-              </button>
-            </>
-          }
-        >
-          {lines.length === 0 ? (
-            <Notice tone="info">No records yet.</Notice>
-          ) : (
-            <Card flush>
-              {lines.map(({ r, change, balance }) => (
-                <ListRow
-                  key={r.id}
-                  leading={<TypeIcon icon={STATEMENT_ICON[r.type].icon} tone={STATEMENT_ICON[r.type].tone} size={32} />}
-                  title={r.note || STATEMENT_ICON[r.type].label}
-                  subtitle={`${shortDate(r.dateMillis)} · Balance after: ${formatMoney(balance)}`}
-                  trailing={<Money centavos={change} sign tone={change >= 0 ? 'income' : 'charge'} />}
-                />
-              ))}
-              <ListRow title="Balance now" trailing={<Money centavos={balance} size="mid" />} />
-            </Card>
+    <Section
+      title="My statement"
+      action={
+        <div className="ch-row ch-wrap ch-gap-2">
+          {!inAndroidApp() && lines.length > 0 && (
+            <Button size="small" variant="outline" icon="file" onClick={() => window.print()}>
+              Print
+            </Button>
           )}
-        </Dialog>
+          {state.seeAll && (
+            <Button size="small" variant="outline" icon="download" onClick={exportCsv}>
+              Export CSV
+            </Button>
+          )}
+        </div>
+      }
+    >
+      {lines.length === 0 ? (
+        <Notice tone="info">No records for you yet.</Notice>
+      ) : (
+        <Card flush>
+          {lines.map(({ r, change, balance: rowBal }) => (
+            <ListRow
+              key={r.id}
+              leading={<TypeIcon icon={STATEMENT_ICON[r.type].icon} tone={STATEMENT_ICON[r.type].tone} size={32} />}
+              title={r.note || STATEMENT_ICON[r.type].label}
+              subtitle={`${shortDate(r.dateMillis)} · Balance after: ${formatMoney(rowBal)}`}
+              trailing={<Money centavos={change} sign tone={change >= 0 ? 'income' : 'charge'} />}
+            />
+          ))}
+          <ListRow title="Balance now" trailing={<Money centavos={balance} size="mid" />} />
+        </Card>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -3335,9 +3323,6 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
         {meeting && saved && (
           <div className="att-banner taken">
             <span className="grow">{`Taken on ${shortDateTime(saved.takenAtMillis)} by ${takerName(saved.takenByUid)}.`}</span>
-            <Button size="small" variant="text" danger onClick={() => setRemovingSheet(true)}>
-              Remove
-            </Button>
           </div>
         )}
         {hold && (
@@ -3482,14 +3467,17 @@ export function AttendanceCard({ state }: { state: ClassState }) {
   }
   const hasAny = Object.keys(totals).length > 0 || courseIds.length > 0 || perCourse.length > 0;
   const canTake = manage && meetings.some(meetingTracksAttendance);
+  const showToolbar = canTake || (manage && perCourse.length > 0);
   return (
     <div className="stack" style={{ gap: 16 }}>
-      {canTake && (
+      {showToolbar && (
         <div className="ch-row ch-wrap ch-gap-2" style={{ justifyContent: 'space-between' }}>
           <div className="ch-row ch-wrap ch-gap-2">
-            <Button size="small" icon="check" onClick={() => setTaking(true)}>
-              Take attendance
-            </Button>
+            {canTake && (
+              <Button size="small" icon="check" onClick={() => setTaking(true)}>
+                Take attendance
+              </Button>
+            )}
             {perCourse.length > 0 && (
               <Button size="small" variant="outline" icon="download" onClick={exportAttendance}>
                 Export to Excel
@@ -3560,18 +3548,13 @@ export function AttendanceCard({ state }: { state: ClassState }) {
         )}
       </Section>
       {manage && (
-        <Section
-          title="Class attendance"
-          action={
-            perCourse.length > 0 ? (
-              <Button size="small" variant="text" icon="download" onClick={exportAttendance}>
-                Export to Excel
-              </Button>
-            ) : undefined
-          }
-        >
+        <Section title="Class attendance">
           {perCourse.length === 0 ? (
-            <Notice tone="info">No attendance taken yet. Use "Take attendance" above to record a session.</Notice>
+            <Notice tone="info">
+              {canTake
+                ? 'No attendance taken yet. Use "Take attendance" above to record a session.'
+                : 'Add a meeting in Timetable first, then take attendance here.'}
+            </Notice>
           ) : (
             <Card flush>
               {perCourse.map((c) => (

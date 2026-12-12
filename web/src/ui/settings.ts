@@ -68,7 +68,7 @@ export function applyTheme() {
   const dark = mode === 'DARK' || (mode === 'SYSTEM' && !!darkQuery?.matches);
   // Always set explicitly: tokens.css only ignores the OS dark preference when data-theme is "light".
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0f141c' : '#0F766E');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#090b0f' : '#0F766E');
   syncSystemBars(dark);
 }
 

@@ -40,7 +40,7 @@ test('the welcome shows once and the Getting started list follows the class', as
   await expect(list.getByText('0 of 5 done')).toBeVisible();
   await list.getByRole('button', { name: 'Add your courses' }).click();
   await page.getByLabel('New course').fill('Algebra');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /Add course/ }).click();
   await expect(page.getByText('Added Algebra.')).toBeVisible();
   await page.getByRole('button', { name: /Back/ }).first().click();
   await expect(list.getByText('1 of 5 done')).toBeVisible();

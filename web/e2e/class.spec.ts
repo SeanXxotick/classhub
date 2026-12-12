@@ -35,7 +35,7 @@ function tomorrowKey(): string {
 
 async function newRecord(page: Page, kind: RegExp) {
   await openTab(page, 'Ledger');
-  await page.locator('.fab').click();
+  await page.getByRole('button', { name: /New record/ }).click();
   await page.getByRole('dialog', { name: 'New record' }).getByRole('button', { name: kind }).click();
 }
 
@@ -59,25 +59,25 @@ test.describe.serial('a class from start to finish', () => {
     const { page } = maya;
     await signUp(page, maya.first, maya.last, maya.email);
     await expect(page.getByRole('heading', { name: `Hi, ${maya.name}!` })).toBeVisible();
-    await page.locator('.fab').click();
+    await page.getByRole('button', { name: /Add a class/ }).first().click();
     await page.getByRole('button', { name: /Create a class/ }).click();
     await page.getByLabel('Class name').fill('Test Class');
     await page.getByRole('button', { name: 'Create class' }).click();
-    await expect(page.getByText('You are Mayor')).toBeVisible();
+    await expect(page.locator('.class-meta')).toContainText('Mayor');
     classUrl = new URL(page.url()).pathname;
     firstCode = (await page.locator('.invite-code').textContent())!.trim();
     expect(firstCode).toMatch(/^[A-Z0-9]{6}$/);
 
-    await page.getByRole('button', { name: 'Courses (0)' }).click();
+    await page.getByRole('button', { name: /Courses/ }).first().click();
     for (const course of ['Operations Research', 'Software Engineering']) {
       await page.getByLabel('New course').fill(course);
-      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('button', { name: /Add course/ }).click();
       await expectNotice(page, `Added ${course}.`);
     }
-    await expect(page.getByText('1 of 1 take this')).toHaveCount(2);
+    await expect(page.getByText('1 student', { exact: true })).toHaveCount(2);
     // A name already listed is refused.
     await page.getByLabel('New course').fill('operations research');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('button', { name: /Add course/ }).click();
     await expectNotice(page, 'Use a course name of up to 80 characters that is not already listed.');
   });
 
@@ -86,11 +86,11 @@ test.describe.serial('a class from start to finish', () => {
     await signUp(page, stu.first, stu.last, stu.email, `/join/${firstCode}`);
     await expect(page.getByText('You are invited to')).toBeVisible();
     await joinWithApproval(page, maya.page, 'Test Class', classUrl, 'Stu Dent');
-    await expect(page.getByText('You are Member')).toBeVisible();
+    await expect(page.locator('.class-meta')).toContainText('Member');
     await expect(page.getByText('2 members')).toBeVisible();
     // Members cannot add records, so there is no + button and the form says so.
     await openTab(page, 'Ledger');
-    await expect(page.locator('.fab')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /New record/ })).toHaveCount(0);
     await page.goto(`${classUrl}/charge`);
     await expect(page.getByText('Your role does not allow you to charge students.')).toBeVisible();
     await page.goto(classUrl);
@@ -129,7 +129,7 @@ test.describe.serial('a class from start to finish', () => {
     await newRecord(page, /^Charge students/);
     await page.getByLabel('Amount per student').fill('10');
     await page.getByLabel('Description').fill('OR handout');
-    await page.getByRole('button', { name: /^Course/ }).click();
+    await page.getByRole('button', { name: /^Course:/ }).click();
     await page.getByRole('dialog', { name: 'Charge by course' }).getByRole('button', { name: 'Operations Research' }).click();
     await expect(page.getByText('Does not take Operations Research')).toBeVisible();
     await page.getByRole('switch', { name: /Also record the pay-out now/ }).check();
@@ -199,7 +199,7 @@ test.describe.serial('a class from start to finish', () => {
 
   test('schedule: added by the Mayor, marked done by the student, counted for the class', async () => {
     await openTab(maya.page, 'Schedule');
-    await maya.page.locator('.fab').click();
+    await maya.page.getByRole('button', { name: /^\+ Add/ }).click();
     await maya.page.getByRole('radio', { name: 'Quiz' }).click();
     await maya.page.getByLabel('Title').fill('Quiz 1');
     await maya.page.getByLabel('Due date').fill(tomorrowKey());
@@ -209,7 +209,7 @@ test.describe.serial('a class from start to finish', () => {
 
     await openTab(stu.page, 'Home');
     await expect(stu.page.getByText('Coming up')).toBeVisible();
-    await stu.page.getByRole('button', { name: 'Mark "Quiz 1" as done' }).click();
+    await stu.page.getByRole('button', { name: 'Mark "Quiz 1" as done', exact: true }).click();
     await expectNotice(stu.page, 'Marked "Quiz 1" as done.');
 
     await maya.page.locator('.list-row.clickable', { hasText: 'Quiz 1' }).click();
@@ -226,7 +226,7 @@ test.describe.serial('a class from start to finish', () => {
   test('contents: add, open, edit and delete a link', async () => {
     const { page } = maya;
     await openTab(page, 'Contents');
-    await page.locator('.fab').click();
+    await page.getByRole('button', { name: /Add content/ }).click();
     await page.getByLabel('Title').fill('Syllabus');
     await page.getByLabel('Link').fill('drive.google.com/file/d/abc123/view');
     await expect(page.getByRole('radio', { name: 'File', exact: true })).toHaveAttribute('aria-checked', 'true');
@@ -266,7 +266,7 @@ test.describe.serial('a class from start to finish', () => {
     await maya.page.goBack();
 
     await openTab(stu.page, 'Ledger');
-    await expect(stu.page.locator('.fab')).toContainText('New record');
+    await expect(stu.page.getByRole('button', { name: /New record/ })).toBeVisible();
     await expect(stu.page.locator('.hero').first()).toContainText('Cash on hand');
   });
 
@@ -327,8 +327,8 @@ test.describe.serial('a class from start to finish', () => {
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expectNotice(page, 'Class settings saved.');
     await page.goBack();
-    await expect(page.locator('.topbar .title')).toHaveText('Test Class Renamed');
-    await expect(stu.page.locator('.topbar .title')).toHaveText('Test Class Renamed');
+    await expect(page.locator('.topbar .title')).toContainText('Test Class Renamed');
+    await expect(stu.page.locator('.topbar .title')).toContainText('Test Class Renamed');
     await expect(stu.page.getByRole('navigation', { name: 'Class sections' }).filter({ visible: true }).getByRole('button', { name: 'Contents' })).toHaveCount(0);
   });
 
@@ -380,7 +380,7 @@ test.describe.serial('a class from start to finish', () => {
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Make Mayor and leave' }).click();
     await expectNotice(page, 'You left Test Class Renamed.');
-    await expect(kim.page.getByText('You are Mayor')).toBeVisible();
+    await expect(kim.page.locator('.class-meta')).toContainText('Mayor');
     await expect(kim.page.getByText('1 member', { exact: false })).toBeVisible();
   });
 

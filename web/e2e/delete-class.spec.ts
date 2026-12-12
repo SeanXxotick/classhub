@@ -14,7 +14,7 @@ let classUrl = '';
 async function newRecord(page: Page, kind: RegExp, amount: string, field: RegExp, save: string) {
   await page.goto(classUrl);
   await openTab(page, 'Ledger');
-  await page.locator('.fab').click();
+  await page.getByRole('button', { name: /New record/ }).click();
   await page.getByRole('dialog', { name: 'New record' }).getByRole('button', { name: kind }).click();
   await page.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
   await page.getByRole('button', { name: field }).click();
@@ -39,17 +39,17 @@ test.describe.serial('deleting a class', () => {
 
   test('a class with a student who still has money in it', async () => {
     await signUp(dina.page, dina.first, dina.last, dina.email);
-    await dina.page.locator('.fab').click();
+    await dina.page.getByRole('button', { name: /Add a class/ }).first().click();
     await dina.page.getByRole('button', { name: /Create a class/ }).click();
     await dina.page.getByLabel('Class name').fill('Closing Class');
     await dina.page.getByRole('button', { name: 'Create class' }).click();
-    await expect(dina.page.getByText('You are Mayor')).toBeVisible();
+    await expect(dina.page.locator('.class-meta')).toContainText('Mayor');
     classUrl = new URL(dina.page.url()).pathname;
     const code = (await dina.page.locator('.invite-code').textContent())!.trim();
 
     await signUp(eli.page, eli.first, eli.last, eli.email, `/join/${code}`);
     await joinWithApproval(eli.page, dina.page, 'Closing Class', classUrl, 'Eli Cruz');
-    await expect(eli.page.getByText('You are Member')).toBeVisible();
+    await expect(eli.page.locator('.class-meta')).toContainText('Member');
     // Students do not see the delete button: Class settings is for officers.
     await eli.page.goto(`${classUrl}/settings`);
     await expect(eli.page.getByRole('button', { name: 'Delete class' })).toHaveCount(0);

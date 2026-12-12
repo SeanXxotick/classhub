@@ -40,7 +40,7 @@ test.describe.serial('red counts on the News switch', () => {
     await m.getByRole('button', { name: /Create a class/ }).click();
     await m.getByLabel('Class name').fill('News Class');
     await m.getByRole('button', { name: 'Create class' }).click();
-    await expect(m.getByText('You are Mayor')).toBeVisible();
+    await expect(m.locator('.class-meta')).toContainText('Mayor');
     classUrl = new URL(m.url()).pathname;
     const code = (await m.locator('.invite-code').textContent())!.trim();
     await signUp(student.page, student.first, student.last, student.email, `/join/${code}`);

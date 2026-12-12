@@ -16,6 +16,7 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
 
   // A claim: sent, then confirmed into a payment.
   await openTab(page, 'Ledger');
+  await page.getByRole('tab', { name: /^Claims/ }).click();
   await page.getByRole('button', { name: 'I paid' }).click();
   const claim = page.getByRole('dialog', { name: 'I paid' });
   await claim.getByLabel('Amount').fill('150');
@@ -25,14 +26,13 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
   await expect(page.getByText('Payment claims (1 waiting)')).toBeVisible();
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expectNotice(page, 'Payment of ₱150.00 from Nina Castro confirmed.');
-  await expect(page.locator('.hero').first().locator('.money-big')).toHaveText('₱150.00');
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.locator('.hero').first().locator('.money-big')).toHaveText('₱150.00');
 
-  // The statement shows the payment with the running balance.
-  await page.getByRole('button', { name: 'My statement' }).click();
-  const statement = page.getByRole('dialog', { name: 'Statement of Nina Castro' });
-  await expect(statement).toContainText('+₱150.00');
-  await statement.getByRole('button', { name: 'Close' }).click();
+  // The statement sub-tab shows the payment inline with the running balance.
+  await page.getByRole('tab', { name: 'Statement' }).click();
+  await expect(page.getByText('+₱150.00')).toBeVisible();
 
   // An announcement, pinned.
   await openTab(page, 'News');
@@ -47,19 +47,20 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
   await expect(page.getByText('Pinned', { exact: true })).toBeVisible();
   await expect(page.getByText('Seen by 1 of 1')).toBeVisible();
 
-  // A course, then a weekly meeting on every day so "Today" always has one, then no classes today.
+  // A course, then a weekly meeting on today, then no classes today.
   await page.goto(`${classUrl}/courses`);
   await page.getByLabel('New course').fill('Operations Research');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /Add course/ }).click();
   await expectNotice(page, 'Added Operations Research.');
-  await page.goto(`${classUrl}?tab=SCHEDULE`);
+  await page.goto(`${classUrl}?tab=SCHEDULE&view=timetable`);
   const today = new Date(Date.now() + 8 * 3600_000).getUTCDay();
   await page.getByRole('button', { name: 'Add meeting' }).click();
   const meeting = page.getByRole('dialog', { name: 'Add meeting' });
   await meeting.getByLabel('Day').selectOption(String(today));
   await meeting.getByLabel('Room (optional)').fill('Room 204');
-  await meeting.getByRole('button', { name: 'Save' }).click();
+  await meeting.getByRole('button', { name: 'Save', exact: true }).click();
   await expectNotice(page, 'Meeting saved.');
+  await page.getByRole('tab', { name: 'List' }).click();
   await expect(page.getByText('8:00 AM to 9:00 AM · Room 204')).toBeVisible();
 
   // Attendance: the Mayor marks themselves absent, and sees it under My attendance.
@@ -67,15 +68,17 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
   const sheet = page.getByRole('dialog', { name: 'Take attendance' });
   await expect(sheet.getByRole('radio', { name: /Operations Research Not taken yet/ })).toBeVisible();
   await sheet.getByRole('radiogroup', { name: 'Attendance of Nina Castro' }).getByRole('radio', { name: 'Absent' }).click();
-  await sheet.getByRole('button', { name: 'Save' }).click();
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   // Saving asks first, with who is absent.
   const confirmSave = page.getByRole('dialog', { name: 'Save attendance?' });
   await expect(confirmSave.getByText('Castro, Nina')).toBeVisible();
-  await confirmSave.getByRole('button', { name: 'Save' }).click();
-  await expectNotice(page, 'Attendance saved: 0 present, 0 late, 1 absent, 0 excused.');
+  await confirmSave.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectNotice(page, 'Attendance saved: 0 present, 1 absent.');
+  await expect(page.getByText('Attendance taken')).toBeVisible();
+  await page.getByRole('tab', { name: 'Attendance' }).click();
   await expect(page.getByText('Out of 1 meeting')).toBeVisible();
   await expect(page.getByText('1 absent').first()).toBeVisible();
-  await expect(page.getByText('Attendance taken')).toBeVisible();
+  await page.getByRole('tab', { name: 'Timetable' }).click();
 
   // Opened again, the meeting shows as taken; replacing it lists only the change, and Back keeps it as it was.
   await page.getByRole('button', { name: 'Take attendance' }).click();
@@ -106,7 +109,7 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
   await expect(confirmMark.getByText('1 of these already has attendance. It stays saved and still counts.')).toBeVisible();
   await confirmMark.getByRole('button', { name: 'Mark no classes' }).click();
   await expectNotice(page, 'Marked 1 class as no classes.');
-  await expect(page.getByText('1 class · Whole day')).toBeVisible();
+  await expect(page.getByText(/Whole day/)).toBeVisible();
   // Remove asks first; Cancel keeps it.
   await page.getByRole('button', { name: 'Remove' }).click();
   await page.getByRole('dialog', { name: 'Classes are back on?' }).getByRole('button', { name: 'Cancel' }).click();
@@ -130,18 +133,19 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
 
   // The History log has the attendance and No classes entries, and its filters narrow them down in Firestore.
   await page.goto(`${classUrl}/history`);
-  await expect(page.getByText(/^Took attendance for Operations Research/).first()).toBeVisible();
-  await expect(page.getByText(/^Removed the attendance for Operations Research/)).toBeVisible();
-  await expect(page.getByText(/^Marked No classes: .*whole day.*Reason: Holiday/)).toBeVisible();
+  await expect(page.getByText(/^Took attendance · Operations Research/).first()).toBeVisible();
+  await expect(page.getByText(/^Removed attendance · Operations Research/)).toBeVisible();
+  await expect(page.getByText(/^Marked no classes/)).toBeVisible();
+  await expect(page.getByText(/Whole day · Holiday/)).toBeVisible();
   await page.getByRole('button', { name: 'Money', exact: true }).click();
   await expect(page.getByText(/^Took attendance/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Attendance', exact: true }).click();
-  await expect(page.getByText(/^Marked No classes/)).toHaveCount(0);
-  await expect(page.getByText(/^Removed the attendance/)).toBeVisible();
+  await expect(page.getByText(/^Marked no classes/)).toHaveCount(0);
+  await expect(page.getByText(/^Removed attendance/)).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search the history log' }).fill('removed');
   await expect(page.getByText(/^Took attendance/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear' }).click();
-  await expect(page.getByText(/^Marked No classes/)).toBeVisible();
+  await expect(page.getByText(/^Marked no classes/)).toBeVisible();
 
   expect(realErrors(mayor.errors, mayor.failedRequests), mayor.failedRequests.join(', ')).toEqual([]);
   await mayor.context.close();

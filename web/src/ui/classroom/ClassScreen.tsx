@@ -128,27 +128,29 @@ function ClassSidebarPortal({
   };
 
   return createPortal(
-    <div className="accented ch-accented side-class-nav" style={{ '--accent': accent } as CSSProperties}>
-      <div className="side-label">Workspace</div>
-      {tabs.map((t) => {
-        const active = activeTab === t.id;
-        const n = active ? 0 : counts[t.id] ?? 0;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            className={'side-item' + (active ? ' active' : '')}
-            aria-current={active ? 'page' : undefined}
-            onClick={() => goTab(t.id)}
-          >
-            <Icon name={t.icon} size={18} />
-            <span className="grow">{t.label}</span>
-            {n > 0 && <span className="side-count">{countLabel(n)}</span>}
-          </button>
-        );
-      })}
+    <div className="accented ch-accented side-class-nav" style={{ '--accent': accent, '--ch-accent': accent } as CSSProperties}>
+      <nav className="side-nav-group" aria-label="Class sections">
+        <div className="side-label">Workspace</div>
+        {tabs.map((t) => {
+          const active = activeTab === t.id;
+          const n = active ? 0 : counts[t.id] ?? 0;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className={'side-item' + (active ? ' active' : '')}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => goTab(t.id)}
+            >
+              <Icon name={t.icon} size={18} />
+              <span className="grow">{t.label}</span>
+              {n > 0 && <span className="side-count">{countLabel(n)}</span>}
+            </button>
+          );
+        })}
+      </nav>
       {(canRoles || canSettings) && (
-        <>
+        <nav className="side-nav-group" aria-label="Manage class">
           <div className="side-label">Manage</div>
           {canSettings && (
             <button
@@ -192,7 +194,7 @@ function ClassSidebarPortal({
               <span className="grow">History log</span>
             </button>
           )}
-        </>
+        </nav>
       )}
     </div>,
     slot,
@@ -359,6 +361,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
             state={state}
             posts={posts}
             onSeeLedger={() => setTab('LEDGER')}
+            onSeeLedgerSettings={() => setParams({ tab: 'LEDGER', view: 'statement' }, { replace: true })}
             onSeeSchedule={() => setTab('SCHEDULE')}
             onSeeTimetable={() => setParams({ tab: 'SCHEDULE', view: 'timetable' }, { replace: true })}
             onSeeNews={() => setTab('NEWS')}
@@ -490,6 +493,7 @@ function HomeTab({
   state,
   posts,
   onSeeLedger,
+  onSeeLedgerSettings,
   onSeeSchedule,
   onSeeTimetable,
   onSeeNews,
@@ -498,6 +502,7 @@ function HomeTab({
   state: ClassState;
   posts: { id: string; title: string; body: string; pinned: boolean; courseId: string; createdByUid: string; createdByName?: string; createdAtMillis: number; shared?: boolean; linkedClasses?: Record<string, { tag: string }> }[];
   onSeeLedger: () => void;
+  onSeeLedgerSettings: () => void;
   onSeeSchedule: () => void;
   onSeeTimetable: () => void;
   onSeeNews: () => void;
@@ -538,7 +543,7 @@ function HomeTab({
     <div className="home-grid">
       <div className="stack home-col">
         <section className="card class-header home-order-1" aria-label={room.name}>
-          <Avatar photo={state.classPhoto} name={room.name} color="var(--primary)" size={56} circle={false} />
+          <Avatar photo={state.classPhoto} name={room.name} color="var(--accent, #0F766E)" size={56} circle={false} />
           <span className="grow ellipsis-box">
             <span className="class-name-row">
               <span className="class-name">{room.name}</span>
@@ -551,7 +556,7 @@ function HomeTab({
           </span>
         </section>
 
-        <SetupChecklist state={state} go={{ courses: () => navigate(`${base}/courses`), timetable: onSeeTimetable, ledger: onSeeLedger, invite: shareCode, news: onSeeNews }} />
+        <SetupChecklist state={state} go={{ courses: () => navigate(`${base}/courses`), timetable: onSeeTimetable, ledger: onSeeLedgerSettings, invite: shareCode, news: onSeeNews }} />
 
         {(canRoles || canCourses) && (
           <section className="home-section home-order-1 phone-only">

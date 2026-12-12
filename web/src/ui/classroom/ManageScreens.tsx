@@ -544,7 +544,7 @@ export function CoursesScreen() {
             <div className="courses-grid">
               {state.courses.map((course) => (
                 <button key={course.id} type="button" className="list-row" onClick={() => setEditing(course)}>
-                  <span className="avatar" aria-hidden style={{ width: 42, height: 42, borderRadius: 11, background: course.color || 'var(--primary)', color: course.color ? '#fff' : 'var(--on-primary)', fontSize: 14 }}>
+                  <span className="avatar" aria-hidden style={{ width: 42, height: 42, borderRadius: 11, background: course.color || 'var(--accent, #0F766E)', color: '#fff', fontSize: 14 }}>
                     {initialsOf(course.name)}
                   </span>
                   <span className="grow ellipsis-box">
@@ -696,7 +696,7 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
 
   // Preview the chosen accent on this screen before saving.
   return (
-    <div className="stack accented" style={{ '--accent': hexColor(accent) } as CSSProperties}>
+    <div className="stack accented ch-accented" style={{ '--accent': hexColor(accent), '--ch-accent': hexColor(accent) } as CSSProperties}>
       {photoInput}
       <div className="card stack">
         <div className="hero preview-hero row">

@@ -77,7 +77,7 @@ export function MySettingsScreen() {
             subtitle={<RoleChip name={roleName} color={state.myRole?.colorHex ?? '#6B768A'} />}
             trailing={
               room.ledgerEnabled !== false ? (
-                <button type="button" className="btn text" onClick={() => navigate(`${base}?tab=LEDGER`)}>
+                <button type="button" className="btn text" onClick={() => navigate(`${base}?tab=LEDGER&view=statement`)}>
                   My statement
                 </button>
               ) : undefined

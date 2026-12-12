@@ -51,12 +51,15 @@ export function ClassesScreen({ user }: { user: AppUser }) {
       <TopBar
         title="My classes"
         actions={
-          <>
+          <span className="topbar-actions-group">
+            <button type="button" className="btn solid small wide-only" onClick={() => setAdding(true)}>
+              + Add a class
+            </button>
             <InfoButton placement="header" />
             <Link className="btn text phone-only" to="/account">
               Account
             </Link>
-          </>
+          </span>
         }
       />
       <div className="page">
@@ -114,7 +117,7 @@ export function ClassesScreen({ user }: { user: AppUser }) {
           </div>
         )}
       </div>
-      <button className="btn solid fab" onClick={() => setAdding(true)}>
+      <button className="btn solid fab phone-only" onClick={() => setAdding(true)}>
         +&nbsp; Add a class
       </button>
       <InfoButton placement="corner" />

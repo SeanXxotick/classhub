@@ -27,7 +27,7 @@ async function createClass(user: User, name: string): Promise<{ url: string; cod
   await page.getByRole('button', { name: /Create a class/ }).click();
   await page.getByLabel('Class name').fill(name);
   await page.getByRole('button', { name: 'Create class' }).click();
-  await expect(page.getByText('You are Mayor')).toBeVisible();
+  await expect(page.locator('.class-meta')).toContainText('Mayor');
   const url = new URL(page.url()).pathname;
   const code = (await page.locator('.invite-code').textContent())!.trim();
   return { url, code };

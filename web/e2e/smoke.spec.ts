@@ -14,7 +14,7 @@ test('sign up, create a class and open every tab', async ({ browser }) => {
   await page.getByRole('button', { name: 'Create class' }).click();
 
   await expect(page.getByText('1 member')).toBeVisible();
-  await expect(page.getByText('You are Mayor')).toBeVisible();
+  await expect(page.locator('.class-meta')).toContainText('Mayor');
   for (const tab of ['Ledger', 'Schedule', 'Contents', 'Members', 'Home'] as const) {
     await openTab(page, tab);
   }

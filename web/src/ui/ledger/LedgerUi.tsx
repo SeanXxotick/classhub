@@ -357,9 +357,16 @@ export function LedgerSettingsCard({ state, onSave }: { state: ClassState; onSav
   const changed = visibility !== room.balanceVisibility || info.trim() !== room.paymentInfo;
   return (
     <>
-      <button type="button" className="btn outline" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>
-        Ledger settings
-      </button>
+      <div className="card stack" style={{ gap: 10 }}>
+        <div className="row" style={{ gap: 10 }}>
+          <span className="bold grow">Ledger settings</span>
+          <button type="button" className="btn outline small" onClick={() => setOpen(true)}>
+            Edit
+          </button>
+        </div>
+        <DetailLine label="Balances" value={VISIBILITY_LABELS[room.balanceVisibility]} width={110} />
+        <DetailLine label="How to pay" value={room.paymentInfo.trim() || <span className="muted">Not set yet</span>} width={110} />
+      </div>
       {open && (
         <Dialog
           title="Ledger settings"

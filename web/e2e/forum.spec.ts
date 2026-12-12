@@ -15,12 +15,12 @@ test('forum: an anonymous question, an answer, a reply, the best answer and a ta
   await m.getByRole('button', { name: /Create a class/ }).click();
   await m.getByLabel('Class name').fill('Forum Class');
   await m.getByRole('button', { name: 'Create class' }).click();
-  await expect(m.getByText('You are Mayor')).toBeVisible();
+  await expect(m.locator('.class-meta')).toContainText('Mayor');
   const classUrl = new URL(m.url()).pathname;
   const code = (await m.locator('.invite-code').textContent())!.trim();
-  await m.getByRole('button', { name: 'Courses (0)' }).click();
+  await m.getByRole('button', { name: /Courses/ }).first().click();
   await m.getByLabel('New course').fill('Operations Research');
-  await m.getByRole('button', { name: 'Add', exact: true }).click();
+  await m.getByRole('button', { name: /Add course/ }).click();
   await expectNotice(m, 'Added Operations Research.');
 
   await signUp(s, stu.first, stu.last, stu.email, `/join/${code}`);
@@ -43,8 +43,9 @@ test('forum: an anonymous question, an answer, a reply, the best answer and a ta
   // The Mayor sees the question with a red count, and who asked (officers only).
   await m.goto(classUrl);
   await openTab(m, 'News');
-  await expect(m.getByRole('button', { name: /Forum\s*1/ })).toBeVisible();
-  await m.getByRole('button', { name: /Forum/ }).click();
+  const newsSwitch = m.getByRole('group', { name: 'News' });
+  await expect(newsSwitch.getByRole('button', { name: /Forum\s*1/ })).toBeVisible();
+  await newsSwitch.getByRole('button', { name: /^Forum/ }).click();
   await m.getByRole('button', { name: /Is the OR long quiz open notes\?/ }).click();
   await expect(m.getByText('Posted by Lea Garcia. Only officers see this.')).toBeVisible();
   await m.getByLabel('Your answer').fill('Open notes, but no laptops.');
@@ -64,9 +65,9 @@ test('forum: an anonymous question, an answer, a reply, the best answer and a ta
   await expect(s.getByText('✓ Best answer · Picked by the asker')).toBeVisible();
 
   // The reply under the Mayor's answer counts for the Mayor, and marks the question.
-  await m.getByRole('button', { name: 'Announcements' }).click();
-  await expect(m.getByRole('button', { name: /Forum\s*1/ })).toBeVisible();
-  await m.getByRole('button', { name: /Forum/ }).click();
+  await newsSwitch.getByRole('button', { name: 'Announcements' }).click();
+  await expect(newsSwitch.getByRole('button', { name: /Forum\s*1/ })).toBeVisible();
+  await newsSwitch.getByRole('button', { name: /^Forum/ }).click();
   await expect(m.locator('.forum-card').getByText('New answers')).toBeVisible();
 
   // The list says Answered, and the Mayor tops the helpers.

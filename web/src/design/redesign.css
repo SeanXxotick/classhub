@@ -23,6 +23,27 @@
   -webkit-font-smoothing: antialiased;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #090b0f;
+    --surface: #11141b;
+    --surface-variant: #171b24;
+    --surface-elevated: #161b26;
+    --on-surface: #f1f5f9;
+    --muted: #8b96a9;
+    --outline: rgba(255, 255, 255, 0.11);
+    --card-border: rgba(255, 255, 255, 0.075);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --inner-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --primary-container: color-mix(in srgb, var(--primary) 16%, transparent);
+    --hero: linear-gradient(155deg, color-mix(in srgb, var(--primary) 18%, var(--surface)) 0%, var(--surface) 74%);
+    --scrim: rgba(0, 0, 0, 0.68);
+  }
+  :root:not([data-theme='light']) .accented {
+    --primary-container: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 16%, transparent);
+  }
+}
+
 :root[data-theme='dark'] {
   --bg: #090b0f;
   --surface: #11141b;
@@ -40,7 +61,7 @@
 }
 
 :root[data-theme='dark'] .accented {
-  --primary-container: color-mix(in srgb, var(--accent) 16%, transparent);
+  --primary-container: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 16%, transparent);
 }
 
 body {
@@ -198,11 +219,15 @@ body {
   box-shadow: var(--shadow), var(--inner-sheen);
 }
 .card.hero,
-.ch-card.ch-hero {
-  background: linear-gradient(155deg, color-mix(in srgb, var(--accent, var(--brand)) 18%, var(--surface)) 0%, var(--surface) 74%);
+.ch-card.ch-hero,
+.hero.preview-hero {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 18%, var(--surface)) 0%, var(--surface) 74%);
   color: var(--on-surface);
-  border: 1px solid color-mix(in srgb, var(--accent, var(--brand)) 32%, var(--card-border));
+  border: 1px solid color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 32%, var(--card-border));
   box-shadow: var(--shadow), var(--inner-sheen);
+}
+.hero.preview-hero .soft {
+  color: var(--muted);
 }
 .card.hero.owes,
 .ch-card.ch-hero.ch-owes {
@@ -321,7 +346,7 @@ body {
 }
 .btn.solid,
 .ch-btn.ch-solid {
-  background: var(--accent, var(--brand));
+  background: var(--accent, var(--ch-accent, var(--brand)));
   color: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
@@ -362,7 +387,7 @@ body {
 .btn.fab,
 .ch-fab {
   border-radius: 14px;
-  background: var(--accent, var(--brand));
+  background: var(--accent, var(--ch-accent, var(--brand)));
   color: #ffffff;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
@@ -386,7 +411,7 @@ body {
 .ch-chip.ch-selected {
   background: var(--ch-primary-soft);
   color: var(--ch-primary-text);
-  border-color: color-mix(in srgb, var(--accent, var(--brand)) 34%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 34%, transparent);
   font-weight: 600;
 }
 
@@ -566,7 +591,7 @@ button.list-row:hover {
 .home-news-pin {
   background: var(--ch-primary-soft);
   color: var(--ch-primary-text);
-  border: 1px solid color-mix(in srgb, var(--accent, var(--brand)) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 28%, transparent);
 }
 
 /* ---------------- Desktop Sidebar Class Navigation ---------------- */
@@ -684,6 +709,11 @@ button.list-row:hover {
   padding-top: 8px;
   border-top: 1px solid var(--card-border);
 }
+.side-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .side-class-nav .side-item svg {
   color: var(--muted);
   flex: none;
@@ -730,6 +760,11 @@ button.list-row:hover {
 .classes-grid {
   gap: 12px;
 }
+@media (min-width: 720px) {
+  .classes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .class-tile {
   text-decoration: none;
   color: inherit;
@@ -770,13 +805,13 @@ button.list-row:hover {
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .poll-opt.chosen {
-  border-color: color-mix(in srgb, var(--accent, var(--brand)) 55%, var(--outline));
+  border-color: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 55%, var(--outline));
 }
 .poll-bar {
   background: color-mix(in srgb, var(--on-surface) 7%, transparent);
 }
 .poll-opt.chosen .poll-bar {
-  background: color-mix(in srgb, var(--accent, var(--brand)) 20%, transparent);
+  background: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 20%, transparent);
 }
 .vote-bar {
   gap: 6px;
@@ -859,14 +894,23 @@ button.list-row:hover {
   background: var(--surface-variant);
   border: 1px solid var(--outline);
 }
+.switch::after,
+.ch-switch::after {
+  background: color-mix(in srgb, var(--on-surface) 58%, var(--surface));
+}
 .switch:checked,
 .ch-switch:checked {
-  background: var(--accent, var(--brand));
+  background: var(--accent, var(--ch-accent, var(--brand)));
   border-color: transparent;
 }
 .switch:checked::after,
 .ch-switch:checked::after {
   background: #ffffff;
+}
+.switch:disabled,
+.ch-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .balance-strip {
   padding: 12px 16px;
@@ -887,7 +931,7 @@ button.list-row:hover {
 }
 .day.selected {
   background: var(--ch-primary-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, var(--brand)) 35%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 35%, transparent);
 }
 .day.selected .num {
   color: var(--ch-primary-text);
@@ -902,8 +946,8 @@ button.list-row:hover {
   transition: border-color 0.14s ease;
 }
 .grp-slot.mine {
-  border-color: color-mix(in srgb, var(--accent, var(--brand)) 42%, var(--card-border));
-  background: color-mix(in srgb, var(--accent, var(--brand)) 6%, var(--surface-variant));
+  border-color: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 42%, var(--card-border));
+  background: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 6%, var(--surface-variant));
 }
 .grp-chip {
   border-radius: 10px;
@@ -911,7 +955,7 @@ button.list-row:hover {
   background: var(--surface);
 }
 .grp-chip.me {
-  border-color: color-mix(in srgb, var(--accent, var(--brand)) 42%, var(--card-border));
+  border-color: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 42%, var(--card-border));
   background: var(--ch-primary-soft);
 }
 .grp-linked-strip {
@@ -982,8 +1026,8 @@ button.list-row:hover {
 }
 .sw-total-input:focus {
   outline: none;
-  border-color: var(--accent, var(--primary));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--primary)) 22%, transparent);
+  border-color: var(--accent, var(--ch-accent, var(--primary)));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--ch-accent, var(--primary))) 22%, transparent);
 }
 .sw-total-err {
   color: var(--ch-danger);
@@ -998,7 +1042,18 @@ button.list-row:hover {
   font-weight: 600;
 }
 .sw-row.final:not(.current) {
-  border-color: color-mix(in srgb, var(--accent, var(--primary)) 32%, var(--outline));
+  border-color: color-mix(in srgb, var(--accent, var(--ch-accent, var(--primary))) 32%, var(--outline));
+}
+
+/* ---------------- Snackbar Toast ---------------- */
+.snackbar {
+  background: #1a1f2c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+.snackbar button {
+  color: color-mix(in srgb, var(--accent, var(--ch-accent, #5ec4b6)) 62%, #ffffff);
 }
 
 /* ---------------- Selection & Subtle Scrollbars ---------------- */

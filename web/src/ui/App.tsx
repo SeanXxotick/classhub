@@ -107,6 +107,10 @@ function Sidebar({ user }: { user: AppUser }) {
   const itemClass = ({ isActive }: { isActive: boolean }) => 'side-item' + (isActive ? ' active' : '');
 
   useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     if (!menuOpen) return;
     const onPointer = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) setMenuOpen(false);
@@ -135,7 +139,7 @@ function Sidebar({ user }: { user: AppUser }) {
         <button
           type="button"
           className={'class-switcher-btn' + (menuOpen ? ' open' : '')}
-          aria-haspopup="listbox"
+          aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
         >
@@ -160,9 +164,10 @@ function Sidebar({ user }: { user: AppUser }) {
         </button>
 
         {menuOpen && (
-          <div className="class-dropdown-menu" role="listbox" aria-label="Switch class">
+          <div className="class-dropdown-menu" role="menu" aria-label="Switch class">
             <button
               type="button"
+              role="menuitem"
               className={'class-dropdown-item' + (pathname === '/' ? ' active' : '')}
               onClick={() => (setMenuOpen(false), navigate('/'))}
             >
@@ -172,7 +177,7 @@ function Sidebar({ user }: { user: AppUser }) {
               <span className="grow ellipsis">All classes</span>
               {pathname === '/' && <DesignIcon name="check" size={15} className="class-dropdown-check" />}
             </button>
-            {classes && classes.length > 0 && <div className="class-dropdown-sep" />}
+            {classes && classes.length > 0 && <div className="class-dropdown-sep" role="separator" />}
             <div className="class-dropdown-list">
               {classes === null ? (
                 <div className="small muted" style={{ padding: '8px 10px' }}>Loading…</div>
@@ -186,23 +191,24 @@ function Sidebar({ user }: { user: AppUser }) {
                     <button
                       key={m.classId}
                       type="button"
-                      role="option"
-                      aria-selected={isCurrent}
+                      role="menuitemradio"
+                      aria-checked={isCurrent}
                       className={'class-dropdown-item' + (isCurrent ? ' active' : '')}
                       title={m.className}
                       onClick={() => (setMenuOpen(false), navigate(`/class/${m.classId}`))}
                     >
                       <Avatar photo={photos.get(m.classId)} name={m.className} color={c} size={26} circle={false} />
                       <span className="grow ellipsis">{m.className}</span>
-                      {isCurrent && <DesignIcon name="check" size={15} className="class-dropdown-check" />}
+                      {isCurrent && <DesignIcon name="check" size={15} className="class-dropdown-check" style={{ color: c }} />}
                     </button>
                   );
                 })
               )}
             </div>
-            <div className="class-dropdown-sep" />
+            <div className="class-dropdown-sep" role="separator" />
             <button
               type="button"
+              role="menuitem"
               className="class-dropdown-item"
               onClick={() => (setMenuOpen(false), setAdding(true))}
             >
