@@ -8,6 +8,7 @@ import { AuthScreen, ChangePasswordScreen } from './auth/AuthScreens';
 import { AddClassDialog, ClassesScreen, CreateClassScreen, JoinClassScreen, ShareScreen, useMyClasses } from './classes/ClassesScreens';
 import { ClassRoute } from './classroom/ClassScreen';
 import { Avatar, Loading, hexColor, useBack } from './common';
+import { Icon as DesignIcon } from '../design';
 import { Logo } from './Logo';
 import { myAccent, useSettingsVersion } from './settings';
 import { UpdateBanner } from './UpdateBanner';
@@ -107,6 +108,7 @@ function Sidebar({ user }: { user: AppUser }) {
         ClassHub
       </NavLink>
       <NavLink to="/" end className={itemClass}>
+        <DesignIcon name="home" size={17} />
         <span className="grow">My classes</span>
       </NavLink>
       <div className="side-label">Classes</div>

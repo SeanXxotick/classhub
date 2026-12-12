@@ -306,17 +306,26 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
   }
   if (tab === 'CONTENTS' && state.can('CONTENTS_MANAGE')) fab = { label: 'Add content', onClick: () => navigate(`${base}/content/new`) };
 
+  const activeTabMeta = tabs.find((t) => t.id === tab);
   return (
     <>
       <TopBar
         title={room?.name ?? ''}
+        subtitle={activeTabMeta && activeTabMeta.id !== 'HOME' ? activeTabMeta.label : undefined}
         back={() => navigate('/')}
         backLabel="Classes"
         actions={
           room && (
-            <button className="icon-btn" title="My settings for this class" aria-label="My settings for this class" onClick={() => navigate(`${base}/mine`)}>
-              <Icon name="ic_my_settings" />
-            </button>
+            <span className="topbar-actions-group">
+              {fab && (
+                <button type="button" className="btn solid small wide-only" onClick={fab.onClick}>
+                  + {fab.label}
+                </button>
+              )}
+              <button className="icon-btn" title="My settings for this class" aria-label="My settings for this class" onClick={() => navigate(`${base}/mine`)}>
+                <Icon name="ic_my_settings" />
+              </button>
+            </span>
           )
         }
       />
@@ -423,7 +432,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
       </div>
 
       {fab && (
-        <button className={'btn solid fab' + (compactFab ? ' compact' : '')} aria-label={compactFab ? fab.label : undefined} onClick={fab.onClick}>
+        <button className={'btn solid fab phone-only' + (compactFab ? ' compact' : '')} aria-label={compactFab ? fab.label : undefined} onClick={fab.onClick}>
           <span className="fab-plus" aria-hidden>
             +
           </span>

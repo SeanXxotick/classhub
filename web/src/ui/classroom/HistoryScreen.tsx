@@ -127,7 +127,7 @@ export function HistoryScreen() {
   }
 
   return (
-    <SubPage title="History log">
+    <SubPage title="History log" wide>
       {!allowed ? (
         <NoAccess what="see the history log" />
       ) : (

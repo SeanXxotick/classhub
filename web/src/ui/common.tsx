@@ -175,7 +175,7 @@ export function Loading() {
   );
 }
 
-export function TopBar({ title, back, backLabel = 'Back', actions }: { title: ReactNode; back?: () => void; backLabel?: string; actions?: ReactNode }) {
+export function TopBar({ title, subtitle, back, backLabel = 'Back', actions }: { title: ReactNode; subtitle?: string; back?: () => void; backLabel?: string; actions?: ReactNode }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -184,7 +184,10 @@ export function TopBar({ title, back, backLabel = 'Back', actions }: { title: Re
             ‹ {backLabel}
           </button>
         )}
-        <h1 className="title">{title}</h1>
+        <h1 className="title topbar-heading">
+          <span className="ellipsis">{title}</span>
+          {subtitle && <span className="topbar-crumb wide-only">/ {subtitle}</span>}
+        </h1>
         {actions}
       </div>
       <ConnectionStrip />
