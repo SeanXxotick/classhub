@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
 import { newScheduleItem, SCHEDULE_KINDS, type ClassRoom, type ContentFile, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
 import { Icon as DesignIcon, type IconName } from '../../design/Icon';
+import { isSkippedWeekDate } from '../../domain/classWeek';
 import { ScheduleIcons } from '../../domain/iconStyles';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { SCHEDULE_FILTERS, ScheduleForms, ScheduleView, type ScheduleFilter } from '../../domain/scheduleView';
@@ -227,7 +228,10 @@ export function ScheduleTab({
     () => (courseFilter === '*' ? state.schedule : state.schedule.filter((i) => (courseFilter === '' ? !i.courseId : i.courseId === courseFilter))),
     [state.schedule, courseFilter],
   );
+  const skippedWeeks = state.room?.skippedWeeks;
   const week = ScheduleView.weekOf(anchor);
+  const weekHasBreak = week.some((d) => isSkippedWeekDate(d, skippedWeeks));
+  const selectedIsBreak = !!selectedDay && isSkippedWeekDate(selectedDay, skippedWeeks);
   const dotsByDay = useMemo(() => courseDotsByDay(byCourse, state.myDone, state.courses), [byCourse, state.myDone, state.courses]);
   const shown = selectedDay ? ScheduleView.onDay(byCourse, selectedDay) : ScheduleView.filter(byCourse, filter, now, state.myDone);
   const overdueCount = ScheduleView.filter(byCourse, 'OVERDUE', now, state.myDone).length;
@@ -253,7 +257,7 @@ export function ScheduleTab({
     <div className="split">
       <div className="card week-card">
         {/* Wide screens have room beside the list, so they show the whole month; phones keep the week strip. */}
-        <InlineMonth todayKey={todayKey} selectedDay={selectedDay} dotsByDay={dotsByDay} onSelectDay={onSelectDay} />
+        <InlineMonth todayKey={todayKey} selectedDay={selectedDay} dotsByDay={dotsByDay} skippedWeeks={skippedWeeks} onSelectDay={onSelectDay} />
         <div className="row cal-narrow">
           <button type="button" className="btn text" aria-label="Previous week" onClick={() => setAnchor(plusDays(anchor, -7))}>
             ‹
@@ -265,16 +269,24 @@ export function ScheduleTab({
             ›
           </button>
         </div>
+        {weekHasBreak && (
+          <div className="cal-break-bar cal-narrow">
+            <span className="cal-break-dot" aria-hidden />
+            <span>Break week</span>
+          </div>
+        )}
         <div className="week cal-narrow">
           {week.map((day) => {
             const selected = day === selectedDay;
+            const onBreak = isSkippedWeekDate(day, skippedWeeks);
             return (
               <button
                 key={day}
                 type="button"
-                className={'day' + (selected ? ' selected' : '') + (day === todayKey ? ' today' : '')}
+                className={'day' + (onBreak ? ' break-day' : '') + (selected ? ' selected' : '') + (day === todayKey ? ' today' : '')}
                 aria-pressed={selected}
-                aria-label={longDay(day)}
+                aria-label={onBreak ? `${longDay(day)}, break week` : longDay(day)}
+                title={onBreak ? 'Break week' : undefined}
                 onClick={() => onSelectDay(selected ? null : day)}
               >
                 <span className="tiny muted">{weekdayShort(weekday(day))}</span>
@@ -289,7 +301,10 @@ export function ScheduleTab({
       <div className="stack">
         {selectedDay ? (
           <div className="row">
-            <span className="semibold grow">Due {longDay(selectedDay)}</span>
+            <span className="semibold grow row" style={{ gap: 8 }}>
+              <span>Due {longDay(selectedDay)}</span>
+              {selectedIsBreak && <span className="cal-break-chip">Break</span>}
+            </span>
             <button type="button" className="btn text" onClick={() => onSelectDay(null)}>
               Show all
             </button>
@@ -338,6 +353,7 @@ export function ScheduleTab({
           todayKey={todayKey}
           selectedDay={selectedDay}
           dotsByDay={dotsByDay}
+          skippedWeeks={skippedWeeks}
           onPickDay={(day) => (setShowMonth(false), setAnchor(day), onSelectDay(day))}
           onToday={() => (setShowMonth(false), setAnchor(todayKey), onSelectDay(null))}
           onDismiss={() => setShowMonth(false)}
@@ -361,7 +377,19 @@ export function ScheduleTab({
 }
 
 /** The month shown in place on wide screens. Tapping a day filters the list to it; tapping it again shows all. */
-function InlineMonth({ todayKey, selectedDay, dotsByDay, onSelectDay }: { todayKey: DayKey; selectedDay: DayKey | null; dotsByDay: Map<DayKey, string[]>; onSelectDay: (day: DayKey | null) => void }) {
+function InlineMonth({
+  todayKey,
+  selectedDay,
+  dotsByDay,
+  skippedWeeks,
+  onSelectDay,
+}: {
+  todayKey: DayKey;
+  selectedDay: DayKey | null;
+  dotsByDay: Map<DayKey, string[]>;
+  skippedWeeks?: readonly string[] | null;
+  onSelectDay: (day: DayKey | null) => void;
+}) {
   const startParts = parseDay(selectedDay ?? todayKey);
   const [ym, setYm] = useState({ year: startParts.year, month: startParts.month });
   const shift = (by: number) => {
@@ -370,6 +398,8 @@ function InlineMonth({ todayKey, selectedDay, dotsByDay, onSelectDay }: { todayK
   };
   const today = parseDay(todayKey);
   const onThisMonth = ym.year === today.year && ym.month === today.month;
+  const grid = ScheduleView.monthGrid(ym.year, ym.month);
+  const monthHasBreak = grid.some((d) => d !== null && isSkippedWeekDate(d, skippedWeeks));
   return (
     <div className="cal-wide">
       <div className="row">
@@ -389,24 +419,34 @@ function InlineMonth({ todayKey, selectedDay, dotsByDay, onSelectDay }: { todayK
             {weekdayShort(weekday(d))}
           </span>
         ))}
-        {ScheduleView.monthGrid(ym.year, ym.month).map((day, i) =>
+        {grid.map((day, i) =>
           day === null ? (
             <span key={`b${i}`} className="day blank" />
-          ) : (
-            <button
-              key={day}
-              type="button"
-              className={'day small-day' + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
-              aria-pressed={day === selectedDay}
-              aria-label={longDay(day)}
-              onClick={() => onSelectDay(day === selectedDay ? null : day)}
-            >
-              <span className="num">{parseDay(day).day}</span>
-              <DayDots colors={dotsByDay.get(day) ?? []} />
-            </button>
-          ),
+          ) : (() => {
+            const onBreak = isSkippedWeekDate(day, skippedWeeks);
+            return (
+              <button
+                key={day}
+                type="button"
+                className={'day small-day' + (onBreak ? ' break-day' : '') + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
+                aria-pressed={day === selectedDay}
+                aria-label={onBreak ? `${longDay(day)}, break week` : longDay(day)}
+                title={onBreak ? 'Break week' : undefined}
+                onClick={() => onSelectDay(day === selectedDay ? null : day)}
+              >
+                <span className="num">{parseDay(day).day}</span>
+                <DayDots colors={dotsByDay.get(day) ?? []} />
+              </button>
+            );
+          })(),
         )}
       </div>
+      {monthHasBreak && (
+        <div className="cal-break-legend">
+          <span className="cal-break-swatch" aria-hidden />
+          <span>Break week</span>
+        </div>
+      )}
       {(!onThisMonth || selectedDay) && (
         <div className="row" style={{ justifyContent: 'center' }}>
           <button type="button" className="btn text" onClick={() => (setYm({ year: today.year, month: today.month }), onSelectDay(null))}>
@@ -427,6 +467,7 @@ function MonthCalendarDialog({
   todayKey,
   selectedDay,
   dotsByDay,
+  skippedWeeks,
   onPickDay,
   onToday,
   onDismiss,
@@ -435,6 +476,7 @@ function MonthCalendarDialog({
   todayKey: DayKey;
   selectedDay: DayKey | null;
   dotsByDay: Map<DayKey, string[]>;
+  skippedWeeks?: readonly string[] | null;
   onPickDay: (day: DayKey) => void;
   onToday: () => void;
   onDismiss: () => void;
@@ -446,6 +488,7 @@ function MonthCalendarDialog({
     setYm({ year: Math.floor(index / 12), month: (index % 12) + 1 });
   };
   const grid = ScheduleView.monthGrid(ym.year, ym.month);
+  const monthHasBreak = grid.some((d) => d !== null && isSkippedWeekDate(d, skippedWeeks));
   return (
     <Dialog
       title={
@@ -482,20 +525,30 @@ function MonthCalendarDialog({
         {grid.map((day, i) =>
           day === null ? (
             <span key={`b${i}`} className="day blank" />
-          ) : (
-            <button
-              key={day}
-              type="button"
-              className={'day small-day' + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
-              aria-label={longDay(day)}
-              onClick={() => onPickDay(day)}
-            >
-              <span className="num">{parseDay(day).day}</span>
-              <DayDots colors={dotsByDay.get(day) ?? []} />
-            </button>
-          ),
+          ) : (() => {
+            const onBreak = isSkippedWeekDate(day, skippedWeeks);
+            return (
+              <button
+                key={day}
+                type="button"
+                className={'day small-day' + (onBreak ? ' break-day' : '') + (day === selectedDay ? ' selected' : '') + (day === todayKey ? ' today' : '')}
+                aria-label={onBreak ? `${longDay(day)}, break week` : longDay(day)}
+                title={onBreak ? 'Break week' : undefined}
+                onClick={() => onPickDay(day)}
+              >
+                <span className="num">{parseDay(day).day}</span>
+                <DayDots colors={dotsByDay.get(day) ?? []} />
+              </button>
+            );
+          })(),
         )}
       </div>
+      {monthHasBreak && (
+        <div className="cal-break-legend">
+          <span className="cal-break-swatch" aria-hidden />
+          <span>Break week</span>
+        </div>
+      )}
     </Dialog>
   );
 }
