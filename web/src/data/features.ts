@@ -1,5 +1,6 @@
 import { queueNotice } from './notify';
 import { collection, deleteDoc, deleteField, doc, getDocs, increment, query, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { isSkippedWeekDate } from '../domain/classWeek';
 import { Ledger } from '../domain/ledger';
 import { nowMillis, newId } from './dataEnv';
 import { UserError } from './errors';
@@ -533,16 +534,25 @@ export function clockText(minutes: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** A day's meetings in time order, each with the mark that cancels it (if any). */
-export function meetingsOn(meetings: Meeting[], marks: NoClassMark[], millis: number): { meeting: Meeting; cancelled: NoClassMark | null }[] {
+/** A day's meetings in time order, each with the mark that cancels it (including skipped break weeks for regular classes). */
+export function meetingsOn(
+  meetings: Meeting[],
+  marks: NoClassMark[],
+  millis: number,
+  skippedWeeks?: readonly string[] | null,
+): { meeting: Meeting; cancelled: NoClassMark | null }[] {
   const { dateKey, dayOfWeek } = manilaDay(millis);
   const today = marks.filter((k) => k.dateKey === dateKey);
+  const onBreak = isSkippedWeekDate(dateKey, skippedWeeks);
+  const breakMark: NoClassMark | null = onBreak ? { id: 'break', dateKey, courseId: '', reason: 'Break week', createdByUid: '' } : null;
   return meetings
     .filter((m) => meetingOccursOn(m, dateKey, dayOfWeek))
     .sort((a, b) => a.startMinutes - b.startMinutes)
     .map((meeting) => ({
       meeting,
-      cancelled: today.find((k) => !k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId)) ?? null,
+      cancelled:
+        today.find((k) => !k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId)) ??
+        (!isOneTimeMeeting(meeting) ? breakMark : null),
     }));
 }
 

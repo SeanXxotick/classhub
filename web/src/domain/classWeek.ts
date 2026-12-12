@@ -37,6 +37,14 @@ export function normalizeSkippedWeeks(skipped?: readonly string[] | null): strin
   return [...set].sort();
 }
 
+/** True when dateKey falls inside any calendar week listed in skippedWeeks. */
+export function isSkippedWeekDate(dateKey: string, skippedWeeks?: readonly string[] | null): boolean {
+  if (!skippedWeeks || skippedWeeks.length === 0) return false;
+  const mon = mondayKey(dateKey);
+  if (!mon) return false;
+  return normalizeSkippedWeeks(skippedWeeks).includes(mon);
+}
+
 export interface ClassWeekInfo {
   /** 1-based school week number, or null when the target week is marked skipped (on break). */
   week: number | null;

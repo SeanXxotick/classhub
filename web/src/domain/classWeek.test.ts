@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classWeekInfo, classWeekNumber, earliestAttendanceDate, mondayKey, normalizeSkippedWeeks, schoolWeekEntries } from './classWeek';
+import { classWeekInfo, classWeekNumber, earliestAttendanceDate, isSkippedWeekDate, mondayKey, normalizeSkippedWeeks, schoolWeekEntries } from './classWeek';
 
 describe('mondayKey', () => {
   it('returns the Monday of any day in a Mon-Sun week', () => {
@@ -44,6 +44,9 @@ describe('classWeekNumber and skipped weeks', () => {
   it('normalizes mid-week dates, deduplicates, and ignores weeks before Week 1', () => {
     expect(normalizeSkippedWeeks(['2026-12-23', '2026-12-21', 'bad', '2026-12-30'])).toEqual(['2026-12-21', '2026-12-28']);
     expect(classWeekNumber('2026-11-16', '2026-11-23', ['2026-11-09'])).toBe(2);
+    expect(isSkippedWeekDate('2026-12-24', ['2026-12-21', '2026-12-28'])).toBe(true);
+    expect(isSkippedWeekDate('2027-01-03', ['2026-12-21', '2026-12-28'])).toBe(true);
+    expect(isSkippedWeekDate('2027-01-04', ['2026-12-21', '2026-12-28'])).toBe(false);
   });
 
   it('builds sequential school week entries with live numbering around skipped weeks', () => {

@@ -57,7 +57,7 @@ import {
   type NoClassMark,
 } from '../../data/features';
 import { meetingPhase, overlappingMeetings, type MeetingPhase } from '../../domain/meetingPhase';
-import { classWeekInfo, earliestAttendanceDate, normalizeSkippedWeeks, schoolWeekEntries, type ClassWeekInfo } from '../../domain/classWeek';
+import { classWeekInfo, earliestAttendanceDate, isSkippedWeekDate, normalizeSkippedWeeks, schoolWeekEntries, type ClassWeekInfo } from '../../domain/classWeek';
 import { Ledger } from '../../domain/ledger';
 import { ROLE_MEMBER, byLastName, listName } from '../../data/models';
 import { formatMoney, parsePesos } from '../../domain/money';
@@ -1552,7 +1552,7 @@ export function TodayCard({ state }: { state: ClassState }) {
     <Section title="Classes">
       <Card flush>
         {days.map(([label, at]) => {
-          const list = meetingsOn(meetings, marks, at).filter((x) => mine(x.meeting));
+          const list = meetingsOn(meetings, marks, at, state.room?.skippedWeeks).filter((x) => mine(x.meeting));
           return (
             <div key={label}>
               <DayHeader>{label}</DayHeader>
@@ -1584,12 +1584,12 @@ const HOUR_PX = 64;
 const DAY_MS = 86_400_000;
 
 /** The mark that cancels this meeting the next time it happens (today counts), if any. */
-function nextCancelled(meeting: Meeting, meetings: Meeting[], marks: NoClassMark[], now: number): NoClassMark | null {
+function nextCancelled(meeting: Meeting, meetings: Meeting[], marks: NoClassMark[], now: number, skippedWeeks?: readonly string[] | null): NoClassMark | null {
   if (isOneTimeMeeting(meeting) && meeting.dateKey) {
     return marks.find((k) => k.dateKey === meeting.dateKey && (!k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId))) ?? null;
   }
   const ahead = (meeting.dayOfWeek - manilaDay(now).dayOfWeek + 7) % 7;
-  return meetingsOn(meetings, marks, now + ahead * DAY_MS).find((x) => x.meeting.id === meeting.id)?.cancelled ?? null;
+  return meetingsOn(meetings, marks, now + ahead * DAY_MS, skippedWeeks).find((x) => x.meeting.id === meeting.id)?.cancelled ?? null;
 }
 
 /** The whole week as a grid: a column per day that has meetings, time down the side, a block per meeting in its course colour. */
@@ -1630,7 +1630,7 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
                 ? (m.title?.trim() ? `${courseName ?? 'Course'} · ${m.title.trim()}` : courseName ?? 'Course')
                 : m.title?.trim() || 'One-time meeting';
               const shortLabel = courseName ? courseShortName(courseName) : courseShortName(name);
-              const cancelled = nextCancelled(m, meetings, marks, now);
+              const cancelled = nextCancelled(m, meetings, marks, now, state.room?.skippedWeeks);
               const other = !state.takes(m.courseId);
               const dateTag = oneTime && m.dateKey ? shortMonthDay(m.dateKey) : '';
               // A long course name wraps over the lines left after the badge, time, room and instructor, so those are never pushed out.
@@ -1910,7 +1910,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
       ),
   );
   const [removing, setRemoving] = useState<NoClassMark[] | null>(null);
-  const viewingCancelled = viewing ? nextCancelled(viewing, meetings, marks, now) : null;
+  const viewingCancelled = viewing ? nextCancelled(viewing, meetings, marks, now, state.room?.skippedWeeks) : null;
   const { actions } = useClass();
   const [saving, setSaving] = useState(false);
   // Anyone can save the full week as a picture, with the meetings they see.
@@ -1977,7 +1977,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
         <Card flush>
           {!fullWeek &&
             soon.map(([label, millis]) => {
-              const list = meetingsOn(meetings, marks, millis);
+              const list = meetingsOn(meetings, marks, millis, state.room?.skippedWeeks);
               return (
                 <div key={label}>
                   <DayHeader>{label}</DayHeader>
@@ -2415,6 +2415,8 @@ const NO_CLASS_REASONS = ['Holiday', 'Class suspension', 'Instructor not availab
 function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetings: Meeting[]; onClose: () => void }) {
   const run = useRun();
   const marks = useNoClass(db, state.classId, true).data ?? [];
+  const classWeek = useClassWeek(state);
+  const skippedWeeks = state.room?.skippedWeeks;
   // Only officers who take attendance can read the sheets; for them, a warning when one was already taken.
   const sheets = useAttendance(db, state.classId, state.can('ATTENDANCE_MANAGE')).data ?? [];
   const today = manilaDay(Date.now()).dateKey;
@@ -2432,8 +2434,11 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
     meetings
       .filter((m) => !!m.courseId && meetingOccursOn(m, day, weekdayOf(day)))
       .sort((a, b) => a.startMinutes - b.startMinutes);
-  const alreadyOff = (day: string, courseId: string) => marks.some((k) => k.dateKey === day && (!k.courseId || k.courseId === courseId));
-  const open = (day: string) => meetingsOnDay(day).filter((m) => !alreadyOff(day, m.courseId));
+  const isBreakDay = (day: string) => isSkippedWeekDate(day, skippedWeeks);
+  const hasExplicitNoClass = (day: string, courseId: string) => marks.some((k) => k.dateKey === day && (!k.courseId || k.courseId === courseId));
+  const offForBreak = (day: string, m: Meeting) => isBreakDay(day) && !isOneTimeMeeting(m);
+  const alreadyOff = (day: string, m: Meeting) => hasExplicitNoClass(day, m.courseId) || offForBreak(day, m);
+  const open = (day: string) => meetingsOnDay(day).filter((m) => !alreadyOff(day, m));
   const tickKey = (day: string, m: Meeting) => `${day}|${m.id}`;
   const ticked = (day: string, m: Meeting) => tickedKeys.includes(tickKey(day, m));
   const taken = (day: string, m: Meeting) => sheets.some((x) => x.id === sheetId(day, m.id));
@@ -2514,6 +2519,9 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
 
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const monthDay = (day: string) => niceDate(day).replace(/^[A-Za-z]+, /, '');
+  const onBreakWeek = isBreakDay(weekStart);
+  const shownWeek = classWeek ? classWeekInfo(classWeek.firstDateKey, week[0], skippedWeeks) : null;
+  const weekPrefix = onBreakWeek ? 'Break · ' : shownWeek && !shownWeek.onBreak && shownWeek.week ? `Week ${shownWeek.week} · ` : '';
   return (
     <Dialog
       title="No classes"
@@ -2535,7 +2543,7 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
             <button type="button" className="att-arrow" aria-label="Earlier week" onClick={() => setWeekStart(addDays(weekStart, -7))}>
               ‹
             </button>
-            <span className="semibold">{`${monthDay(week[0])} to ${monthDay(week[6])}`}</span>
+            <span className="semibold">{`${weekPrefix}${monthDay(week[0])} to ${monthDay(week[6])}`}</span>
             <button type="button" className="att-arrow" aria-label="Later week" onClick={() => setWeekStart(addDays(weekStart, 7))}>
               ›
             </button>
@@ -2545,9 +2553,10 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
               const all = meetingsOnDay(day);
               const left = open(day);
               const off = all.length > 0 && left.length === 0;
+              const breakOnly = off && isBreakDay(day) && all.some((m) => !hasExplicitNoClass(day, m.courseId));
               const on = picked.includes(day);
-              const sub = off ? 'NC' : all.length === 0 ? '' : on ? `${left.filter((m) => ticked(day, m)).length} of ${left.length}` : `${left.length}`;
-              const label = `${niceDate(day)}: ${all.length === 0 ? 'no classes in the timetable' : off ? 'already no classes' : `${left.length} class${left.length === 1 ? '' : 'es'}${on ? ', picked' : ''}`}`;
+              const sub = off ? (breakOnly ? 'Break' : 'NC') : all.length === 0 ? '' : on ? `${left.filter((m) => ticked(day, m)).length} of ${left.length}` : `${left.length}`;
+              const label = `${niceDate(day)}: ${all.length === 0 ? 'no classes in the timetable' : breakOnly ? 'break week' : off ? 'already no classes' : `${left.length} class${left.length === 1 ? '' : 'es'}${on ? ', picked' : ''}`}`;
               return (
                 <button
                   key={day}
@@ -2566,6 +2575,11 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
             })}
           </div>
         </div>
+        {onBreakWeek && (
+          <Notice tone="warning">
+            This week is skipped as a break in School weeks, so regular classes are already off.
+          </Notice>
+        )}
 
         {days.map((day) => {
             const left = open(day);
@@ -2583,7 +2597,8 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
                   </button>
                 </div>
                 {meetingsOnDay(day).map((m) => {
-                  const off = alreadyOff(day, m.courseId);
+                  const off = alreadyOff(day, m);
+                  const byBreak = !hasExplicitNoClass(day, m.courseId) && offForBreak(day, m);
                   const on = !off && ticked(day, m);
                   return (
                     <button
@@ -2604,7 +2619,7 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
                           {courseName(m.courseId)}
                         </span>
                         {off ? (
-                          <span className="att-status">Already no classes</span>
+                          <span className="att-status">{byBreak ? 'Off for break week' : 'Already no classes'}</span>
                         ) : taken(day, m) ? (
                           <span className="att-status warn">Attendance was already taken for this class</span>
                         ) : (
@@ -2721,7 +2736,11 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || undefined;
   const sheetFor = (day: string, meetingId: string) => sheets?.find((x) => x.id === sheetId(day, meetingId));
-  const cancelledOn = (day: string, courseId: string) => noClass.find((x) => x.dateKey === day && (!x.courseId || (!!courseId && x.courseId === courseId)));
+  const cancelledOn = (day: string, m: Meeting): NoClassMark | undefined =>
+    noClass.find((x) => x.dateKey === day && (!x.courseId || (!!m.courseId && x.courseId === m.courseId))) ??
+    (isSkippedWeekDate(day, state.room?.skippedWeeks) && !isOneTimeMeeting(m)
+      ? { id: 'break', dateKey: day, courseId: '', reason: 'Break week', createdByUid: '' }
+      : undefined);
   const meetingsOnDay = (day: string) =>
     meetings
       .filter((m) => meetingOccursOn(m, day, weekdayOf(day)) && meetingTracksAttendance(m))
@@ -2746,7 +2765,7 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
       )
     : [];
   const saved = meeting ? sheetFor(dateKey, meeting.id) : undefined;
-  const cancelled = meeting ? cancelledOn(dateKey, meeting.courseId) : undefined;
+  const cancelled = meeting ? cancelledOn(dateKey, meeting) : undefined;
   const key = `${dateKey}|${meeting?.id ?? ''}|${saved?.takenAtMillis ?? 0}`;
 
   // Starts from what was saved for this meeting and date, if anything.
@@ -2926,10 +2945,11 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
           <div className="att-week">
             {week.map((day) => {
               const list = meetingsOnDay(day);
-              const nc = list.length > 0 && list.every((m) => cancelledOn(day, m.courseId)) && !list.some((m) => sheetFor(day, m.id));
+              const nc = list.length > 0 && list.every((m) => cancelledOn(day, m)) && !list.some((m) => sheetFor(day, m.id));
+              const isBreak = nc && isSkippedWeekDate(day, state.room?.skippedWeeks);
               const taken = list.filter((m) => sheetFor(day, m.id)).length;
               const done = list.length > 0 && taken === list.length;
-              const label = `${niceDate(day)}: ${list.length === 0 ? 'no classes in the timetable' : nc ? 'no classes' : `${taken} of ${list.length} taken`}`;
+              const label = `${niceDate(day)}: ${list.length === 0 ? 'no classes in the timetable' : isBreak ? 'break week' : nc ? 'no classes' : `${taken} of ${list.length} taken`}`;
               return (
                 <button
                   key={day}
@@ -2944,9 +2964,9 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
                   <span className="att-num">{Number(day.slice(8, 10))}</span>
                   <span className="att-dots">
                     {nc ? (
-                      <span className="att-nc">NC</span>
+                      <span className="att-nc">{isBreak ? 'Break' : 'NC'}</span>
                     ) : (
-                      list.map((m) => <i key={m.id} className={'att-dot' + (sheetFor(day, m.id) ? ' on' : cancelledOn(day, m.courseId) ? ' nc' : '')} />)
+                      list.map((m) => <i key={m.id} className={'att-dot' + (sheetFor(day, m.id) ? ' on' : cancelledOn(day, m) ? ' nc' : '')} />)
                     )}
                   </span>
                 </button>
@@ -2961,7 +2981,7 @@ function AttendanceDialog({ state, meetings, onClose }: { state: ClassState; mee
           <div className="att-meetings" role="radiogroup" aria-label="Class meeting">
             {todays.map((m) => {
               const sheet = sheetFor(dateKey, m.id);
-              const off = cancelledOn(dateKey, m.courseId);
+              const off = cancelledOn(dateKey, m);
               return (
                 <button
                   key={m.id}
