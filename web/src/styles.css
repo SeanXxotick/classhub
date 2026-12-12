@@ -3315,3 +3315,69 @@ button.helpers-head {
   flex-direction: column;
   min-width: 0;
 }
+.mtg-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mtg-label-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--mtg-color, var(--primary)) 72%, var(--on-surface));
+  background: color-mix(in srgb, var(--mtg-color, var(--primary)) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mtg-color, var(--primary)) 32%, transparent);
+}
+.mtg-detail-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--outline);
+  border-left: 3px solid var(--mtg-color, var(--primary));
+  background: var(--surface-variant);
+  overflow: hidden;
+}
+.mtg-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.mtg-detail-row + .mtg-detail-row {
+  border-top: 1px solid color-mix(in srgb, var(--outline) 65%, transparent);
+}
+.mtg-detail-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  color: color-mix(in srgb, var(--mtg-color, var(--primary)) 72%, var(--on-surface));
+  background: color-mix(in srgb, var(--mtg-color, var(--primary)) 16%, transparent);
+}
+.mtg-detail-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.mtg-time-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mtg-detail-dur {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+}

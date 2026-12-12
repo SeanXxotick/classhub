@@ -54,5 +54,9 @@ describe('overlappingMeetings', () => {
     expect(
       overlappingMeetings({ id: 'o1', oneTime: true, dayOfWeek: 1, dateKey: '2026-12-14', startMinutes: 690, endMinutes: 780 }, meetings, []).map((x) => x.id),
     ).toEqual(['m1']);
+    // During a skipped break week, recurring classes are off so they do not collide.
+    expect(
+      overlappingMeetings({ oneTime: true, dayOfWeek: 1, dateKey: '2026-12-21', startMinutes: 690, endMinutes: 780 }, meetings, [], ['2026-12-21']),
+    ).toEqual([]);
   });
 });

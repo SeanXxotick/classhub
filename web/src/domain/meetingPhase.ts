@@ -1,3 +1,5 @@
+import { isSkippedWeekDate } from './classWeek';
+
 /**
  * Where a class meeting stands right now, in Philippine time: over for today, going on, or still to come.
  * Only today's meetings can be over or going on; another day's are always still to come.
@@ -46,6 +48,7 @@ export function overlappingMeetings<T extends MeetingSlot>(
   candidate: { id?: string; oneTime: boolean; dayOfWeek: number; dateKey?: string; startMinutes: number; endMinutes: number },
   meetings: readonly T[],
   noClass: readonly NoClassSlot[] = [],
+  skippedWeeks?: readonly string[] | null,
 ): T[] {
   if (candidate.endMinutes <= candidate.startMinutes) return [];
   const dateKey = candidate.oneTime ? (candidate.dateKey ?? '').trim() : '';
@@ -53,6 +56,7 @@ export function overlappingMeetings<T extends MeetingSlot>(
   const dow = candidate.oneTime
     ? new Date(Date.UTC(+dateKey.slice(0, 4), +dateKey.slice(5, 7) - 1, +dateKey.slice(8, 10))).getUTCDay()
     : candidate.dayOfWeek;
+  const onBreak = candidate.oneTime && isSkippedWeekDate(dateKey, skippedWeeks);
 
   return meetings.filter((x) => {
     if (candidate.id && x.id === candidate.id) return false;
@@ -61,6 +65,7 @@ export function overlappingMeetings<T extends MeetingSlot>(
     if (candidate.oneTime) {
       const occurs = xDate ? xDate === dateKey : x.dayOfWeek === dow;
       if (!occurs) return false;
+      if (onBreak && !xDate) return false;
       const cancelled = noClass.some((k) => k.dateKey === dateKey && (!k.courseId || (!!x.courseId && k.courseId === x.courseId)));
       return !cancelled;
     }

@@ -2024,7 +2024,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
               })}
             </div>
           )}
-          {fullWeek && <WeekGrid state={state} meetings={chartMeetings} marks={marks} onOpen={manage ? setEditing : setViewing} />}
+          {fullWeek && <WeekGrid state={state} meetings={chartMeetings} marks={marks} onOpen={setViewing} />}
           <div className="ch-row ch-wrap" style={{ padding: '4px 12px 0' }}>
             {!fullWeek && (
               <Button size="small" variant="text" icon={moreDays ? 'up' : 'down'} onClick={() => setMoreDays(!moreDays)}>
@@ -2164,19 +2164,176 @@ export function TimetableCard({ state }: { state: ClassState }) {
       {taking && <AttendanceDialog state={state} meetings={meetings} onClose={() => setTaking(false)} />}
       {editing && <MeetingDialog state={state} meeting={editing} meetings={everyMeeting} noClass={marks} onClose={() => setEditing(null)} />}
       {viewing && (
-        <Dialog title={meetingTitle(viewing)} onClose={() => setViewing(null)} actions={<button className="btn text" onClick={() => setViewing(null)}>Close</button>}>
-          <p>
-            {isOneTimeMeeting(viewing) && viewing.dateKey
-              ? `One-time · ${niceDate(viewing.dateKey)}, ${clockText(viewing.startMinutes)} to ${clockText(viewing.endMinutes)}`
-              : `${DAYS[viewing.dayOfWeek]}, ${clockText(viewing.startMinutes)} to ${clockText(viewing.endMinutes)}`}
-          </p>
-          {viewing.room && <p>{viewing.room}</p>}
-          {viewing.instructor && <p>{viewing.instructor}</p>}
-          {viewingCancelled && <p className="ch-muted">{`No classes on ${niceDate(viewingCancelled.dateKey)}${viewingCancelled.reason ? `: ${viewingCancelled.reason}` : ''}`}</p>}
-        </Dialog>
+        <MeetingDetailsDialog
+          state={state}
+          meeting={viewing}
+          cancelled={viewingCancelled}
+          canEdit={manage}
+          onEdit={() => {
+            const target = viewing;
+            setViewing(null);
+            setEditing(target);
+          }}
+          onClose={() => setViewing(null)}
+        />
       )}
       {marking && <NoClassDialog state={state} meetings={meetings} onClose={() => setMarking(false)} />}
     </Section>
+  );
+}
+
+function durationText(startMinutes: number, endMinutes: number): string {
+  const total = Math.max(0, endMinutes - startMinutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h} hr${h === 1 ? '' : 's'}`;
+  return `${h} hr${h === 1 ? '' : 's'} ${m} min`;
+}
+
+function MeetingDetailsDialog({
+  state,
+  meeting,
+  cancelled,
+  canEdit,
+  onEdit,
+  onClose,
+}: {
+  state: ClassState;
+  meeting: Meeting;
+  cancelled: NoClassMark | null;
+  canEdit: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+}) {
+  const oneTime = isOneTimeMeeting(meeting);
+  const courseDoc = state.courses.find((c) => c.id === meeting.courseId);
+  const accent = courseDoc?.color || 'var(--primary)';
+  const title = courseDoc ? courseDoc.name : meeting.title?.trim() || 'One-time meeting';
+  const customLabel = courseDoc && oneTime ? meeting.title?.trim() || '' : '';
+  const onBreakDate = oneTime && !!meeting.dateKey && isSkippedWeekDate(meeting.dateKey, state.room?.skippedWeeks);
+  const dur = durationText(meeting.startMinutes, meeting.endMinutes);
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      actions={
+        <>
+          {canEdit && (
+            <button type="button" className="btn text" style={{ marginRight: 'auto' }} onClick={onEdit}>
+              Edit
+            </button>
+          )}
+          <button type="button" className="btn text" onClick={onClose}>
+            Close
+          </button>
+        </>
+      }
+    >
+      <div className="stack" style={{ gap: 12 }}>
+        <div className="mtg-badges">
+          <Badge tone={oneTime ? 'warning' : 'primary'} icon="schedule">
+            {oneTime ? 'One-time' : 'Weekly'}
+          </Badge>
+          {customLabel && (
+            <span className="mtg-label-pill" style={{ '--mtg-color': accent } as CSSProperties}>
+              {customLabel}
+            </span>
+          )}
+          {onBreakDate && <Badge tone="warning">During break</Badge>}
+          {!state.takes(meeting.courseId) && <Badge tone="neutral">Not your course</Badge>}
+        </div>
+
+        <div className="mtg-detail-card" style={{ '--mtg-color': accent } as CSSProperties}>
+          <div className="mtg-detail-row">
+            <span className="mtg-detail-ico">
+              <Icon name="schedule" size={16} />
+            </span>
+            <span className="mtg-detail-body">
+              <span className="small muted">{oneTime ? 'Date' : 'Schedule'}</span>
+              <span className="semibold">
+                {oneTime && meeting.dateKey ? niceDate(meeting.dateKey) : `Every ${DAYS[meeting.dayOfWeek]}`}
+              </span>
+            </span>
+          </div>
+
+          <div className="mtg-detail-row">
+            <span className="mtg-detail-ico">
+              <Icon name="clock" size={16} />
+            </span>
+            <span className="mtg-detail-body">
+              <span className="small muted">Time</span>
+              <span className="mtg-time-line">
+                <span className="semibold">{`${clockText(meeting.startMinutes)} – ${clockText(meeting.endMinutes)}`}</span>
+                {dur && <span className="mtg-detail-dur">{dur}</span>}
+              </span>
+            </span>
+          </div>
+
+          {meeting.room.trim() && (
+            <div className="mtg-detail-row">
+              <span className="mtg-detail-ico">
+                <Icon name="pin" size={16} />
+              </span>
+              <span className="mtg-detail-body">
+                <span className="small muted">Room</span>
+                <span className="semibold">{meeting.room.trim()}</span>
+              </span>
+            </div>
+          )}
+
+          {meeting.instructor.trim() && (
+            <div className="mtg-detail-row">
+              <span className="mtg-detail-ico">
+                <Icon name="user" size={16} />
+              </span>
+              <span className="mtg-detail-body">
+                <span className="small muted">Instructor</span>
+                <span className="semibold">{meeting.instructor.trim()}</span>
+              </span>
+            </div>
+          )}
+
+          {oneTime && (
+            <div className="mtg-detail-row">
+              <span className="mtg-detail-ico">
+                <Icon name="check" size={16} />
+              </span>
+              <span className="mtg-detail-body">
+                <span className="small muted">Attendance</span>
+                <span className="semibold">
+                  {meetingTracksAttendance(meeting)
+                    ? meeting.courseId
+                      ? 'Included in course attendance'
+                      : 'Separate event attendance sheet'
+                    : 'Not tracked'}
+                </span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        {meeting.note.trim() && (
+          <div className="sched-note-box">
+            <div className="small bold sched-note-head">
+              <Icon name="list" size={14} />
+              <span>NOTE</span>
+            </div>
+            <div className="sched-note-body">
+              <LinkifiedText text={meeting.note.trim()} />
+            </div>
+          </div>
+        )}
+
+        {cancelled && (
+          <Notice tone={cancelled.id === 'break' ? 'warning' : 'danger'}>
+            {cancelled.id === 'break'
+              ? `Break week: regular classes are off on ${niceDate(cancelled.dateKey)}.`
+              : `No classes on ${niceDate(cancelled.dateKey)}${cancelled.reason ? `: ${cancelled.reason}` : ''}.`}
+          </Notice>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -2197,6 +2354,7 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
   }));
   const [notifyStudents, setNotifyStudents] = useState(!meeting.id);
   const [confirmWeekly, setConfirmWeekly] = useState(false);
+  const [confirmBreak, setConfirmBreak] = useState(false);
   // Once the officer types a name, changing the course leaves it alone.
   const [typedInstructor, setTypedInstructor] = useState(false);
   const pickCourse = (courseId: string) => {
@@ -2220,10 +2378,12 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
   const meetingText = (x: Meeting, isOnce = isOneTimeMeeting(x)) =>
     `${labelOf(x, isOnce)}, ${isOnce && x.dateKey ? niceDate(x.dateKey) : DAY_SHORT[x.dayOfWeek]} ${clockText(x.startMinutes)} to ${clockText(x.endMinutes)}${x.room.trim() ? `, ${x.room.trim()}` : ''}`;
   const valid = oneTime ? !!(m.dateKey && (m.courseId || m.title.trim())) : !!m.courseId;
+  const onBreakDate = oneTime && isSkippedWeekDate(m.dateKey, state.room?.skippedWeeks);
   const overlaps = overlappingMeetings(
     { id: meeting.id, oneTime, dayOfWeek: m.dayOfWeek, dateKey: m.dateKey, startMinutes: m.startMinutes, endMinutes: m.endMinutes },
     meetings,
     noClass,
+    state.room?.skippedWeeks,
   );
   const doSave = () => {
     const toSave: Meeting = oneTime
@@ -2287,6 +2447,16 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
         onConfirm={doSave}
       />
     );
+  if (confirmBreak)
+    return (
+      <ConfirmDialog
+        title="Schedule during a break week?"
+        text={`${niceDate(m.dateKey)} falls inside a break week marked in School weeks. Regular classes are off that week, but this one-time meeting will still appear on the timetable.`}
+        confirm="Save anyway"
+        onClose={() => setConfirmBreak(false)}
+        onConfirm={doSave}
+      />
+    );
   const dialogTitle = isEditing ? (oneTime ? 'Edit one-time meeting' : 'Edit weekly meeting') : 'Add meeting';
   return (
     <Dialog
@@ -2307,6 +2477,7 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
             disabled={!valid || run.busy}
             onClick={() => {
               if (isEditing && !oneTime) setConfirmWeekly(true);
+              else if (onBreakDate) setConfirmBreak(true);
               else doSave();
             }}
           >
@@ -2391,6 +2562,12 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
             label="Notify students"
             description={m.courseId ? 'Send a push notification to students taking this course.' : 'Send a push notification to regular block members.'}
           />
+        )}
+        {onBreakDate && (
+          <div className="meeting-overlap-warn" role="status">
+            <Icon name="alert" size={16} />
+            <span>{`${niceDate(m.dateKey)} falls during a skipped break week.`}</span>
+          </div>
         )}
         {overlaps.length > 0 && (
           <div className="meeting-overlap-warn" role="status">
