@@ -1,5 +1,5 @@
 import { db } from '../../data/firebase';
-import { NOTICE_KINDS, NOTICE_LABELS, mutedKinds, pushState, setMutedKinds, turnOffPush, turnOnPush, type NoticeKind, type PushState } from '../../data/notify';
+import { NOTICE_KINDS, mutedKinds, pushState, setMutedKinds, turnOffPush, turnOnPush, type NoticeKind, type PushState } from '../../data/notify';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as authRepo from '../../data/authRepo';
@@ -8,7 +8,7 @@ import type { AppUser } from '../../data/models';
 import { removeAvatar, setAvatar, useAvatar } from '../../data/photoRepo';
 import { installCard, type InstallCard } from '../../domain/installCard';
 import { NameRules, personName, type PersonName } from '../../domain/nameRules';
-import { Card, ListRow, TypeIcon } from '../../design';
+import { Card, Icon as DesignIcon, ListRow, Switch, TypeIcon } from '../../design';
 import { Avatar, Dialog, Field, PasswordInput, Spinner, TopBar, useBack, useNotice, usePhotoPicker } from '../common';
 import { replayWelcome } from '../classroom/Onboarding';
 import { setThemeMode, themeMode, useSettingsVersion, type ThemeMode } from '../settings';
@@ -345,57 +345,176 @@ function DeleteAccountDialog({ step, busy, onDelete, onCancel }: { step: DeleteS
   );
 }
 
-/** Notifications on this phone or browser: on or off, and which kinds. */
+const NOTICE_COPY: Record<NoticeKind, { title: string; desc: string }> = {
+  SCHEDULE_NEW: { title: 'Deadlines, quizzes & exams', desc: 'When officers add something new to the schedule' },
+  DUE_TOMORROW: { title: 'Evening reminders', desc: 'The night before a deliverable is due' },
+  NO_CLASS: { title: 'No classes', desc: 'Class cancellations and suspension notices' },
+  ANNOUNCEMENT: { title: 'Announcements', desc: 'New posts from your class officers' },
+  COMMENT: { title: 'Comments & replies', desc: 'Comments on your posts and replies to your comments' },
+  FORUM_QUESTION: { title: 'Forum questions', desc: 'When classmates ask a new question' },
+  FORUM_ANSWER: { title: 'Forum answers', desc: 'Answers and replies on your Forum threads' },
+  CLAIM_DECIDED: { title: 'Payment claim decisions', desc: 'When your payment claim is confirmed or rejected' },
+  PAYMENT_DUE: { title: 'Payment reminders', desc: 'Reminders to settle what you owe the class fund' },
+  GROUP_JOIN_REQUEST: { title: 'Group join requests', desc: 'When someone asks to join your group' },
+  GROUP_REMINDER: { title: 'Weekly group reminder', desc: 'When you have not joined an open group yet' },
+  CONTENT_DECIDED: { title: 'Content submissions', desc: 'When your submitted file or link is approved or declined' },
+  JOIN_APPROVED: { title: 'Class join approvals', desc: 'When an officer approves your request to join' },
+  CLAIM_SENT: { title: 'Student payment claims', desc: 'When a classmate submits a payment claim' },
+  JOIN_REQUEST: { title: 'Class join requests', desc: 'When someone asks to join your class' },
+  CONTENT_SUBMITTED: { title: 'Student content submissions', desc: 'When a classmate submits a file or link for review' },
+};
+
+const NOTICE_GROUPS: readonly { id: string; title: string; kinds: readonly NoticeKind[] }[] = [
+  { id: 'schedule', title: 'Schedule & timetable', kinds: ['SCHEDULE_NEW', 'DUE_TOMORROW', 'NO_CLASS'] },
+  { id: 'news', title: 'News & Forum', kinds: ['ANNOUNCEMENT', 'COMMENT', 'FORUM_QUESTION', 'FORUM_ANSWER'] },
+  { id: 'ledger', title: 'Ledger & groups', kinds: ['CLAIM_DECIDED', 'PAYMENT_DUE', 'GROUP_JOIN_REQUEST', 'GROUP_REMINDER'] },
+  { id: 'class', title: 'Contents & membership', kinds: ['CONTENT_DECIDED', 'JOIN_APPROVED'] },
+  { id: 'officers', title: 'For officers', kinds: ['CLAIM_SENT', 'JOIN_REQUEST', 'CONTENT_SUBMITTED'] },
+];
+
+/** Notifications on this phone or browser: master switch and categorized toggles. */
 function NotificationsCard({ uid, notice }: { uid: string; notice: (message: string) => void }) {
   const [state, setState] = useState<PushState>(pushState());
   const [muted, setMuted] = useState<NoticeKind[]>(mutedKinds());
   const [working, setWorking] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
-  async function turnOn() {
+  const activeCount = NOTICE_KINDS.length - muted.length;
+
+  async function toggleMaster(wantOn: boolean) {
+    if (working) return;
     setWorking(true);
     try {
-      const next = await turnOnPush(db, uid);
-      setState(next);
-      notice(next === 'on' ? 'Notifications are on for this device.' : next === 'blocked' ? 'Notifications are blocked. Allow them for ClassHub in your settings.' : 'Notifications were not turned on.');
+      if (wantOn) {
+        const next = await turnOnPush(db, uid);
+        setState(next);
+        notice(
+          next === 'on'
+            ? 'Notifications are on for this device.'
+            : next === 'blocked'
+              ? 'Notifications are blocked. Allow them for ClassHub in your settings.'
+              : 'Notifications were not turned on.',
+        );
+      } else {
+        await turnOffPush(db);
+        setState('off');
+        setExpanded(false);
+        notice('Notifications are off for this device.');
+      }
     } catch {
-      notice('Notifications could not be turned on. Check your connection and try again.');
+      notice('Notifications could not be updated. Check your connection and try again.');
     } finally {
       setWorking(false);
     }
   }
 
-  function toggle(kind: NoticeKind) {
-    const next = muted.includes(kind) ? muted.filter((k) => k !== kind) : [...muted, kind];
+  function saveMuted(next: NoticeKind[]) {
     setMuted(next);
     setMutedKinds(db, uid, next).catch(() => notice('That could not be saved. Try again.'));
   }
 
+  function toggleKind(kind: NoticeKind) {
+    const next = muted.includes(kind) ? muted.filter((k) => k !== kind) : [...muted, kind];
+    saveMuted(next);
+  }
+
+  const subtitle =
+    state === 'on'
+      ? muted.length === 0
+        ? `On for this device · All ${NOTICE_KINDS.length} alerts active`
+        : `On for this device · ${activeCount} of ${NOTICE_KINDS.length} active`
+      : state === 'off'
+        ? 'Off for this device'
+        : state === 'blocked'
+          ? 'Blocked in browser or device settings'
+          : 'Not available in this browser';
+
   return (
-    <div className="card stack" style={{ gap: 8 }}>
-      <div className="bold">Notifications</div>
-      {state === 'unsupported' && <p className="small muted" style={{ margin: 0 }}>This browser cannot show notifications. On an iPhone, add ClassHub to the Home Screen first.</p>}
-      {state === 'blocked' && <p className="small muted" style={{ margin: 0 }}>Notifications are blocked for ClassHub. Allow them in your settings, then come back here.</p>}
-      {state === 'off' && (
-        <>
-          <p className="small muted" style={{ margin: 0 }}>Get a notification on this device for announcements, new deadlines, reminders and your payment claims.</p>
-          <button className="btn solid" disabled={working} onClick={turnOn}>
-            Turn on notifications
-          </button>
-        </>
+    <Card flush>
+      <div className="notif-master-row">
+        <TypeIcon icon="bell" tone={state === 'on' ? 'primary' : 'neutral'} />
+        <span className="grow ellipsis-box">
+          <span className="semibold" style={{ display: 'block' }}>Notifications</span>
+          <span className="small muted">{subtitle}</span>
+        </span>
+        {(state === 'on' || state === 'off') && (
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Notifications for this device"
+            className="ch-switch"
+            checked={state === 'on'}
+            disabled={working}
+            onChange={(e) => void toggleMaster(e.target.checked)}
+          />
+        )}
+      </div>
+
+      {state === 'unsupported' && (
+        <p className="small muted notif-note">
+          This browser cannot show notifications. On an iPhone, add ClassHub to the Home Screen first.
+        </p>
       )}
+      {state === 'blocked' && (
+        <p className="small muted notif-note">
+          Notifications are blocked for ClassHub. Allow them in your browser or phone settings, then come back here.
+        </p>
+      )}
+      {state === 'off' && (
+        <p className="small muted notif-note">
+          Turn on to get alerts on this device for announcements, deadlines, payment claims and group requests.
+        </p>
+      )}
+
       {state === 'on' && (
         <>
-          {NOTICE_KINDS.map((kind) => (
-            <label key={kind} className="row" style={{ gap: 10 }}>
-              <input type="checkbox" checked={!muted.includes(kind)} onChange={() => toggle(kind)} />
-              <span>{NOTICE_LABELS[kind]}</span>
-            </label>
-          ))}
-          <button className="btn outline" disabled={working} onClick={() => turnOffPush(db).then(() => (setState('off'), notice('Notifications are off for this device.')))}>
-            Turn off notifications
+          <button
+            type="button"
+            className="notif-expand-btn"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            <span className="grow">Customize alert types</span>
+            <span className="small muted">{`${activeCount}/${NOTICE_KINDS.length}`}</span>
+            <DesignIcon name="chevDown" size={16} className={'notif-expand-chev' + (expanded ? ' open' : '')} />
           </button>
+
+          {expanded && (
+            <div className="notif-groups">
+              <div className="notif-quick-bar">
+                <span className="tiny muted">Applies to this device only</span>
+                <button
+                  type="button"
+                  className="btn text small"
+                  onClick={() => saveMuted(muted.length === 0 ? [...NOTICE_KINDS] : [])}
+                >
+                  {muted.length === 0 ? 'Mute all' : 'Enable all'}
+                </button>
+              </div>
+              {NOTICE_GROUPS.map((group) => (
+                <div key={group.id} className="notif-group">
+                  <div className="notif-group-head">{group.title}</div>
+                  <div className="notif-group-list">
+                    {group.kinds.map((kind) => {
+                      const copy = NOTICE_COPY[kind];
+                      return (
+                        <div key={kind} className="notif-switch-item">
+                          <Switch
+                            checked={!muted.includes(kind)}
+                            onChange={() => toggleKind(kind)}
+                            label={copy.title}
+                            description={copy.desc}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       )}
-    </div>
+    </Card>
   );
 }
