@@ -1620,11 +1620,11 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
           if (!matchedId || m.excludedCourseIds.includes(matchedId)) return false;
         }
         if (activeFilter === 'OWES') return false;
-        if (activeFilter === 'OFFICERS' && !pe.isLeader) return false;
+        if (activeFilter === 'OFFICERS' && !pe.isOfficer) return false;
         if (activeFilter === 'IRREGULAR' && !m.irregular) return false;
         if (words.length === 0) return true;
-        const tagText = pe.isLeader ? `${pe.partner.tag} ${pe.leaderRoleName}` : pe.partner.tag;
-        const hay = `${m.name} ${listName(m)} ${tagText} ${pe.partner.name}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
+        const roleName = pe.role?.name ?? '';
+        const hay = `${m.name} ${listName(m)} ${roleName} ${pe.partner.tag} ${pe.partner.name}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       }
     });
@@ -1683,15 +1683,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
     entry.kind === 'own' ? state.avatars.get(entry.member.id) : partnerAvatars.get(entry.member.id);
 
   const chipOf = (entry: DisplayedMember): { label: string; color: string } => {
-    if (entry.kind === 'partner') {
-      const pe = entry.partnerEntry;
-      const tag = pe.partner.tag || pe.partner.name;
-      return {
-        label: pe.isLeader ? `${tag}: ${pe.leaderRoleName}` : tag,
-        color: pe.partner.accentColor || (pe.isLeader ? '#15803D' : '#6B768A'),
-      };
-    }
-    const role = state.roleOf(entry.member);
+    const role = entry.kind === 'partner' ? entry.partnerEntry.role : state.roleOf(entry.member);
     return {
       label: role?.name ?? 'No role',
       color: role?.colorHex ?? '#6B768A',
@@ -1918,7 +1910,7 @@ function MemberRow({
   onClick?: () => void;
 }) {
   const isPartner = !!partnerEntry;
-  const role = isPartner ? null : state.roleOf(member);
+  const role = isPartner ? partnerEntry.role : state.roleOf(member);
   const isOfficerRole = !!role && (role.locked || role.permissions.length > 0);
   // Only officers who set courses or charge by course see who skips a course; classmates do not.
   const showCourses = !isPartner && (state.can('MEMBERS_MANAGE') || state.can('RECORDS_MANAGE'));
@@ -1934,14 +1926,8 @@ function MemberRow({
   const balance = isPartner ? 0 : state.balanceOf(member.id);
   const showBalance = !isPartner && state.room?.ledgerEnabled !== false && (state.seeAll || isMe);
   const online = !isPartner && state.onlineUids.has(member.id);
-  const partnerTag = partnerEntry ? partnerEntry.partner.tag || partnerEntry.partner.name : '';
-  const partnerChipLabel = partnerEntry
-    ? partnerEntry.isLeader
-      ? `${partnerTag}: ${partnerEntry.leaderRoleName}`
-      : partnerTag
-    : '';
-  const partnerColor = partnerEntry?.partner.accentColor || (partnerEntry?.isLeader ? '#15803D' : '#6B768A');
-  const avatarColor = isPartner ? hexColor(partnerColor, '#6B768A') : hexColor(role?.colorHex, '#6B768A');
+  const partnerSub = partnerEntry ? partnerEntry.partner.tag || partnerEntry.partner.name : null;
+  const avatarColor = hexColor(role?.colorHex, '#6B768A');
   const rowClass =
     'list-row' +
     (rouletteState === 'active' ? ' roulette-active' : rouletteState === 'dim' ? ' roulette-dim' : '');
@@ -1954,8 +1940,9 @@ function MemberRow({
       </span>
       <span className="grow ellipsis-box">
         <span className="title ellipsis">{isMe ? `${listName(member)} (you)` : listName(member)}</span>
-        {(showBalance || courseNote) && (
+        {(showBalance || courseNote || partnerSub) && (
           <span className="sub" style={{ whiteSpace: 'normal', lineHeight: 1.35 }}>
+            {partnerSub && <span>{partnerSub}</span>}
             {showBalance && (
               <span style={balance < 0 ? { color: 'var(--error)' } : undefined}>{balanceText(balance)}</span>
             )}
@@ -1964,9 +1951,7 @@ function MemberRow({
           </span>
         )}
       </span>
-      {isPartner ? (
-        <RoleChip name={partnerChipLabel} color={partnerColor} />
-      ) : member.irregular ? (
+      {member.irregular ? (
         <>
           <RoleChip name="Outside block" color="#D97706" />
           {isOfficerRole && role && <RoleChip name={role.name} color={role.colorHex} />}

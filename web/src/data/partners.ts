@@ -32,8 +32,8 @@ export interface PartnerClass {
 export interface PartnerMemberEntry {
   member: Member;
   partner: PartnerClass;
-  isLeader: boolean;
-  leaderRoleName: string;
+  role: Role | null;
+  isOfficer: boolean;
   courses: Course[];
 }
 
@@ -129,15 +129,14 @@ export function usePartnerRosters(
         }
         const roles = bucket.roles ?? [];
         const courses = bucket.courses ?? [];
-        const lockedRole = roles.find((r) => r.locked) ?? roles.find((r) => r.id === 'mayor') ?? null;
-        const leaderRoleName = lockedRole?.name?.trim() || 'Mayor';
         for (const member of bucket.members) {
-          const isLeader = lockedRole ? member.roleId === lockedRole.id : member.roleId === 'mayor';
+          const role = roles.find((r) => r.id === member.roleId) ?? null;
+          const isOfficer = !!role && (role.locked || role.permissions.length > 0);
           entries.push({
             member,
             partner: bucket.partner,
-            isLeader,
-            leaderRoleName,
+            role,
+            isOfficer,
             courses,
           });
         }
