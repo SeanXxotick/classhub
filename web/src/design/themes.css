@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    ClassHub Color Themes (data-palette on <html>)
    Sits cleanly on top of data-theme="light" | "dark" so every component rule
    in styles.css, tokens.css, and redesign.css stays consistent across themes.
@@ -721,6 +721,72 @@ h3,
   border-top: 4px solid #4ea843;
 }
 :root[data-palette='minecraft'] .home-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- Goth (Velvet obsidian, blood crimson & cathedral Cinzel serif) ---- */
+:root[data-palette='goth'] {
+  --bg: #0b090d;
+  --surface: #131018;
+  --surface-variant: #1c1724;
+  --surface-elevated: #241d2e;
+  --on-surface: #ede6e8;
+  --muted: #9a8f9f;
+  --outline: rgba(237, 230, 232, 0.15);
+  --card-border: rgba(185, 28, 60, 0.24);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.56);
+  --inner-sheen: inset 0 1px 0 rgba(237, 230, 232, 0.05);
+  --auth-panel-bg: #08060a;
+  --auth-grid-dot: rgba(185, 28, 60, 0.16);
+  --snackbar-bg: #1c1724;
+
+  --ch-bg: #0b090d;
+  --ch-surface: #131018;
+  --ch-surface-2: #1c1724;
+  --ch-text: #ede6e8;
+  --ch-text-muted: #9a8f9f;
+  --ch-border: rgba(237, 230, 232, 0.12);
+  --ch-border-strong: rgba(185, 28, 60, 0.36);
+  --ch-card-border: rgba(185, 28, 60, 0.24);
+  --ch-font-display: 'Cinzel', 'Lora', Georgia, 'Times New Roman', serif;
+  --radius: 10px;
+  --ch-radius-lg: 10px;
+  --ch-radius-md: 8px;
+}
+:root[data-palette='goth'] .sidebar {
+  background: #0d0a11;
+  border-right-color: rgba(185, 28, 60, 0.22);
+}
+:root[data-palette='goth'] h1,
+:root[data-palette='goth'] h2,
+:root[data-palette='goth'] h3,
+:root[data-palette='goth'] .topbar-title,
+:root[data-palette='goth'] .home-hero-date,
+:root[data-palette='goth'] .sidebar .brand {
+  letter-spacing: 0.03em;
+}
+:root[data-palette='goth'] .sidebar .brand::after {
+  content: '';
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.85;
+  background-repeat: no-repeat;
+  background-size: contain;
+  animation: sprite-goth-moon 4.5s ease-in-out infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='M13.5 3.2A7 7 0 1 0 16.8 14A5.5 5.5 0 1 1 13.5 3.2Z' fill='%23e7dde2'/%3E%3C/svg%3E");
+}
+:root[data-palette='goth'] .home-hero {
+  position: relative;
+  border-top: 3px solid #9f1239;
+  background:
+    radial-gradient(circle at 88% 20%, rgba(185, 28, 60, 0.18), transparent 46%),
+    radial-gradient(circle at 12% 0%, rgba(140, 110, 165, 0.1), transparent 52%),
+    var(--surface);
+}
+:root[data-palette='goth'] .home-hero > * {
   position: relative;
   z-index: 1;
 }
@@ -1622,7 +1688,103 @@ h3,
   box-shadow: 0 0 8px #1ed760;
 }
 
-/* ---- 7. Cursed: RGB Glitch Shake + Cross-Eyed Scream + MS-Paint Speech Bubble ---- */
+/* ---- 7. Goth: Blood-Moon Eclipse + 3 flapping silhouette bats swooping across hero ---- */
+
+@keyframes sprite-goth-moon {
+  0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 6px rgba(231, 221, 226, 0.25)); }
+  50% { transform: translateY(-3px) scale(1.03); filter: drop-shadow(0 0 12px rgba(231, 221, 226, 0.48)); }
+}
+
+@keyframes sprite-goth-eclipse-glow {
+  0% { filter: drop-shadow(0 0 6px rgba(225, 29, 72, 0.3)); transform: scale(1); }
+  25% { filter: drop-shadow(0 0 22px rgba(225, 29, 72, 0.85)); transform: scale(1.08); }
+  80% { filter: drop-shadow(0 0 18px rgba(225, 29, 72, 0.65)); transform: scale(1.04); }
+  100% { filter: drop-shadow(0 0 6px rgba(231, 221, 226, 0.25)); transform: scale(1); }
+}
+
+@keyframes sprite-goth-umbra-slide {
+  0% { transform: translateX(16px); opacity: 0; }
+  22% { transform: translateX(0); opacity: 1; }
+  80% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-16px); opacity: 0; }
+}
+
+@keyframes sprite-goth-bat-fly-1 {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.55) rotate(-8deg); }
+  12% { opacity: 0.95; }
+  50% { transform: translate(-64px, -28px) scale(1) rotate(-14deg); }
+  100% { opacity: 0; transform: translate(-145px, -54px) scale(0.8) rotate(-4deg); }
+}
+
+@keyframes sprite-goth-bat-fly-2 {
+  0% { opacity: 0; transform: translate(-4px, 6px) scale(0.45) rotate(6deg); }
+  14% { opacity: 0.9; }
+  55% { transform: translate(-48px, -46px) scale(0.92) rotate(-10deg); }
+  100% { opacity: 0; transform: translate(-108px, -84px) scale(0.72) rotate(4deg); }
+}
+
+@keyframes sprite-goth-bat-fly-3 {
+  0% { opacity: 0; transform: translate(6px, -2px) scale(0.42) rotate(-12deg); }
+  15% { opacity: 0.88; }
+  55% { transform: translate(-84px, -10px) scale(0.85) rotate(-6deg); }
+  100% { opacity: 0; transform: translate(-168px, -26px) scale(0.65) rotate(-14deg); }
+}
+
+@keyframes sprite-goth-flap {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.35); }
+}
+
+.sprite-goth .theme-sprite-svg {
+  width: 58px;
+  height: 58px;
+}
+.sprite-goth .theme-sprite-body {
+  animation: sprite-goth-moon 4.4s ease-in-out infinite;
+}
+.sprite-goth .theme-sprite-body.eclipsing {
+  animation: sprite-goth-eclipse-glow 2.25s ease-in-out forwards;
+}
+.sprite-goth-umbra {
+  animation: sprite-goth-umbra-slide 2.2s ease-in-out forwards;
+}
+.sprite-goth-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sprite-twinkle 2.8s ease-in-out infinite;
+}
+.sprite-goth-bats {
+  position: absolute;
+  right: 26px;
+  bottom: 24px;
+  pointer-events: none;
+}
+.sprite-goth-bat {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 24px;
+  height: 12px;
+  overflow: visible;
+}
+.sprite-goth-bat.b1 {
+  animation: sprite-goth-bat-fly-1 1.65s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+.sprite-goth-bat.b2 {
+  width: 20px;
+  animation: sprite-goth-bat-fly-2 1.8s cubic-bezier(0.22, 0.61, 0.36, 1) 140ms forwards;
+}
+.sprite-goth-bat.b3 {
+  width: 18px;
+  animation: sprite-goth-bat-fly-3 1.7s cubic-bezier(0.22, 0.61, 0.36, 1) 260ms forwards;
+}
+.sprite-goth-wings {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sprite-goth-flap 210ms ease-in-out infinite;
+}
+
+/* ---- 8. Cursed: RGB Glitch Shake + Cross-Eyed Scream + MS-Paint Speech Bubble ---- */
 
 @keyframes sprite-cursed-idle {
   0%, 100% { transform: rotate(-6deg) scale(1); }
@@ -1686,6 +1848,7 @@ h3,
   }
   .sprite-claude-code .theme-sprite-svg,
   .sprite-synthwave .theme-sprite-svg,
+  .sprite-goth .theme-sprite-svg,
   .sprite-cursed .theme-sprite-svg {
     width: 44px;
     height: 44px;
@@ -1714,7 +1877,9 @@ h3,
   .sprite-claude-dot,
   :root[data-palette='kawaii-pink'] .home-hero-date::after,
   :root[data-palette='kawaii-pink'] .sidebar .brand::after,
-  :root[data-palette='minecraft'] .sidebar .brand::after {
+  :root[data-palette='minecraft'] .sidebar .brand::after,
+  :root[data-palette='goth'] .sidebar .brand::after,
+  .sprite-goth-star {
     animation: none !important;
   }
 }

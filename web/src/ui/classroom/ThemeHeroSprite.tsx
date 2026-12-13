@@ -9,6 +9,7 @@ const SPRITE_PALETTES = new Set([
   'minecraft',
   'synthwave',
   'spotify',
+  'goth',
   'cursed',
 ]);
 
@@ -64,6 +65,8 @@ export function ThemeHeroSprite() {
       return <SynthwaveSunSprite />;
     case 'spotify':
       return <SpotifyEqSprite />;
+    case 'goth':
+      return <GothMoonSprite />;
     case 'cursed':
       return <CursedSmileySprite />;
     default:
@@ -510,7 +513,88 @@ function SpotifyEqSprite() {
   );
 }
 
-/* ------------------------------------------------------------------ 7. Cursed
+/* ------------------------------------------------------------------ 7. Goth
+ * Tap to trigger a Blood-Moon Eclipse as 3 silhouette bats swoop across the moonlit hero. */
+function GothMoonSprite() {
+  const [eclipseKey, setEclipseKey] = useState(0);
+  const [eclipsing, setEclipsing] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+  }, []);
+
+  const onTap = () => {
+    tapHaptic('light');
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    setEclipseKey((k) => k + 1);
+    setEclipsing(true);
+    timer.current = window.setTimeout(() => setEclipsing(false), 2300);
+  };
+
+  return (
+    <div className="theme-sprite-anchor sprite-goth">
+      {eclipsing && (
+        <span key={eclipseKey} className="sprite-goth-bats" aria-hidden>
+          {[1, 2, 3].map((n) => (
+            <svg key={n} className={`sprite-goth-bat b${n}`} viewBox="0 0 28 14" fill="none">
+              <path
+                className="sprite-goth-wings"
+                d="M14 8 C11 3, 6 2, 1 6 C4 7, 5 10, 7 11 C9 9, 11 9, 13 10 L14 11 L15 10 C17 9, 19 9, 21 11 C23 10, 24 7, 27 6 C22 2, 17 3, 14 8 Z"
+                fill="#c81d42"
+              />
+            </svg>
+          ))}
+        </span>
+      )}
+      <button
+        type="button"
+        className="theme-sprite-btn"
+        aria-label="Trigger blood moon eclipse"
+        title="Tap for eclipse"
+        onClick={onTap}
+      >
+        <span key={eclipseKey} className={'theme-sprite-body' + (eclipsing ? ' eclipsing' : '')}>
+          <svg className="theme-sprite-svg" viewBox="0 0 64 64" fill="none" aria-hidden>
+            <defs>
+              <mask id="goth-crescent-mask">
+                <rect width="64" height="64" fill="#ffffff" />
+                <circle className="sprite-goth-cutout" cx="42" cy="24" r="18" fill="#000000" />
+              </mask>
+            </defs>
+            {/* Outer eclipse corona ring */}
+            <circle
+              className="sprite-goth-corona"
+              cx="32"
+              cy="32"
+              r="22"
+              stroke={eclipsing ? '#e11d48' : '#d8ced8'}
+              strokeWidth={eclipsing ? '2.2' : '1'}
+              opacity={eclipsing ? '0.85' : '0.22'}
+            />
+            {/* Moon disc -> crescent when idle, blood-red eclipse when tapped */}
+            <circle
+              cx="32"
+              cy="32"
+              r="20"
+              fill={eclipsing ? '#9f1239' : '#e7dde2'}
+              mask={eclipsing ? undefined : 'url(#goth-crescent-mask)'}
+            />
+            {eclipsing && <circle className="sprite-goth-umbra" cx="32" cy="32" r="16.5" fill="#0b090d" />}
+            {/* Subtle gothic 4-point star */}
+            <path
+              className="sprite-goth-star"
+              d="M49 12 L50.2 15.8 L54 17 L50.2 18.2 L49 22 L47.8 18.2 L44 17 L47.8 15.8 Z"
+              fill={eclipsing ? '#fb7185' : '#e7dde2'}
+            />
+          </svg>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ 8. Cursed
  * Tap to RGB-glitch, go cross-eyed, and pop an unhinged MS-Paint comic speech bubble. */
 function CursedSmileySprite() {
   const [lineIdx, setLineIdx] = useState(-1);

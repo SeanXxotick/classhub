@@ -33,6 +33,7 @@ export type ThemeId =
   | 'SPOTIFY'
   | 'SYNTHWAVE'
   | 'MINECRAFT'
+  | 'GOTH'
   | 'CURSED';
 
 export type ThemeMode = 'SYSTEM' | ThemeId;
@@ -314,6 +315,19 @@ export const THEMES: readonly ThemeSpec[] = [
     overridesClassColor: true,
     classAccentOverride: '#367c2b',
     flair: 'Blocky',
+  },
+  {
+    id: 'GOTH',
+    palette: 'goth',
+    name: 'Goth',
+    tagline: 'Velvet obsidian, blood crimson and cathedral serif',
+    dark: true,
+    group: 'pop',
+    barColor: '#0b090d',
+    swatches: ['#0b090d', '#131018', '#ede6e8', '#b91c3c'],
+    overridesClassColor: true,
+    classAccentOverride: '#b91c3c',
+    flair: 'Noir',
   },
   {
     id: 'CURSED',
