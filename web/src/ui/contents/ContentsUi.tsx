@@ -298,7 +298,7 @@ const WEEK_MILLIS = 7 * 24 * 3600 * 1000;
 /** "New this week" repeats links that are also in their course, so it only shows once the list is long enough to need it. */
 const NEW_SECTION_MIN_ITEMS = 10;
 
-export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; onEdit: (id: string) => void; onNotice: (message: string) => void }) {
+export function ContentsTab({ state, onAdd, onEdit, onNotice }: { state: ClassState; onAdd?: () => void; onEdit: (id: string) => void; onNotice: (message: string) => void }) {
   useSettingsVersion();
   const { actions } = useClass();
   const [query, setQuery] = useState('');
@@ -378,51 +378,58 @@ export function ContentsTab({ state, onEdit, onNotice }: { state: ClassState; on
   return (
     <div className="stack">
       <div className="contents-bar">
-        <SearchInput aria-label="Search contents" placeholder="Search contents" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <div className="row wrap contents-bar-chips">
-          <MenuChip label={sortLabel} active={sort !== 'NEWEST'}>
-            {(close) =>
-              CONTENT_SORTS.map((option) => <MenuOption key={option.id} text={option.label} chosen={option.id === sort} onClick={() => (setSort(option.id), close())} />)
-            }
-          </MenuChip>
-          <MenuChip label={typeFilter === ALL ? 'Type' : pluralLabel(typeFilter as ContentKind)} active={typeFilter !== ALL}>
-            {(close) => (
-              <>
-                <MenuOption text="All types" chosen={typeFilter === ALL} onClick={() => (setTypeFilter(ALL), close())} />
-                {CONTENT_KINDS.map((kind) => (
-                  <MenuOption
-                    key={kind}
-                    text={pluralLabel(kind)}
-                    chosen={typeFilter === kind}
-                    leading={<KindBadge kind={kind} room={state.room} />}
-                    onClick={() => (setTypeFilter(kind), close())}
-                  />
-                ))}
-              </>
-            )}
-          </MenuChip>
-          <MenuChip label={courseLabel} active={!(courseFilter === ALL && groupByCourse)}>
-            {(close) => (
-              <>
-                <MenuOption text="All courses, grouped" chosen={courseFilter === ALL && groupByCourse} onClick={() => (pickCourse(ALL, true), close())} />
-                <MenuOption text="All courses, one list" chosen={courseFilter === ALL && !groupByCourse} onClick={() => (pickCourse(ALL, false), close())} />
-                <hr className="divider" />
-                <MenuOption text="General" chosen={courseFilter === GENERAL} onClick={() => (pickCourse(GENERAL), close())} />
-                {state.courses.filter((c) => canManage || state.takes(c.id)).map((c) => (
-                  <MenuOption key={c.id} text={c.name} chosen={courseFilter === c.id} onClick={() => (pickCourse(c.id), close())} />
-                ))}
-              </>
-            )}
-          </MenuChip>
-          <button
-            type="button"
-            className={'chip' + (!showIcons ? ' selected' : '')}
-            aria-pressed={showIcons}
-            onClick={() => setShowContentIcons(!showIcons)}
-          >
-            {showIcons ? 'Icons: On' : 'Icons: Off'}
-          </button>
+        <div className="contents-bar-filters">
+          <SearchInput aria-label="Search contents" placeholder="Search contents" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <div className="row wrap contents-bar-chips">
+            <MenuChip label={sortLabel} active={sort !== 'NEWEST'}>
+              {(close) =>
+                CONTENT_SORTS.map((option) => <MenuOption key={option.id} text={option.label} chosen={option.id === sort} onClick={() => (setSort(option.id), close())} />)
+              }
+            </MenuChip>
+            <MenuChip label={typeFilter === ALL ? 'Type' : pluralLabel(typeFilter as ContentKind)} active={typeFilter !== ALL}>
+              {(close) => (
+                <>
+                  <MenuOption text="All types" chosen={typeFilter === ALL} onClick={() => (setTypeFilter(ALL), close())} />
+                  {CONTENT_KINDS.map((kind) => (
+                    <MenuOption
+                      key={kind}
+                      text={pluralLabel(kind)}
+                      chosen={typeFilter === kind}
+                      leading={<KindBadge kind={kind} room={state.room} />}
+                      onClick={() => (setTypeFilter(kind), close())}
+                    />
+                  ))}
+                </>
+              )}
+            </MenuChip>
+            <MenuChip label={courseLabel} active={!(courseFilter === ALL && groupByCourse)}>
+              {(close) => (
+                <>
+                  <MenuOption text="All courses, grouped" chosen={courseFilter === ALL && groupByCourse} onClick={() => (pickCourse(ALL, true), close())} />
+                  <MenuOption text="All courses, one list" chosen={courseFilter === ALL && !groupByCourse} onClick={() => (pickCourse(ALL, false), close())} />
+                  <hr className="divider" />
+                  <MenuOption text="General" chosen={courseFilter === GENERAL} onClick={() => (pickCourse(GENERAL), close())} />
+                  {state.courses.filter((c) => canManage || state.takes(c.id)).map((c) => (
+                    <MenuOption key={c.id} text={c.name} chosen={courseFilter === c.id} onClick={() => (pickCourse(c.id), close())} />
+                  ))}
+                </>
+              )}
+            </MenuChip>
+            <button
+              type="button"
+              className={'chip' + (!showIcons ? ' selected' : '')}
+              aria-pressed={showIcons}
+              onClick={() => setShowContentIcons(!showIcons)}
+            >
+              {showIcons ? 'Icons: On' : 'Icons: Off'}
+            </button>
+          </div>
         </div>
+        {canManage && onAdd && (
+          <button type="button" className="btn solid small" onClick={onAdd}>
+            + Add content
+          </button>
+        )}
       </div>
 
       {groups.length === 0 && (

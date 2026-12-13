@@ -412,6 +412,7 @@ export function LedgerSettingsCard({ state, onSave }: { state: ClassState; onSav
 
 export function LedgerTab({
   state,
+  onAddRecord,
   onDeleteRecord,
   onUndoCharge,
   onRecordPayout,
@@ -422,6 +423,7 @@ export function LedgerTab({
   statementSection,
 }: {
   state: ClassState;
+  onAddRecord?: () => void;
   /** Shown under the fund summary: the statement and the payment claims. */
   extras?: ReactNode;
   view?: 'overview' | 'claims' | 'statement';
@@ -465,7 +467,14 @@ export function LedgerTab({
   }
 
   return (
-    <div className="ledger-tab">
+    <div className="ledger-tab stack" style={{ gap: 14 }}>
+      {state.can('RECORDS_MANAGE') && onAddRecord && (
+        <div className="tab-action-bar">
+          <button type="button" className="btn solid small" onClick={onAddRecord}>
+            + New record
+          </button>
+        </div>
+      )}
       <div className="split">
         <div className="stack ledger-side">
           <div className="stack">
@@ -504,7 +513,7 @@ export function LedgerTab({
                 {state.records.length === 0
                   ? state.isIrregular
                     ? 'No records yet.'
-                    : 'No records yet. Officers with the ledger permission can add one with the + button.'
+                    : 'No records yet. Officers with the ledger permission can add one with "+ New record".'
                   : search.trim()
                     ? 'Nothing matches your search.'
                     : 'Nothing here for this filter.'}

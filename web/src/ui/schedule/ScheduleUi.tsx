@@ -189,6 +189,7 @@ export function ScheduleTab({
   state,
   selectedDay,
   onSelectDay,
+  onAdd,
   onEdit,
   onToggleDone,
   onSetCancelled,
@@ -196,6 +197,7 @@ export function ScheduleTab({
   state: ClassState;
   selectedDay: DayKey | null;
   onSelectDay: (day: DayKey | null) => void;
+  onAdd?: () => void;
   onEdit: (itemId: string) => void;
   onToggleDone: (item: ScheduleItem, done: boolean) => void;
   onSetCancelled: (item: ScheduleItem, cancelled: boolean) => void;
@@ -285,7 +287,15 @@ export function ScheduleTab({
   const opened = openedId ? state.schedule.find((i) => i.id === openedId) : undefined;
 
   return (
-    <div className="split">
+    <div className="stack" style={{ gap: 14 }}>
+      {state.can('SCHEDULE_MANAGE') && onAdd && (
+        <div className="tab-action-bar">
+          <button type="button" className="btn solid small" onClick={onAdd}>
+            {selectedDay ? `+ Add on ${monthDay(selectedDay)}` : '+ Add'}
+          </button>
+        </div>
+      )}
+      <div className="split">
       <div className="card week-card">
         {/* Wide screens have room beside the list, so they show the whole month; phones keep the week strip. */}
         <InlineMonth todayKey={todayKey} selectedDay={selectedDay} dotsByDay={dotsByDay} skippedWeeks={skippedWeeks} noClassDays={noClassDays} onSelectDay={onSelectDay} />
@@ -400,6 +410,7 @@ export function ScheduleTab({
           onSetCancelled={(cancelled) => (setOpenedId(null), onSetCancelled(opened, cancelled))}
         />
       )}
+      </div>
     </div>
   );
 }

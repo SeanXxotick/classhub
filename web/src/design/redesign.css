@@ -3080,6 +3080,13 @@ button.list-row:hover {
 }
 
 /* ---------------- Contents & Members Polish ---------------- */
+.tab-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .contents-bar {
   display: flex;
   align-items: center;
@@ -3087,10 +3094,18 @@ button.list-row:hover {
   flex-wrap: wrap;
   gap: 10px;
 }
+.contents-bar-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
 .contents-bar .ch-search {
   flex: 1 1 220px;
   min-width: 180px;
-  max-width: 360px;
+  max-width: 340px;
 }
 .contents-bar-chips {
   gap: 6px;

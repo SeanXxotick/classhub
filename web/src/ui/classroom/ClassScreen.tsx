@@ -274,7 +274,6 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [choosingRecord, setChoosingRecord] = useState(false);
-  const compactFab = useScrollingDown();
   useSettingsVersion();
   const room = state.room;
   const base = `/class/${state.classId}`;
@@ -383,16 +382,6 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
     return mark;
   }, [tab, hasMe, state.myUid, state.classId]);
 
-  let fab: { label: string; onClick: () => void } | null = null;
-  if (tab === 'LEDGER' && ledgerView === 'overview' && state.can('RECORDS_MANAGE')) fab = { label: 'New record', onClick: () => setChoosingRecord(true) };
-  if (tab === 'SCHEDULE' && schedView === 'deliverables' && state.can('SCHEDULE_MANAGE')) {
-    fab = {
-      label: scheduleDay ? `Add on ${monthDay(scheduleDay)}` : 'Add',
-      onClick: () => navigate(`${base}/schedule/new` + (scheduleDay ? `?day=${scheduleDay}` : '')),
-    };
-  }
-  if (tab === 'CONTENTS' && state.can('CONTENTS_MANAGE')) fab = { label: 'Add content', onClick: () => navigate(`${base}/content/new`) };
-
   const activeTabMeta = tabs.find((t) => t.id === tab);
   return (
     <>
@@ -403,11 +392,6 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
         actions={
           room && (
             <span className="topbar-actions-group">
-              {fab && (
-                <button type="button" className="btn solid small wide-only" onClick={fab.onClick}>
-                  + {fab.label}
-                </button>
-              )}
               <button
                 className={tab === 'HOME' ? 'icon-btn phone-only' : 'icon-btn'}
                 title="My settings for this class"
@@ -482,6 +466,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
             <LedgerTab
               state={state}
               view={ledgerView}
+              onAddRecord={() => setChoosingRecord(true)}
               claimsSection={
                 <div className="stack" style={{ gap: 16 }}>
                   <ClaimsCard state={state} />
@@ -513,6 +498,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
                 state={state}
                 selectedDay={scheduleDay}
                 onSelectDay={setScheduleDay}
+                onAdd={() => navigate(`${base}/schedule/new` + (scheduleDay ? `?day=${scheduleDay}` : ''))}
                 onEdit={(id) => navigate(`${base}/schedule/${id}`)}
                 onToggleDone={onToggleDone}
                 onSetCancelled={actions.setCancelled}
@@ -524,18 +510,9 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
             )}
           </div>
         ) : (
-          <ContentsTab state={state} onEdit={(id) => navigate(`${base}/content/${id}`)} onNotice={actions.showNotice} />
+          <ContentsTab state={state} onAdd={() => navigate(`${base}/content/new`)} onEdit={(id) => navigate(`${base}/content/${id}`)} onNotice={actions.showNotice} />
         )}
       </div>
-
-      {fab && (
-        <button className={'btn solid fab phone-only' + (compactFab ? ' compact' : '')} aria-label={compactFab ? fab.label : undefined} onClick={fab.onClick}>
-          <span className="fab-plus" aria-hidden>
-            +
-          </span>
-          <span className="fab-text">{fab.label}</span>
-        </button>
-      )}
 
       {room && (
         <nav className="bottom-nav phone-only" aria-label="Class sections">
@@ -562,23 +539,6 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
       )}
     </>
   );
-}
-
-/** True while the page is being scrolled down, so the add button can shrink to "+" and cover less of the list. */
-function useScrollingDown(): boolean {
-  const [down, setDown] = useState(false);
-  useEffect(() => {
-    let last = window.scrollY;
-    const onScroll = () => {
-      const y = window.scrollY;
-      if (Math.abs(y - last) < 8) return;
-      setDown(y > last && y > 80);
-      last = y;
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-  return down;
 }
 
 // ---------------------------------------------------------------- Home
