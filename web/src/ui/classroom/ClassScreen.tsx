@@ -1523,16 +1523,29 @@ function MembersTab({
   );
 }
 
+interface MembersFilterState {
+  search: string;
+  filter: 'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR';
+  courseFilter: string;
+  includePartners: boolean;
+  muted: boolean;
+}
+const membersFilterCache = new Map<string, MembersFilterState>();
+
 type DisplayedMember =
   | { kind: 'own'; key: string; member: Member }
   | { kind: 'partner'; key: string; member: Member; partnerEntry: PartnerMemberEntry };
 
 function MembersList({ state, canManage, onOpenMember }: { state: ClassState; canManage: boolean; onOpenMember: (id: string) => void }) {
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>('ALL');
-  const [courseFilter, setCourseFilter] = useState('*');
-  const [includePartners, setIncludePartners] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const saved = membersFilterCache.get(state.classId);
+  const [search, setSearch] = useState(saved?.search ?? '');
+  const [filter, setFilter] = useState<'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>(saved?.filter ?? 'ALL');
+  const [courseFilter, setCourseFilter] = useState(saved?.courseFilter ?? '*');
+  const [includePartners, setIncludePartners] = useState(saved?.includePartners ?? false);
+  const [muted, setMuted] = useState(saved?.muted ?? false);
+  useEffect(() => {
+    membersFilterCache.set(state.classId, { search, filter, courseFilter, includePartners, muted });
+  }, [state.classId, search, filter, courseFilter, includePartners, muted]);
   const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
   const [winner, setWinner] = useState<DisplayedMember | null>(null);
   const rowRefs = useRef<(HTMLElement | null)[]>([]);
@@ -1603,7 +1616,8 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
         const pe = entry.partnerEntry;
         if (activeCourseObj) {
           const matchedId = matchCourseByName(activeCourseObj.name, pe.courses);
-          if (matchedId && m.excludedCourseIds.includes(matchedId)) return false;
+          // If the partner class does not have this course, exclude its members from the filtered list.
+          if (!matchedId || m.excludedCourseIds.includes(matchedId)) return false;
         }
         if (activeFilter === 'OWES') return false;
         if (activeFilter === 'OFFICERS' && !pe.isLeader) return false;
