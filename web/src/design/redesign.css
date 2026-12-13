@@ -3209,10 +3209,29 @@ button.list-row:hover {
   flex-wrap: wrap;
   gap: 10px;
 }
+.members-toolbar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
 .members-toolbar .ch-search {
-  flex: 1 1 220px;
-  min-width: 180px;
-  max-width: 340px;
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 300px;
+}
+.members-course-select {
+  flex: 0 1 240px;
+  min-width: 150px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--on-surface);
+  font-size: 13px;
 }
 .members-card-head {
   padding: 11px 16px 10px;

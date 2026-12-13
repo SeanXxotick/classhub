@@ -1365,10 +1365,17 @@ function MembersTab({
 function MembersList({ state, canManage, onOpenMember }: { state: ClassState; canManage: boolean; onOpenMember: (id: string) => void }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>('ALL');
+  const [courseFilter, setCourseFilter] = useState('*');
   const canFilterOwes = state.room?.ledgerEnabled !== false && state.seeAll;
   const hasIrregular = canManage && state.members.some((m) => m.irregular);
+  const filterableCourses = useMemo(
+    () => (state.isIrregular && !canManage ? state.courses.filter((c) => state.takes(c.id)) : state.courses),
+    [state, canManage],
+  );
+  const activeCourse = courseFilter !== '*' && filterableCourses.some((c) => c.id === courseFilter) ? courseFilter : '*';
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = byLastName(state.members).filter((m) => {
+    if (activeCourse !== '*' && m.excludedCourseIds.includes(activeCourse)) return false;
     if (filter === 'OWES' && canFilterOwes && state.balanceOf(m.id) >= 0) return false;
     if (filter === 'OFFICERS') {
       const role = state.roleOf(m);
@@ -1385,7 +1392,24 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
     <div className="stack">
       {state.members.length > 0 && (
         <div className="members-toolbar">
-          <SearchInput aria-label="Search members" placeholder="Search members" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="members-toolbar-controls">
+            <SearchInput aria-label="Search members" placeholder="Search members" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {filterableCourses.length > 0 && (
+              <select
+                className="input members-course-select"
+                aria-label="Filter members by course"
+                value={activeCourse}
+                onChange={(e) => setCourseFilter(e.target.value)}
+              >
+                <option value="*">All courses</option>
+                {filterableCourses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
           <div className="chips" role="tablist" aria-label="Filter members">
             {(
               [
@@ -1404,7 +1428,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
       )}
       <div className="card flush">
         <div className="members-card-head small semibold muted">
-          {words.length > 0 || activeFilter !== 'ALL'
+          {words.length > 0 || activeFilter !== 'ALL' || activeCourse !== '*'
             ? `${shown.length} of ${state.members.length} member${s(state.members.length)}`
             : `${state.members.length} member${s(state.members.length)}`}
           {canManage ? '  ·  Tap someone to set their role or courses' : ''}
