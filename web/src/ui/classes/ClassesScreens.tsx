@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Avatar, hexColor, ColorPicker, ACCENT_CHOICES, Dialog, Field, Spinner, TopBar, useBack, Loading } from '../common';
+import { celebrateCreate } from '../motionFx';
 import { db } from '../../data/firebase';
 import { useMyClasses as useMyClassesLive } from '../../data/hooks';
 import { createClass } from '../../data/classes';
@@ -225,6 +226,7 @@ export function CreateClassScreen({ user }: { user: AppUser }) {
         { uid: user.uid, name: user.displayName },
         { name: name.trim(), description, accentColor: accent, leaderRoleName: leaderRole.trim() },
       );
+      celebrateCreate('class', 'Class created');
       navigate(`/class/${classId}`, { replace: true });
     } catch (err) {
       setError(friendlyMessage(err));

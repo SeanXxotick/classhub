@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { CreateCelebrationLayer } from './motionFx';
 import { useNavigate } from 'react-router-dom';
 import { ICONS } from './iconData';
 import { photoSrc } from '../data/photoRepo';
@@ -555,6 +556,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   return (
     <NoticeContext.Provider value={show}>
       {children}
+      <CreateCelebrationLayer />
       {notice && (
         <div
           className={notice.accent ? 'snackbar accented ch-accented' : 'snackbar'}

@@ -27,7 +27,7 @@ import { ScheduleView } from '../../domain/scheduleView';
 import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
 import { Avatar, ConfirmDialog, CourseDot, DetailLine, Dialog, Icon, Loading, RoleChip, TopBar, courseColorOf, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
-import { effectiveClassAccent, myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
+import { activeTheme, effectiveClassAccent, myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
 import { ContentFormScreen, ContentsTab, openLink } from '../contents/ContentsUi';
 import { AddRecordChooser, balanceText, dayHeader as ledgerDayHeader, LedgerTab, signedMoney } from '../ledger/LedgerUi';
 import { ChargeStudentsScreen, RecordRoute } from '../ledger/RecordForms';
@@ -821,6 +821,7 @@ function HomeTab({
             >
               <div className="home-countdown-top">
                 <button
+                  key={activeTest.id}
                   type="button"
                   className="home-countdown-main"
                   onClick={() => setOpenedScheduleId(activeTest.id)}
@@ -1957,9 +1958,62 @@ function MembersList({
             }
           >
             <div className="roulette-reveal">
-              <span className="avatar-presence-wrap">
-                <Avatar photo={avatarOf(winner)} name={winner.member.name} color={hexColor(chip.color, '#6B768A')} size={76} />
-                {online && <span className="avatar-online-dot" style={{ width: 14, height: 14 }} title="Online now" aria-label="Online now" />}
+              {(() => {
+                const pal = activeTheme().palette;
+                const colors =
+                  pal === 'kawaii-pink'
+                    ? ['#ec4899', '#f472b6', '#db2777', '#a855f7', '#fb7185']
+                    : pal === 'goth'
+                      ? ['#e11d48', '#c9b8d9', '#9f1239', '#d4a359', '#ede6e8']
+                      : pal === 'synthwave'
+                        ? ['#ff7edb', '#36f9f6', '#fede5d', '#c92fa5', '#36f9f6']
+                        : pal === 'minecraft'
+                          ? ['#59b848', '#bef264', '#72cf5f', '#eab308', '#367c2b']
+                          : pal === 'spotify'
+                            ? ['#1ed760', '#4ade80', '#86efac', '#ffffff', '#16a34a']
+                            : pal === 'claude-code'
+                              ? ['#d97757', '#f0b89c', '#f3ede4', '#8eb093', '#bf5736']
+                              : [hexColor(chip.color, '#0F766E'), '#38bdf8', '#f59e0b', '#ec4899', '#4ade80'];
+                const shape = pal === 'minecraft' ? ' pixel' : pal === 'kawaii-pink' ? ' hearts' : '';
+                const pieces = [
+                  [-92, -46, -140, 0],
+                  [-68, -74, 120, 40],
+                  [-38, -86, -85, 70],
+                  [-14, -92, 160, 20],
+                  [18, -90, -110, 55],
+                  [44, -84, 130, 85],
+                  [72, -70, -150, 35],
+                  [94, -44, 145, 65],
+                  [-84, -14, 95, 110],
+                  [84, -16, -95, 120],
+                  [-52, -52, 210, 95],
+                  [54, -50, -210, 105],
+                ] as const;
+                return (
+                  <span className={'roulette-confetti' + shape} aria-hidden>
+                    {pieces.map(([cx, cy, cr, cd], i) => (
+                      <i
+                        key={i}
+                        style={
+                          {
+                            '--cx': `${cx}px`,
+                            '--cy': `${cy}px`,
+                            '--cr': `${cr}deg`,
+                            '--cd': `${cd}ms`,
+                            '--cc': colors[i % colors.length],
+                          } as CSSProperties
+                        }
+                      />
+                    ))}
+                  </span>
+                );
+              })()}
+              <span className="roulette-avatar-stage">
+                <span className="roulette-halo" aria-hidden />
+                <span className="avatar-presence-wrap">
+                  <Avatar photo={avatarOf(winner)} name={winner.member.name} color={hexColor(chip.color, '#6B768A')} size={76} />
+                  {online && <span className="avatar-online-dot" style={{ width: 14, height: 14 }} title="Online now" aria-label="Online now" />}
+                </span>
               </span>
               <div className="roulette-reveal-name">{winner.member.name}</div>
               <div className="roulette-reveal-chips">

@@ -3,9 +3,10 @@
  * cross-class shared polls with trusted partner classes, per-class notification toggles, percentage bars,
  * and an officer-only list of who has not voted (not on anonymous polls).
  */
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
+import { tapHaptic } from '../../data/native';
 import { byLastName, listName } from '../../data/models';
 import { usePartnerClasses } from '../../data/partners';
 import {
@@ -25,6 +26,7 @@ import { myAccent } from '../settings';
 import { isPollOpen, pollEligibleUids, tallyPoll, togglePollChoice } from '../../domain/pollLogic';
 import { Badge, Button, Card, Notice, Switch } from '../../design';
 import { ConfirmDialog, Dialog, Field, hexColor, shortDateTime } from '../common';
+import { celebrateCreate } from '../motionFx';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
 import { TagBadge, TagSelect } from './ForumUi';
@@ -204,6 +206,11 @@ function PollCard({
   const [showVoters, setShowVoters] = useState(false);
   const [showUnvoted, setShowUnvoted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [justVoted, setJustVoted] = useState<{ idx: number; key: number } | null>(null);
+  const voteTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (voteTimer.current !== null) window.clearTimeout(voteTimer.current);
+  }, []);
   const open = isPollOpen(poll, Date.now());
   const isHost = !poll.shared || poll.hostClassId === state.classId;
   const eligibleMembers = useMemo(
@@ -255,6 +262,10 @@ function PollCard({
           }
         : undefined;
       await castPollVote(db, state.classId, poll, state.myUid, next, voterMeta);
+      tapHaptic('light');
+      setJustVoted((prev) => ({ idx: index, key: (prev?.key ?? 0) + 1 }));
+      if (voteTimer.current !== null) window.clearTimeout(voteTimer.current);
+      voteTimer.current = window.setTimeout(() => setJustVoted(null), 680);
     } catch (e) {
       actions.showNotice(friendlyMessage(e));
     } finally {
@@ -331,8 +342,9 @@ function PollCard({
             return (
               <div key={idx} className="stack" style={{ gap: 6 }}>
                 <button
+                  key={justVoted?.idx === idx ? `voted-${justVoted.key}` : undefined}
                   type="button"
-                  className={'poll-opt' + (poll.multi ? ' multi' : '') + (chosen ? ' chosen' : '')}
+                  className={'poll-opt' + (poll.multi ? ' multi' : '') + (chosen ? ' chosen' : '') + (justVoted?.idx === idx ? ' just-voted' : '')}
                   disabled={!open || saving}
                   aria-pressed={chosen}
                   onClick={() => void pick(idx)}
@@ -459,7 +471,10 @@ function NewPollDialog({ state, onClose }: { state: ClassState; onClose: () => v
           hostTag: guessSectionTag(ownName),
           hostAccentColor: state.room?.accentColor ?? '',
         }),
-      onClose,
+      () => {
+        celebrateCreate('poll', selectedPartners.length > 0 ? 'Shared poll live' : 'Poll live');
+        onClose();
+      },
     );
   }
 

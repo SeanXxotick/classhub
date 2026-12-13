@@ -79,6 +79,7 @@ import { groupNoClass } from '../../domain/noClassGroups';
 import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions, type ReactionId } from '../../domain/reactions';
 import { xlsxFile } from '../../domain/xlsx';
 import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, courseColorOf, hexColor, inAndroidApp, saveFile, shortDate, shortDateTime } from '../common';
+import { celebrateCreate } from '../motionFx';
 import { myAccent } from '../settings';
 import { Badge, Button, Card, DayHeader, Icon, ListRow, Money, Notice, SearchInput, Section, StatusBadge, Switch, TypeIcon } from '../../design';
 import { useClass, type ClassState } from '../classroom/ClassContext';
@@ -1656,7 +1657,10 @@ function PostDialog({ state, post, onClose }: { state: ClassState; post: Announc
             hostTag: guessSectionTag(hostName),
             hostAccentColor: state.room?.accentColor ?? '',
           }),
-        onClose,
+        () => {
+          celebrateCreate('announcement', 'Shared announcement posted');
+          onClose();
+        },
       );
       return;
     }
@@ -1680,7 +1684,10 @@ function PostDialog({ state, post, onClose }: { state: ClassState; post: Announc
     run(
       post.id ? 'Announcement saved.' : 'Announcement posted.',
       () => saveAnnouncement(db, state.myUid, state.classId, { ...post, title, body, pinned, commentsOff: !comments, courseId }, notifyOwnClass),
-      onClose,
+      () => {
+        if (!post.id) celebrateCreate('announcement', 'Announcement posted');
+        onClose();
+      },
     );
   };
 
@@ -3166,7 +3173,10 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
           },
           notify,
         ),
-      onClose,
+      () => {
+        if (!meeting.id) celebrateCreate('meeting', 'Meeting scheduled');
+        onClose();
+      },
     );
   };
   if (confirmDelete)

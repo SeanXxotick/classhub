@@ -52,6 +52,7 @@ import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { ContentRules } from '../../domain/contentRules';
 import { ContentIcons, ScheduleIcons } from '../../domain/iconStyles';
 import { useNotice } from '../common';
+import { celebrateCreate, type CreateFxKind } from '../motionFx';
 import { useSettingsVersion, viewAsMember } from '../settings';
 
 /** Everything the class screens show, kept live from Firestore (the Android ClassUiState). */
@@ -315,13 +316,19 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
   stateRef.current = state;
 
   const runAction = useCallback(
-    (success: string | null, onDone: Done | undefined, block: () => Promise<unknown>) => {
+    (
+      success: string | null,
+      onDone: Done | undefined,
+      block: () => Promise<unknown>,
+      celebrate?: { kind: CreateFxKind; label?: string },
+    ) => {
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
       block()
         .then(() => {
-          tapHaptic('confirm');
+          if (celebrate) celebrateCreate(celebrate.kind, celebrate.label);
+          else tapHaptic('confirm');
           if (success) notice(success);
           onDone?.();
         })
@@ -445,7 +452,12 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         if (!c.can('ROLES_MANAGE')) return deny('You do not have permission to edit roles.');
         if (!RoleRules.canEdit(role)) return deny(`The ${role.name} role cannot be changed.`);
         if (!RoleRules.isNameValid(role.name, c.roles, role.id)) return deny('Use a role name of up to 24 characters that no other role uses.');
-        runAction(`Role "${role.name.trim()}" saved.`, onDone, () => membership.saveRole(db, uid, classId, { ...role, name: role.name.trim() }, c.roles));
+        runAction(
+          `Role "${role.name.trim()}" saved.`,
+          onDone,
+          () => membership.saveRole(db, uid, classId, { ...role, name: role.name.trim() }, c.roles),
+          !role.id ? { kind: 'role', label: 'Role created' } : undefined,
+        );
       },
 
       deleteRole(role, onDone) {
@@ -462,7 +474,12 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const c = st();
         if (!c.can('CLASS_SETTINGS')) return deny('You do not have permission to edit courses.');
         if (!CourseRules.isNameValid(name, c.courses)) return deny(`Use a course name of up to ${CourseRules.MAX_NAME} characters that is not already listed.`);
-        runAction(`Added ${name.trim()}.`, onDone, () => classRepo.addCourse(classId, name, { actorUid: uid, kind: 'COURSE_ADDED', text: `Added course: ${name.trim()}` }));
+        runAction(
+          `Added ${name.trim()}.`,
+          onDone,
+          () => classRepo.addCourse(classId, name, { actorUid: uid, kind: 'COURSE_ADDED', text: `Added course: ${name.trim()}` }),
+          { kind: 'course', label: 'Course added' },
+        );
       },
 
       editCourse(course, changes, onDone) {
@@ -513,8 +530,11 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       addOpeningBalance(member, amountCentavos, note, onDone) {
         if (!st().can('RECORDS_MANAGE')) return deny('You do not have permission to add ledger records.');
         if (!amountCentavos) return deny('Enter an opening balance that is not zero.');
-        runAction(`Opening balance of ${formatMoney(amountCentavos)} for ${member.name} saved.`, onDone, () =>
-          openings.addOpeningBalance(db, uid, classId, { memberId: member.id, memberName: member.name, amountCentavos, note }),
+        runAction(
+          `Opening balance of ${formatMoney(amountCentavos)} for ${member.name} saved.`,
+          onDone,
+          () => openings.addOpeningBalance(db, uid, classId, { memberId: member.id, memberName: member.name, amountCentavos, note }),
+          { kind: 'record', label: 'Opening balance saved' },
         );
       },
 
@@ -532,7 +552,12 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
             ? `Withdrawal of ${formatMoney(record.amountCentavos)} by ${record.memberName} saved.`
             : `Payment of ${formatMoney(record.amountCentavos)} from ${record.memberName} saved.`;
         const input = { memberId: record.memberId, memberName: record.memberName, amountCentavos: record.amountCentavos, dateMillis: record.dateMillis, note: record.note };
-        runAction(label, onDone, () => (record.type === 'WITHDRAWAL' ? ledgerStore.addWithdrawal(db, uid, classId, input) : ledgerStore.addPayment(db, uid, classId, input)));
+        runAction(
+          label,
+          onDone,
+          () => (record.type === 'WITHDRAWAL' ? ledgerStore.addWithdrawal(db, uid, classId, input) : ledgerStore.addPayment(db, uid, classId, input)),
+          { kind: 'record', label: record.type === 'WITHDRAWAL' ? 'Withdrawal recorded' : 'Payment recorded' },
+        );
       },
 
       addPayout(charge, paidTo, dateMillis, onDone) {
@@ -542,7 +567,12 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const problem = LedgerForms.checkPayout(charge, alreadyPaid);
         if (problem || !charge) return deny(problem ?? 'Choose the charge this pay-out is for.');
         const batchId = charge.batchId;
-        runAction(`Paid out ${formatMoney(charge.totalCentavos)} for "${charge.note}".`, onDone, () => ledgerStore.payOutCharge(db, uid, classId, batchId, { paidTo, dateMillis }));
+        runAction(
+          `Paid out ${formatMoney(charge.totalCentavos)} for "${charge.note}".`,
+          onDone,
+          () => ledgerStore.payOutCharge(db, uid, classId, batchId, { paidTo, dateMillis }),
+          { kind: 'record', label: 'Pay-out recorded' },
+        );
       },
 
       chargeStudents(preview, note, courseId, dateMillis, payNow, paidTo, onDone) {
@@ -554,8 +584,11 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const message =
           `Charged ${n} student${s(n)} ${formatMoney(preview.perMemberCentavos)} each (${formatMoney(preview.totalCentavos)} in total)` +
           (payNow ? ' and recorded the pay-out.' : '.');
-        runAction(message, onDone, () =>
-          ledgerStore.chargeStudents(db, uid, classId, { note: note.trim(), courseId, dateMillis, shares, payout: payNow ? { paidTo } : undefined }),
+        runAction(
+          message,
+          onDone,
+          () => ledgerStore.chargeStudents(db, uid, classId, { note: note.trim(), courseId, dateMillis, shares, payout: payNow ? { paidTo } : undefined }),
+          { kind: 'record', label: 'Charge created' },
         );
       },
 
@@ -585,12 +618,17 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           : [];
         const clean = { ...item, title: item.title.trim(), note: item.note.trim(), dueTimeMinutes, contentIds, files: (item.files ?? []).slice(0, 5) };
         if (!clean.id) {
-          runAction(`Added "${clean.title}".`, onDone, async () => {
-            await dataRepo.addScheduleItem(classId, { ...clean, createdByUid: uid });
-            const due = new Date(clean.dueMillis).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-            const timeSuffix = clean.dueTimeMinutes != null ? ` (${ScheduleLogic.formatDueTime(clean.dueTimeMinutes)})` : '';
-            void queueNotice(db, uid, classId, { kind: 'SCHEDULE_NEW', audience: clean.courseId ? 'COURSE' : 'CLASS', audienceId: clean.courseId, title: `New on the schedule: ${clean.title}`, body: `Due ${due}${timeSuffix}` });
-          });
+          runAction(
+            `Added "${clean.title}".`,
+            onDone,
+            async () => {
+              await dataRepo.addScheduleItem(classId, { ...clean, createdByUid: uid });
+              const due = new Date(clean.dueMillis).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+              const timeSuffix = clean.dueTimeMinutes != null ? ` (${ScheduleLogic.formatDueTime(clean.dueTimeMinutes)})` : '';
+              void queueNotice(db, uid, classId, { kind: 'SCHEDULE_NEW', audience: clean.courseId ? 'COURSE' : 'CLASS', audienceId: clean.courseId, title: `New on the schedule: ${clean.title}`, body: `Due ${due}${timeSuffix}` });
+            },
+            { kind: 'schedule', label: 'Added to schedule' },
+          );
         }
         else {
           const before = st().schedule.find((x) => x.id === clean.id);
@@ -652,7 +690,12 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         if (problem) return deny(problem);
         const clean = { ...item, title: item.title.trim(), url: item.file ? '' : ContentRules.normalizeUrl(item.url), note: item.note.trim(), kind: item.file ? 'FILE' as const : item.kind };
         if (!clean.id) {
-          runAction(`Added "${clean.title}".`, onDone, () => dataRepo.addContent(classId, { ...clean, createdByUid: uid, createdAtMillis: Date.now() }));
+          runAction(
+            `Added "${clean.title}".`,
+            onDone,
+            () => dataRepo.addContent(classId, { ...clean, createdByUid: uid, createdAtMillis: Date.now() }),
+            { kind: 'content', label: 'Content added' },
+          );
         } else {
           const before = st().contents.find((x) => x.id === clean.id);
           const diffs: string[] = [];
@@ -688,15 +731,21 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           note: draft.note.trim(),
           kind: draft.file ? ('FILE' as const) : draft.kind,
         };
-        runAction(`Submitted "${clean.title}" for approval.`, onDone, () =>
-          contentSubs.submitContent(db, classId, uid, c.me?.name ?? 'A classmate', clean),
+        runAction(
+          `Submitted "${clean.title}" for approval.`,
+          onDone,
+          () => contentSubs.submitContent(db, classId, uid, c.me?.name ?? 'A classmate', clean),
+          { kind: 'content', label: 'Content submitted' },
         );
       },
 
       approveContentSubmission(submission, onDone) {
         if (!st().can('CONTENTS_MANAGE')) return deny('You do not have permission to approve content.');
-        runAction(`Approved "${submission.title}". It is now in Contents.`, onDone, () =>
-          contentSubs.approveContentSubmission(db, uid, classId, submission),
+        runAction(
+          `Approved "${submission.title}". It is now in Contents.`,
+          onDone,
+          () => contentSubs.approveContentSubmission(db, uid, classId, submission),
+          { kind: 'content', label: 'Content approved' },
         );
       },
 

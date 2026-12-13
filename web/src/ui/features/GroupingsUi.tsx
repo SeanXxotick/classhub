@@ -57,6 +57,7 @@ import {
 } from '../../domain/groupingLogic';
 import { Button, Card, Notice, SearchInput, Switch } from '../../design';
 import { ConfirmDialog, Dialog, Field, courseColorOf, hexColor } from '../common';
+import { celebrateCreate } from '../motionFx';
 import { myAccent } from '../settings';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
@@ -1171,7 +1172,10 @@ function NewGroupingDialog({ state, onClose }: { state: ClassState; onClose: () 
               ).map((m) => ({ uid: m.id, name: listName(m) }))
             : undefined,
         }),
-      onClose,
+      () => {
+        celebrateCreate('grouping', shared ? 'Shared grouping created' : 'Grouping created');
+        onClose();
+      },
     );
   }
 
