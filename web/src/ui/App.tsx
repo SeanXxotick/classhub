@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import * as authRepo from '../data/authRepo';
+import { clearLiveCache } from '../data/live';
 import type { AppUser } from '../data/models';
 import { useAvatar, useClassAccents, useClassPhotos } from '../data/photoRepo';
 import { AccountScreen, ANDROID_DOWNLOAD_URL, thisDeviceCard } from './account/AccountScreen';
@@ -43,6 +44,10 @@ function AndroidBackHandler() {
 /** Signed out: sign in or create an account. A temporary password must be changed first. Then the app. */
 export function App() {
   const session = authRepo.useSession();
+  const uid = session.state === 'signedIn' ? session.user.uid : '';
+  useEffect(() => {
+    return () => clearLiveCache();
+  }, [uid]);
   const body =
     session.state === 'loading' ? (
       <Loading />

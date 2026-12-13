@@ -55,7 +55,7 @@ import {
 import { newId, nowMillis } from './dataEnv';
 import { UserError } from './errors';
 import { commitLogged } from './history';
-import { fromDoc, useQueryList } from './live';
+import { fromDoc, subscribeShared as subscribeSharedStream, useQueryList } from './live';
 import { queueNotice } from './notify';
 import { partnerRef, savePartnerClass } from './partners';
 import { explainRefusal } from './paths';
@@ -1153,100 +1153,107 @@ export function useSharedGroupings(db: Firestore, classId: string, enabled: bool
       setResult(undefined);
       return;
     }
-    const docUnsubs = new Map<string, () => void>();
-    const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-    const retryCounts = new Map<string, number>();
-    const docsMap = new Map<string, Grouping>();
-    let disposed = false;
+    return subscribeSharedStream<Grouping[]>(
+      db,
+      `sharedGroupings/${classId}`,
+      (publish) => {
+        const docUnsubs = new Map<string, () => void>();
+        const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+        const retryCounts = new Map<string, number>();
+        const docsMap = new Map<string, Grouping>();
+        let disposed = false;
 
-    const emit = () => {
-      if (disposed) return;
-      setResult(Array.from(docsMap.values()));
-    };
+        const emit = () => {
+          if (disposed) return;
+          publish(Array.from(docsMap.values()), false);
+        };
 
-    const subscribeShared = (sharedId: string) => {
-      if (disposed || docUnsubs.has(sharedId)) return;
-      const unsub = onSnapshot(
-        sharedGroupingRef(db, sharedId),
-        (snap) => {
-          retryCounts.delete(sharedId);
-          if (!snap.exists()) {
-            docsMap.delete(sharedId);
-          } else {
-            const raw = groupingFrom(snap);
-            if (!(raw.linkedClassIds ?? []).includes(classId)) {
-              docsMap.delete(sharedId);
-            } else {
-              const myLink = raw.linkedClasses?.[classId];
-              docsMap.set(sharedId, {
-                ...raw,
-                shared: true,
-                courseId: myLink?.courseId ?? '',
-              });
+        const subscribeShared = (sharedId: string) => {
+          if (disposed || docUnsubs.has(sharedId)) return;
+          const unsub = onSnapshot(
+            sharedGroupingRef(db, sharedId),
+            (snap) => {
+              retryCounts.delete(sharedId);
+              if (!snap.exists()) {
+                docsMap.delete(sharedId);
+              } else {
+                const raw = groupingFrom(snap);
+                if (!(raw.linkedClassIds ?? []).includes(classId)) {
+                  docsMap.delete(sharedId);
+                } else {
+                  const myLink = raw.linkedClasses?.[classId];
+                  docsMap.set(sharedId, {
+                    ...raw,
+                    shared: true,
+                    courseId: myLink?.courseId ?? '',
+                  });
+                }
+              }
+              emit();
+            },
+            () => {
+              unsub();
+              docUnsubs.delete(sharedId);
+              const attempts = retryCounts.get(sharedId) ?? 0;
+              if (!disposed && attempts < 2) {
+                retryCounts.set(sharedId, attempts + 1);
+                const timer = setTimeout(() => {
+                  retryTimers.delete(sharedId);
+                  subscribeShared(sharedId);
+                }, 800 * (attempts + 1));
+                retryTimers.set(sharedId, timer);
+              } else {
+                docsMap.delete(sharedId);
+                emit();
+              }
+            },
+          );
+          docUnsubs.set(sharedId, unsub);
+        };
+
+        const unsubLinks = onSnapshot(
+          sharedGroupingLinksCol(db, classId),
+          { includeMetadataChanges: true },
+          (snap) => {
+            // Wait until a newly created link doc is committed on the server before attaching a
+            // per-doc listener to /sharedGroupings/{id}; otherwise a racing LISTEN can hit PERMISSION_DENIED.
+            const activeIds = new Set(
+              snap.docs
+                .filter((d) => !d.metadata.hasPendingWrites)
+                .map((d) => String(d.data()?.sharedId ?? d.id)),
+            );
+            for (const [id, unsub] of docUnsubs) {
+              if (!activeIds.has(id)) {
+                unsub();
+                docUnsubs.delete(id);
+                const timer = retryTimers.get(id);
+                if (timer) {
+                  clearTimeout(timer);
+                  retryTimers.delete(id);
+                }
+                retryCounts.delete(id);
+                docsMap.delete(id);
+              }
             }
-          }
-          emit();
-        },
-        () => {
-          unsub();
-          docUnsubs.delete(sharedId);
-          const attempts = retryCounts.get(sharedId) ?? 0;
-          if (!disposed && attempts < 2) {
-            retryCounts.set(sharedId, attempts + 1);
-            const timer = setTimeout(() => {
-              retryTimers.delete(sharedId);
-              subscribeShared(sharedId);
-            }, 800 * (attempts + 1));
-            retryTimers.set(sharedId, timer);
-          } else {
-            docsMap.delete(sharedId);
+            for (const id of activeIds) {
+              if (!docUnsubs.has(id) && !retryTimers.has(id)) {
+                subscribeShared(id);
+              }
+            }
             emit();
-          }
-        },
-      );
-      docUnsubs.set(sharedId, unsub);
-    };
-
-    const unsubLinks = onSnapshot(
-      sharedGroupingLinksCol(db, classId),
-      { includeMetadataChanges: true },
-      (snap) => {
-        // Wait until a newly created link doc is committed on the server before attaching a
-        // per-doc listener to /sharedGroupings/{id}; otherwise a racing LISTEN can hit PERMISSION_DENIED.
-        const activeIds = new Set(
-          snap.docs
-            .filter((d) => !d.metadata.hasPendingWrites)
-            .map((d) => String(d.data()?.sharedId ?? d.id)),
+          },
+          () => publish([], true),
         );
-        for (const [id, unsub] of docUnsubs) {
-          if (!activeIds.has(id)) {
-            unsub();
-            docUnsubs.delete(id);
-            const timer = retryTimers.get(id);
-            if (timer) {
-              clearTimeout(timer);
-              retryTimers.delete(id);
-            }
-            retryCounts.delete(id);
-            docsMap.delete(id);
-          }
-        }
-        for (const id of activeIds) {
-          if (!docUnsubs.has(id) && !retryTimers.has(id)) {
-            subscribeShared(id);
-          }
-        }
-        emit();
-      },
-      () => setResult([]),
-    );
 
-    return () => {
-      disposed = true;
-      unsubLinks();
-      for (const unsub of docUnsubs.values()) unsub();
-      for (const timer of retryTimers.values()) clearTimeout(timer);
-    };
+        return () => {
+          disposed = true;
+          unsubLinks();
+          for (const unsub of docUnsubs.values()) unsub();
+          for (const timer of retryTimers.values()) clearTimeout(timer);
+        };
+      },
+      setResult,
+    );
   }, [db, classId, enabled]);
 
   return result;

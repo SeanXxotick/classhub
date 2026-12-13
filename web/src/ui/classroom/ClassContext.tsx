@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../data/firebase';
 import { fromDoc, useDocValue, useQueryList } from '../../data/live';
+import { readFast } from '../../data/paths';
 import { friendlyMessage, isPermissionDenied } from '../../data/errors';
 import * as classRepo from '../../data/classRepo';
 import * as classes from '../../data/classes';
@@ -162,6 +163,8 @@ export function useClass(): { state: ClassState; actions: ClassActions } {
 
 const s = (n: number) => (n === 1 ? '' : 's');
 
+const checkedSortNames = new Set<string>();
+
 export function ClassProvider({ classId, uid, children }: { classId: string; uid: string; children: ReactNode }) {
   const room = useDocValue(`class/${classId}`, classRepo.classDoc(classId), (d) => fromDoc(newClassRoom({}), d));
   const me = useDocValue(`me/${classId}/${uid}`, doc(classRepo.membersOf(classId), uid), (d) => fromDoc(newMember({}), d));
@@ -173,13 +176,18 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
   const mySortName = me.data?.sortName ?? '';
   useEffect(() => {
     if (!myName) return;
+    const sig = `${classId}|${uid}|${myName}|${mySortName}`;
+    if (checkedSortNames.has(sig)) return;
+    checkedSortNames.add(sig);
     let stale = false;
-    getDoc(doc(db, 'users', uid))
+    readFast(doc(db, 'users', uid))
       .then((profile) => {
         const wanted = sortNameOf(profile.get('firstName') ?? '', profile.get('middleInitial') ?? '', profile.get('lastName') ?? '');
         if (!stale && wanted && wanted !== mySortName) return updateDoc(doc(classRepo.membersOf(classId), uid), { sortName: wanted });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        checkedSortNames.delete(sig);
+      });
     return () => {
       stale = true;
     };
