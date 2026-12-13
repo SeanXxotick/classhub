@@ -205,11 +205,16 @@ function PollCard({
   const { actions } = useClass();
   const [showVoters, setShowVoters] = useState(false);
   const [showUnvoted, setShowUnvoted] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [optimistic, setOptimistic] = useState<number[] | null>(null);
   const [justVoted, setJustVoted] = useState<{ idx: number; key: number } | null>(null);
   const voteTimer = useRef<number | null>(null);
+  const flushTimer = useRef<number | null>(null);
+  const inFlight = useRef(false);
+  const queued = useRef<number[] | null>(null);
+  const lastWriteAt = useRef(0);
   useEffect(() => () => {
     if (voteTimer.current !== null) window.clearTimeout(voteTimer.current);
+    if (flushTimer.current !== null) window.clearTimeout(flushTimer.current);
   }, []);
   const open = isPollOpen(poll, Date.now());
   const isHost = !poll.shared || poll.hostClassId === state.classId;
@@ -233,7 +238,8 @@ function PollCard({
     return { counts, totalVotes, totalVoters: Math.max(0, poll.voters ?? 0), votedUids: new Set<string>(), unvotedUids: [] as string[] };
   }, [poll, votes, eligibleMembers]);
   const myVote = votes.find((v) => v.uid === state.myUid);
-  const myChoices = myVote?.choices ?? [];
+  const serverChoices = myVote?.choices ?? [];
+  const myChoices = optimistic ?? serverChoices;
   const authorName =
     state.members.find((m) => m.id === poll.createdByUid)?.name ??
     (poll.shared && poll.hostClassId ? `${poll.linkedClasses?.[poll.hostClassId]?.name ?? 'Partner class'} officer` : 'An officer');
@@ -246,14 +252,23 @@ function PollCard({
       }))
     : [];
 
-  async function pick(index: number) {
-    if (!open || saving) return;
-    const next = togglePollChoice(myChoices, index, poll.multi, poll.maxChoices);
-    if (next.length === myChoices.length && next.every((v, i) => v === myChoices[i])) {
-      actions.showNotice(`You can pick up to ${poll.maxChoices} choices.`);
+  async function flushVote() {
+    if (inFlight.current) return;
+    const target = queued.current;
+    if (target === null) return;
+    const minGap = poll.anonymous ? 650 : 250;
+    const wait = minGap - (Date.now() - lastWriteAt.current);
+    if (wait > 0) {
+      if (flushTimer.current !== null) window.clearTimeout(flushTimer.current);
+      flushTimer.current = window.setTimeout(() => {
+        flushTimer.current = null;
+        void flushVote();
+      }, wait);
       return;
     }
-    setSaving(true);
+    queued.current = null;
+    inFlight.current = true;
+    lastWriteAt.current = Date.now();
     try {
       const voterMeta = poll.shared
         ? {
@@ -261,16 +276,32 @@ function PollCard({
             tag: poll.linkedClasses?.[state.classId]?.tag ?? guessSectionTag(state.room?.name ?? ''),
           }
         : undefined;
-      await castPollVote(db, state.classId, poll, state.myUid, next, voterMeta);
-      tapHaptic('light');
-      setJustVoted((prev) => ({ idx: index, key: (prev?.key ?? 0) + 1 }));
-      if (voteTimer.current !== null) window.clearTimeout(voteTimer.current);
-      voteTimer.current = window.setTimeout(() => setJustVoted(null), 680);
+      await castPollVote(db, state.classId, poll, state.myUid, target, voterMeta);
+      if (queued.current === null) setOptimistic(null);
     } catch (e) {
+      queued.current = null;
+      setOptimistic(null);
       actions.showNotice(friendlyMessage(e));
     } finally {
-      setSaving(false);
+      inFlight.current = false;
+      if (queued.current !== null) void flushVote();
     }
+  }
+
+  function pick(index: number) {
+    if (!open) return;
+    const next = togglePollChoice(myChoices, index, poll.multi, poll.maxChoices);
+    if (next.length === myChoices.length && next.every((v, i) => v === myChoices[i])) {
+      actions.showNotice(`You can pick up to ${poll.maxChoices} choices.`);
+      return;
+    }
+    tapHaptic('light');
+    setOptimistic(next);
+    setJustVoted((prev) => ({ idx: index, key: (prev?.key ?? 0) + 1 }));
+    if (voteTimer.current !== null) window.clearTimeout(voteTimer.current);
+    voteTimer.current = window.setTimeout(() => setJustVoted(null), 680);
+    queued.current = next;
+    void flushVote();
   }
 
   return (
@@ -342,12 +373,11 @@ function PollCard({
             return (
               <div key={idx} className="stack" style={{ gap: 6 }}>
                 <button
-                  key={justVoted?.idx === idx ? `voted-${justVoted.key}` : undefined}
                   type="button"
                   className={'poll-opt' + (poll.multi ? ' multi' : '') + (chosen ? ' chosen' : '') + (justVoted?.idx === idx ? ' just-voted' : '')}
-                  disabled={!open || saving}
+                  disabled={!open}
                   aria-pressed={chosen}
-                  onClick={() => void pick(idx)}
+                  onClick={() => pick(idx)}
                 >
                   <span className="poll-bar" style={{ width: `${pct}%` }} aria-hidden />
                   <span className="poll-radio" aria-hidden>{chosen ? '✓' : ''}</span>

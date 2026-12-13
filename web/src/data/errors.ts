@@ -27,6 +27,8 @@ export function friendlyMessage(error: unknown): string {
         return 'You do not have permission to do that.';
       case 'unavailable':
         return 'Cannot reach the server. Check your connection and try again.';
+      case 'resource-exhausted':
+        return 'Too many requests right now, or the daily server limit was reached. Wait a moment and try again.';
     }
     if (!error.code.startsWith('auth/')) return `Something went wrong (${error.code.toUpperCase().replace(/-/g, '_')}). Please try again.`;
     return 'Something went wrong. Please try again.';

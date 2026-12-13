@@ -231,6 +231,31 @@ describe('anonymous polls', () => {
 });
 
 describe('shared polls', () => {
+  it('shared anonymous poll lets host and partner members vote, switch, and clear votes', async () => {
+    const HOSTM = { uid: 'gpAnonHost', name: 'Lara Dizon' };
+    const PARTM = { uid: 'gpAnonPart', name: 'Joel Tan' };
+    const host = await classWith(HOSTM, 'BSM CS 3A-G1', []);
+    const { shareCode } = await createGrouping(as(HOSTM.uid), HOSTM.uid, host, {
+      title: 'Lab', courseId: '', note: '', groupCount: 1, defaultMaxSize: 3, selfJoin: true, shared: true, className: 'BSM CS 3A-G1', sectionTag: 'G1',
+    });
+    const partner = await classWith(PARTM, 'BSM CS 3A (G2)', []);
+    await linkSharedGrouping(as(PARTM.uid), PARTM.uid, partner, 'BSM CS 3A (G2)', shareCode!, 'G2', '');
+    const id = await createPoll(as(HOSTM.uid), HOSTM.uid, host, {
+      question: '6 or 7?', options: ['6', '7', '8', '9'], courseId: '', multi: false, maxChoices: 1, anonymous: true, closesAtMillis: 0,
+      notifyOwnClass: false, notifyPartners: false, hostClassName: 'BSM CS 3A-G1', hostTag: 'G1',
+      partnerClasses: [newPartnerClass({ partnerClassId: partner, name: 'BSM CS 3A (G2)', tag: 'G2' })],
+    });
+    const loadPoll = async () => newPoll({ ...((await getDoc(doc(adminDb, 'sharedPolls', id))).data() as Partial<Poll>), id, shared: true });
+    await castPollVote(as(HOSTM.uid), host, await loadPoll(), HOSTM.uid, [1]);
+    await castPollVote(as(PARTM.uid), partner, await loadPoll(), PARTM.uid, [1]);
+    await castPollVote(as(HOSTM.uid), host, await loadPoll(), HOSTM.uid, [0]);
+    let p = await loadPoll();
+    expect([p.tally['0'] ?? 0, p.tally['1'] ?? 0, p.voters]).toEqual([1, 1, 2]);
+    await castPollVote(as(HOSTM.uid), host, await loadPoll(), HOSTM.uid, []);
+    p = await loadPoll();
+    expect([p.tally['0'] ?? 0, p.tally['1'] ?? 0, p.voters]).toEqual([0, 1, 1]);
+  });
+
   it('the host deletes a shared poll, also after a partner class was deleted', async () => {
     const HOSTM = { uid: 'gpHostM', name: 'Lara Dizon' };
     const PARTM = { uid: 'gpPartM', name: 'Joel Tan' };

@@ -220,9 +220,13 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
   const wantedPartnerKey = [...partnerIdList].sort().join(',');
   const partnersLoaded = partners.data !== undefined;
   const roomLoaded = !!room.data && room.data.deletingAtMillis === 0;
+  const syncedPartnerRef = useRef<string>('');
   useEffect(() => {
     if (!allowed || !roomLoaded || !partnersLoaded) return;
     if (roomPartnerKey === wantedPartnerKey) return;
+    const syncSig = `${classId}|${wantedPartnerKey}`;
+    if (syncedPartnerRef.current === syncSig) return;
+    syncedPartnerRef.current = syncSig;
     void syncPartnerIds(db, classId, partnerIdList);
   }, [allowed, roomLoaded, partnersLoaded, roomPartnerKey, wantedPartnerKey, classId, partnerIdList]);
   const settingsVer = useSettingsVersion();

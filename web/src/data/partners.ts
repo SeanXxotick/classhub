@@ -4,7 +4,7 @@
  * to include a partner class directly when posting a poll or announcement, and allowing members
  * to include partner class rosters in the Members tab. Either class can unlink anytime.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   arrayRemove,
   arrayUnion,
@@ -87,10 +87,11 @@ export function usePartnerClasses(db: Firestore, classId: string, enabled: boole
     enabled ? partnersCol(db, classId) : null,
     (d) => fromDoc(newPartnerClass({}), d),
   );
-  return {
-    ...live,
-    data: live.data ? [...live.data].sort((a, b) => a.name.localeCompare(b.name)) : live.data,
-  };
+  const sorted = useMemo(
+    () => (live.data ? [...live.data].sort((a, b) => a.name.localeCompare(b.name)) : live.data),
+    [live.data],
+  );
+  return { ...live, data: sorted };
 }
 
 /**
