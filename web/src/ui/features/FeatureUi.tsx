@@ -2446,11 +2446,10 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const { actions } = useClass();
   const [saving, setSaving] = useState(false);
   const [choosingPng, setChoosingPng] = useState(false);
-  const defaultGridMonday = defaultPngWeekMonday(todayKey);
-  const [gridWeekMonday, setGridWeekMonday] = useState<string>(() => defaultPngWeekMonday(todayKey));
+  const currentMonday = mondayKey(todayKey) ?? todayKey;
+  const [gridWeekMonday, setGridWeekMonday] = useState<string>(() => mondayKey(todayKey) ?? todayKey);
   const [pngWeekMonday, setPngWeekMonday] = useState<string>(() => defaultPngWeekMonday(todayKey));
   const classWeek = useClassWeek(state);
-  const currentMonday = mondayKey(todayKey) ?? todayKey;
   const gridWeek = useMemo(
     () => buildThisWeekSchedule(gridWeekMonday, meetings, marks, state.room?.skippedWeeks),
     [gridWeekMonday, meetings, marks, state.room?.skippedWeeks],
@@ -2609,7 +2608,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
                 icon="download"
                 disabled={saving}
                 onClick={() => {
-                  setPngWeekMonday(gridWeekMonday);
+                  setPngWeekMonday(gridWeekMonday === currentMonday ? defaultPngWeekMonday(todayKey) : gridWeekMonday);
                   setChoosingPng(true);
                 }}
               >
@@ -2692,16 +2691,16 @@ export function TimetableCard({ state }: { state: ClassState }) {
                 </button>
                 <div className="tt-week-bar-center">
                   <span className="tt-week-bar-title">{gridWeekHeading}</span>
-                  {(gridWeekSub || gridWeekMonday !== defaultGridMonday) && (
+                  {(gridWeekSub || gridWeekMonday !== currentMonday) && (
                     <div className="tt-week-bar-meta">
                       {gridWeekSub && <span className="tt-week-bar-sub">{gridWeekSub}</span>}
-                      {gridWeekMonday !== defaultGridMonday && (
+                      {gridWeekMonday !== currentMonday && (
                         <button
                           type="button"
                           className="tt-week-jump"
-                          onClick={() => setGridWeekMonday(defaultGridMonday)}
+                          onClick={() => setGridWeekMonday(currentMonday)}
                         >
-                          {defaultGridMonday === currentMonday ? 'Back to this week' : 'Back to next week'}
+                          Back to this week
                         </button>
                       )}
                     </div>
