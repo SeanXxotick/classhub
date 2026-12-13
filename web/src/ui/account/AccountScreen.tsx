@@ -180,10 +180,10 @@ export function AccountScreen({ user }: { user: AppUser }) {
             />
             <ListRow
               leading={<TypeIcon icon="info" tone="neutral" />}
-              title="Show the welcome again"
-              subtitle="Replay the short ClassHub guide next time you open a class"
+              title="Show the tutorial again"
+              subtitle="Replay the short ClassHub tutorial next time you open a class"
               chevron
-              onClick={() => (replayWelcome(), notice('The welcome will show the next time you open a class.'))}
+              onClick={() => (replayWelcome(), notice('The tutorial will show the next time you open a class.'))}
             />
           </Card>
 

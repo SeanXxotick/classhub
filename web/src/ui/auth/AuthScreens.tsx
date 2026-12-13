@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ConnectionStrip, Dialog, Field, PasswordInput, Spinner, Icon } from '../common';
+import { ConnectionStrip, Dialog, Field, PasswordInput, Spinner } from '../common';
+import { Icon as DesignIcon } from '../../design/Icon';
 import { friendlyMessage } from '../../data/errors';
 import * as authRepo from '../../data/authRepo';
 import { NameRules, personName } from '../../domain/nameRules';
@@ -54,12 +55,12 @@ export function AuthScreen() {
       <ConnectionStrip floating />
       <section className="auth-art">
         <div className="auth-art-inner">
-          <div className="row" style={{ gap: 12 }}>
-            <Logo size={44} />
-            <span style={{ fontSize: 26, fontWeight: 800 }}>ClassHub</span>
+          <div className="auth-brand">
+            <Logo size={38} />
+            <span className="auth-brand-name">ClassHub</span>
           </div>
-          <h2 style={{ fontSize: 30 }}>{creating ? 'Create your account' : 'Everything your class needs.'}</h2>
-          <p style={{ margin: 0, color: '#d9f2ee' }}>
+          <h2 className="auth-headline">{creating ? 'Create your account' : 'Everything your class needs.'}</h2>
+          <p className="auth-sub">
             {creating ? 'After signing up, join your class with the invite code from your officers.' : 'Sign in to see your dues, deadlines and class files.'}
           </p>
           <PreviewCards />
@@ -68,7 +69,11 @@ export function AuthScreen() {
       <section className="auth-form">
         <div>
           <form className="stack" onSubmit={submit} noValidate>
-            <h1 style={{ fontSize: 24 }}>{creating ? 'Create account' : 'Sign in'}</h1>
+            <div className="auth-brand auth-mobile-brand">
+              <Logo size={34} />
+              <span className="auth-brand-name">ClassHub</span>
+            </div>
+            <h1 className="auth-form-title">{creating ? 'Create account' : 'Sign in'}</h1>
             {creating && (
               <>
                 <Field label="First name">
@@ -126,25 +131,27 @@ export function AuthScreen() {
 function PreviewCards() {
   return (
     <div className="preview-cards" aria-hidden>
-      <div className="preview-card" style={{ background: '#0f766e', color: '#fff' }}>
-        <div>
-          <div className="tiny" style={{ color: '#d9f2ee' }}>Cash on hand</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>₱1,250.00</div>
-          <div className="tiny" style={{ color: '#d9f2ee' }}>✓ Books balanced</div>
+      <div className="preview-card preview-fund">
+        <div className="preview-kicker">Cash on hand</div>
+        <div className="preview-money-row">
+          <span className="preview-money">₱1,250.00</span>
+          <span className="preview-pill preview-pill-ok">✓ Books balanced</span>
         </div>
       </div>
-      <div className="preview-card">
-        <Icon name="ic_kind_deliverable" color="#2563EB" size={26} />
+      <div className="preview-card preview-due">
         <div>
-          <div className="semibold small">Problem Set 4</div>
-          <div className="tiny muted">Due tomorrow</div>
+          <div className="preview-title">Problem Set 4</div>
+          <div className="preview-sub">Graph Theory · Deliverable</div>
         </div>
+        <span className="preview-pill preview-pill-amber">Tomorrow</span>
       </div>
-      <div className="preview-card">
-        <Icon name="ic_sched_play" color="#DC2626" size={26} />
+      <div className="preview-card preview-media">
+        <span className="preview-media-ico">
+          <DesignIcon name="video" size={17} />
+        </span>
         <div>
-          <div className="semibold small">New recording</div>
-          <div className="tiny muted">Chapter 3 video</div>
+          <div className="preview-title">New recording</div>
+          <div className="preview-sub">Chapter 3 video</div>
         </div>
       </div>
     </div>

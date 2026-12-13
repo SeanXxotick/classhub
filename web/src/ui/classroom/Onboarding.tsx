@@ -3,8 +3,9 @@ import { db } from '../../data/firebase';
 import { pushState, turnOnPush } from '../../data/notify';
 import { useAnnouncements, useMeetings } from '../../data/features';
 import type { Permission } from '../../data/models';
+import { leaderRoleNameOf } from '../../domain/permissions';
 import { Button, Card, Icon, ListRow, Money, TypeIcon, type IconName } from '../../design';
-import { Dialog } from '../common';
+import { CourseDot, Dialog } from '../common';
 import { useClass, type ClassState } from './ClassContext';
 
 /*
@@ -33,7 +34,7 @@ function write(key: string, value: string) {
   }
 }
 
-/** Account > "Show the welcome again". */
+/** Account > "Show the tutorial again". */
 export const replayWelcome = () => write(WELCOME_KEY, '');
 
 const OFFICER_PERMISSIONS: Permission[] = ['RECORDS_MANAGE', 'SCHEDULE_MANAGE', 'MEMBERS_MANAGE', 'ROLES_MANAGE', 'CLASS_SETTINGS', 'CONTENTS_MANAGE', 'ANNOUNCEMENTS_MANAGE', 'ATTENDANCE_MANAGE'];
@@ -48,7 +49,7 @@ const isOfficer = (state: ClassState) => OFFICER_PERMISSIONS.some((p) => state.c
  * missing is passed over by itself.
  */
 
-type PracticeTab = 'HOME' | 'LEDGER' | 'SCHEDULE' | 'NEWS';
+type PracticeTab = 'HOME' | 'SCHEDULE' | 'CONTENTS' | 'NEWS' | 'LEDGER' | 'MEMBERS';
 
 interface TourStep {
   target: string;
@@ -60,20 +61,23 @@ function tourSteps(state: ClassState): TourStep[] {
   const room = state.room!;
   const steps: TourStep[] = [];
   let lead = '';
-  if (room.ledgerEnabled) {
-    steps.push({ target: '[data-tour="p-tab-LEDGER"]', title: 'Your money', text: 'Tap Ledger to see what you owe and what you have paid.' });
-    steps.push({ target: '[data-tour="p-paid"]', title: 'Tell the treasurer you paid', text: 'You owe 150 pesos here. After you pay, you tap "I paid". Try it now.' });
-    lead = 'Your claim now waits for the treasurer to confirm it. ';
-  }
   if (room.scheduleEnabled) {
-    steps.push({ target: '[data-tour="p-tab-SCHEDULE"]', title: 'Your deadlines', text: `${lead}Tap Schedule to see quizzes, exams and deliverables.` });
-    steps.push({ target: '[data-tour="p-done"]', title: 'Tick it when you are done', text: 'Tap the circle beside the quiz to mark it as done.' });
+    steps.push({ target: '[data-tour="p-tab-SCHEDULE"]', title: 'Your schedule', text: 'Tap Schedule for deadlines, your weekly timetable, and attendance.' });
+    steps.push({ target: '[data-tour="p-done"]', title: 'Tick it when you are done', text: 'Tap the box beside the quiz to mark it as done.' });
     lead = 'Done. It is off your list. ';
   }
   if (room.announcementsEnabled !== false) {
-    steps.push({ target: '[data-tour="p-tab-NEWS"]', title: 'Announcements', text: `${lead}Tap News to read what the officers post.` });
-    steps.push({ target: '[data-tour="p-vote"]', title: 'Vote and comment', text: 'You can vote on an announcement and comment under it. Tap the up arrow.' });
+    steps.push({ target: '[data-tour="p-tab-NEWS"]', title: 'Class news', text: `${lead}Tap News for announcements, class polls, and the Q&A Forum.` });
+    steps.push({ target: '[data-tour="p-vote"]', title: 'React, vote, and comment', text: 'You can react with emojis, comment under announcements, or vote in polls. Tap the thumbs up.' });
+    lead = '';
   }
+  if (room.ledgerEnabled) {
+    steps.push({ target: '[data-tour="p-tab-LEDGER"]', title: 'Your money', text: `${lead}Tap Ledger to check your balance, the class fund, and payment history.` });
+    steps.push({ target: '[data-tour="p-paid"]', title: 'Tell the treasurer you paid', text: 'You owe ₱150.00 here. After you pay, tap "I paid" so the treasurer can confirm it. Try it now.' });
+    lead = 'Your claim now waits for the treasurer to confirm it. ';
+  }
+  steps.push({ target: '[data-tour="p-tab-MEMBERS"]', title: 'Classmates and groups', text: `${lead}Tap Members to see your classmates and join project groups.` });
+  steps.push({ target: '[data-tour="p-join-group"]', title: 'Join a group', text: 'Officers can post project or lab groupings here. Tap "Join" to take a seat in Group 1.' });
   return steps;
 }
 
@@ -95,19 +99,31 @@ interface Box {
 
 const PRACTICE_TABS: { id: PracticeTab; label: string; icon: IconName }[] = [
   { id: 'HOME', label: 'Home', icon: 'home' },
-  { id: 'LEDGER', label: 'Ledger', icon: 'ledger' },
   { id: 'SCHEDULE', label: 'Schedule', icon: 'schedule' },
+  { id: 'CONTENTS', label: 'Contents', icon: 'contents' },
   { id: 'NEWS', label: 'News', icon: 'news' },
+  { id: 'LEDGER', label: 'Ledger', icon: 'ledger' },
+  { id: 'MEMBERS', label: 'Members', icon: 'members' },
 ];
 
 /** The practice class: sample screens that look like the real ones and react to taps, saving nothing. */
 function Practice({ state }: { state: ClassState }) {
   const room = state.room!;
+  const leaderName = leaderRoleNameOf(state.roles);
   const [tab, setTab] = useState<PracticeTab>('HOME');
   const [paid, setPaid] = useState(false);
   const [done, setDone] = useState(false);
   const [voted, setVoted] = useState(false);
-  const tabs = PRACTICE_TABS.filter((t) => t.id === 'HOME' || (t.id === 'LEDGER' && room.ledgerEnabled) || (t.id === 'SCHEDULE' && room.scheduleEnabled) || (t.id === 'NEWS' && room.announcementsEnabled !== false));
+  const [joinedGroup, setJoinedGroup] = useState(false);
+  const tabs = PRACTICE_TABS.filter(
+    (t) =>
+      t.id === 'HOME' ||
+      t.id === 'MEMBERS' ||
+      (t.id === 'SCHEDULE' && room.scheduleEnabled) ||
+      (t.id === 'CONTENTS' && room.contentsEnabled !== false) ||
+      (t.id === 'NEWS' && room.announcementsEnabled !== false) ||
+      (t.id === 'LEDGER' && room.ledgerEnabled),
+  );
   return (
     <div className="practice" aria-label="Practice class">
       <div className="practice-banner">Practice class · sample data, nothing here is saved</div>
@@ -115,12 +131,90 @@ function Practice({ state }: { state: ClassState }) {
         {tab === 'HOME' && (
           <Card>
             <div className="bold" style={{ fontSize: 20 }}>Practice class</div>
-            <div className="ch-muted">A pretend class for this tour. Your real class opens when the tour ends.</div>
+            <div className="ch-muted">A pretend class for this tour. Your real class opens as soon as the tour ends.</div>
           </Card>
+        )}
+        {tab === 'SCHEDULE' && (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="ch-segmented ch-full" aria-hidden>
+              <button type="button" className="ch-selected" tabIndex={-1}>Deliverables</button>
+              <button type="button" tabIndex={-1}>Timetable</button>
+              <button type="button" tabIndex={-1}>Attendance</button>
+            </div>
+            <Card flush>
+              <ListRow
+                title={<span style={{ textDecoration: done ? 'line-through' : undefined }}>Quiz 3: simplex method</span>}
+                subtitle={
+                  <span>
+                    <CourseDot color="#D97706" />
+                    Operations Research · Quiz · Tomorrow
+                  </span>
+                }
+                trailing={
+                  <button type="button" data-tour="p-done" className={'done-check' + (done ? ' on' : '')} aria-pressed={done} aria-label="Mark the quiz as done" onClick={() => setDone(true)}>
+                    {done && '✓'}
+                  </button>
+                }
+              />
+              <ListRow
+                title="Group report"
+                subtitle={
+                  <span>
+                    <CourseDot color="#2563EB" />
+                    Software Engineering · Deliverable · Friday
+                  </span>
+                }
+              />
+            </Card>
+          </div>
+        )}
+        {tab === 'CONTENTS' && (
+          <Card flush>
+            <ListRow leading={<TypeIcon icon="pdf" tone="primary" size={36} />} title="Unit 1 Lecture Slides.pdf" subtitle="Operations Research · Uploaded, 1.4 MB" />
+            <ListRow leading={<TypeIcon icon="link" tone="neutral" size={36} />} title="Google Drive folder" subtitle="Software Engineering · Folder" />
+          </Card>
+        )}
+        {tab === 'NEWS' && (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="ch-segmented ch-full" aria-hidden>
+              <button type="button" className="ch-selected" tabIndex={-1}>Announcements</button>
+              <button type="button" tabIndex={-1}>Forum</button>
+              <button type="button" tabIndex={-1}>Polls</button>
+            </div>
+            <Card>
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="ch-small ch-muted">{`Maya Reyes · ${leaderName} · today`}</div>
+                <div className="bold" style={{ fontSize: 18 }}>Class shirt sizes due Friday</div>
+                <div>{`Send your size to your ${leaderName}. Small, medium, large or extra large.`}</div>
+                <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                  <div className="react-bar">
+                    <button type="button" data-tour="p-vote" className={'react-pill' + (voted ? ' on' : '')} aria-pressed={voted} aria-label="Like" onClick={() => setVoted(true)}>
+                      <span className="react-emoji" aria-hidden>👍</span>
+                      <span className="react-count">{voted ? 7 : 6}</span>
+                    </button>
+                    <button type="button" className="react-pill" aria-label="Heart">
+                      <span className="react-emoji" aria-hidden>❤️</span>
+                      <span className="react-count">2</span>
+                    </button>
+                    <button type="button" className="react-pill" aria-label="Dislike">
+                      <span className="react-emoji" aria-hidden>👎</span>
+                      <span className="react-count">1</span>
+                    </button>
+                    <button type="button" className="react-pill react-add-btn compact" aria-label="Add reaction">
+                      <span aria-hidden>+</span>
+                    </button>
+                  </div>
+                  <Button size="small" variant="outline" icon="comment">
+                    4 comments
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </div>
         )}
         {tab === 'LEDGER' && (
           <>
-            <Card>
+            <Card className="home-balance-card owes" style={{ padding: 16 }}>
               <div className="ch-small ch-muted">Your balance</div>
               <Money centavos={-15000} size="big" tone="danger" />
               <div className="ch-small ch-muted">You owe this for the class shirt.</div>
@@ -138,49 +232,36 @@ function Practice({ state }: { state: ClassState }) {
             </Card>
           </>
         )}
-        {tab === 'SCHEDULE' && (
-          <Card flush>
-            <ListRow
-              leading={<TypeIcon icon="edit" tone="neutral" size={36} />}
-              title={<span style={{ textDecoration: done ? 'line-through' : undefined }}>Quiz 3: simplex method</span>}
-              subtitle="Operations Research · Quiz · Tomorrow"
-              trailing={
-                <button type="button" data-tour="p-done" className={'done-check' + (done ? ' on' : '')} aria-pressed={done} aria-label="Mark the quiz as done" onClick={() => setDone(true)}>
-                  {done && '✓'}
-                </button>
-              }
-            />
-            <ListRow leading={<TypeIcon icon="doc" tone="neutral" size={36} />} title="Group report" subtitle="Software Engineering · Deliverable · Friday" />
-          </Card>
-        )}
-        {tab === 'NEWS' && (
-          <Card>
-            <div className="stack" style={{ gap: 8 }}>
-              <div className="ch-small ch-muted">Maya Reyes · Mayor · today</div>
-              <div className="bold" style={{ fontSize: 18 }}>Class shirt sizes due Friday</div>
-              <div>Send your size to the Mayor. Small, medium, large or extra large.</div>
-              <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-                <div className="vote-bar">
-                  <button type="button" data-tour="p-vote" className={'vote' + (voted ? ' on' : '')} aria-pressed={voted} aria-label="Upvote" onClick={() => setVoted(true)}>
-                    <Icon name="up" size={16} />
-                    {voted ? 7 : 6}
-                  </button>
-                  <button type="button" className="vote" aria-label="Downvote">
-                    <Icon name="down" size={16} />1
-                  </button>
-                </div>
-                <Button size="small" variant="outline" icon="comment">
-                  4 comments
-                </Button>
-              </div>
+        {tab === 'MEMBERS' && (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="ch-segmented ch-full" aria-hidden>
+              <button type="button" tabIndex={-1}>Members (20)</button>
+              <button type="button" className="ch-selected" tabIndex={-1}>Groups</button>
             </div>
-          </Card>
+            <Card>
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="bold" style={{ fontSize: 16 }}>Final Project Groupings</div>
+                <div className="ch-small ch-muted">Software Engineering · Pick a group to join</div>
+                <div className={'grp-slot' + (joinedGroup ? ' mine' : '')} style={{ padding: 12 }}>
+                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div className="semibold">Group 1</div>
+                      <div className="small muted">{joinedGroup ? '3 of 4 seats filled · You joined' : '2 of 4 seats filled'}</div>
+                    </div>
+                    <Button data-tour="p-join-group" size="small" variant={joinedGroup ? 'outline' : 'solid'} onClick={() => setJoinedGroup(true)}>
+                      {joinedGroup ? 'Joined' : 'Join'}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          </div>
         )}
       </div>
       <nav className="practice-nav" aria-label="Practice class sections">
         {tabs.map((t) => (
           <button key={t.id} type="button" data-tour={`p-tab-${t.id}`} className={t.id === tab ? 'selected' : ''} onClick={() => setTab(t.id)}>
-            <Icon name={t.icon} size={24} />
+            <Icon name={t.icon} size={22} />
             {t.label}
           </button>
         ))}
@@ -304,6 +385,7 @@ export function Welcome({ state }: { state: ClassState }) {
           </div>
           <p style={{ margin: 0, lineHeight: 1.55 }}>
             Nothing from it was saved. Your real class is next.
+            {state.room?.contentsEnabled !== false ? ' Check Contents for class files and links, and use the settings icon anytime to pick your class color or open Account.' : ' Use the settings icon anytime to pick your class color or open Account.'}
             {officer ? ' As an officer, you will find a Getting started list on Home with the steps a new class needs.' : ''}
             {canPush ? ' Turn on notifications to hear about new announcements, deadlines and payment updates on this device.' : ''}
           </p>
@@ -418,9 +500,9 @@ export function SetupChecklist({ state, go }: { state: ClassState; go: { courses
       </div>
       {!hidden && (
         <div className="card flush">
-          <p className="small muted" style={{ margin: 0, padding: '14px 16px 6px' }}>
-            {steps.length - open.length} of {steps.length} done. Every officer sees this list.
-          </p>
+          <div className="members-card-head small semibold muted">
+            {steps.length - open.length} of {steps.length} done · Every officer sees this list
+          </div>
           {steps.map((s) => {
             const allowed = state.can(s.permission);
             const body = (

@@ -23,6 +23,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { matchCourseByName } from '../domain/courseMatch';
+import { normalizeReaction, type ReactionId } from '../domain/reactions';
 import { newId, nowMillis } from './dataEnv';
 import { UserError } from './errors';
 import {
@@ -381,17 +382,18 @@ export const removeSharedComment = (
     b.update(doc(sharedAnnouncementCommentsCol(db, postId), commentId), { text: '', removedAtMillis: nowMillis() }),
   );
 
-/** Casts, changes, or clears a member's upvote/downvote on a shared announcement or one of its comments. */
+/** Casts, changes, or clears a member's reaction on a shared announcement or one of its comments. */
 export function setSharedVote(
   db: Firestore,
   postId: string,
   uid: string,
   targetId: string,
-  value: 1 | -1 | 0,
+  value: ReactionId | null | 1 | -1 | 0,
 ): Promise<void> {
+  const normalized = value === null || value === 0 ? null : normalizeReaction(value);
   return setDoc(
     doc(sharedAnnouncementVotesCol(db, postId), uid),
-    { marks: { [targetId]: value === 0 ? deleteField() : value } },
+    { marks: { [targetId]: normalized === null ? deleteField() : normalized } },
     { merge: true },
   );
 }

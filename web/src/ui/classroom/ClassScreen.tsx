@@ -680,18 +680,27 @@ function HomeTab({
 
   const txMeta = (entry: LedgerEntry) => {
     const courseOf = (id: string) => state.courses.find((c) => c.id === id);
+    const roleColorOf = (memberId: string) => {
+      const m = state.members.find((x) => x.id === memberId);
+      return hexColor(m ? state.roleOf(m)?.colorHex : undefined, '#6B768A');
+    };
     const amount = LedgerView.displayAmount(entry);
     const voided = entry.kind === 'batch' ? entry.voided : entry.record.voidedAtMillis > 0;
     const dateLabel = ledgerDayHeader(entry.dateMillis);
     if (entry.kind === 'batch') {
       const course = courseOf(entry.courseId);
       const title = entry.note.trim() || course?.name || 'Charge';
+      const solo = entry.records.length === 1 ? entry.records[0] : null;
       return {
         title,
         sub: `${dateLabel} · Charge (${entry.count} student${s(entry.count)})`,
         courseColor: course?.color,
         amount,
         voided,
+        avatar: solo
+          ? { photo: state.avatars.get(solo.memberId), name: solo.memberName || 'Student', color: roleColorOf(solo.memberId) }
+          : null,
+        icon: 'charge' as const,
       };
     }
     const r = entry.record;
@@ -716,12 +725,17 @@ function HomeTab({
       title = own ? note || 'Opening balance' : r.memberName;
       kind = 'Opening balance';
     }
+    const hasStudent = r.type !== 'EXPENSE' && !!r.memberId;
     return {
       title,
       sub: `${dateLabel} · ${voided ? 'Voided' : kind}`,
       courseColor: course?.color,
       amount,
       voided,
+      avatar: hasStudent
+        ? { photo: state.avatars.get(r.memberId), name: r.memberName || 'Student', color: roleColorOf(r.memberId) }
+        : null,
+      icon: (r.type === 'EXPENSE' ? 'payout' : 'charge') as 'payout' | 'charge',
     };
   };
 
@@ -840,10 +854,17 @@ function HomeTab({
                       const files = item.files ?? [];
                       const openOnlyFile = () => navigate(`${base}/schedule-file/${item.id}/${files[0].key}`);
 
+                      const dueToday = !done && !cancelled && dueDay === todayKey;
                       return (
                         <div
                           key={item.id}
-                          className={'home-work-row' + (done || cancelled ? ' is-done' : '')}
+                          className={
+                            'home-work-row' +
+                            (done || cancelled ? ' is-done' : '') +
+                            (overdue && !done && !cancelled ? ' is-overdue' : '') +
+                            (dueToday ? ' is-today' : '')
+                          }
+                          style={courseDoc?.color ? ({ '--row-course': courseDoc.color } as CSSProperties) : undefined}
                           role="button"
                           tabIndex={0}
                           onClick={() => setOpenedScheduleId(item.id)}
@@ -1042,7 +1063,7 @@ function HomeTab({
                     Ledger ›
                   </button>
                 </div>
-                <div className={'card home-balance-card' + (myBal < 0 ? ' owes' : '')}>
+                <div className={'card home-balance-card ' + (myBal < 0 ? 'owes' : myBal > 0 ? 'credit' : 'settled')}>
                   <div className="home-balance-zone">
                     <div className="home-balance-top">
                       <span className="home-balance-figure money">
@@ -1168,6 +1189,17 @@ function HomeTab({
                   const tx = txMeta(entry);
                   return (
                     <button key={entry.key} type="button" className="home-tx-cell" onClick={onSeeLedger}>
+                      {tx.avatar ? (
+                        <Avatar photo={tx.avatar.photo} name={tx.avatar.name} color={tx.avatar.color} size={34} />
+                      ) : (
+                        <span
+                          className={'home-tx-ico ' + tx.icon}
+                          style={tx.courseColor ? ({ '--tx-ico-color': tx.courseColor } as CSSProperties) : undefined}
+                          aria-hidden
+                        >
+                          <DesignIcon name={tx.icon} size={16} />
+                        </span>
+                      )}
                       <span className="home-tx-info">
                         <span className={'home-tx-title ellipsis' + (tx.voided ? ' struck muted' : '')}>
                           {tx.courseColor && (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
 import {
@@ -9,7 +10,6 @@ import {
   attendanceCourseId,
   removeComment,
   setVote,
-  tally,
   useComments,
   useVotes,
   type Comment,
@@ -74,6 +74,7 @@ import { courseShortName, layoutWeek } from '../../domain/weekGrid';
 import { weekImage } from './weekImage';
 import { attendanceExportSheets, untakenMeetings } from '../../domain/attendanceExport';
 import { groupNoClass } from '../../domain/noClassGroups';
+import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions, type ReactionId } from '../../domain/reactions';
 import { xlsxFile } from '../../domain/xlsx';
 import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, hexColor, inAndroidApp, saveFile, shortDate, shortDateTime } from '../common';
 import { myAccent } from '../settings';
@@ -914,7 +915,15 @@ export function NewsTab({ state }: { state: ClassState }) {
       })}
       {editing && <PostDialog state={state} post={editing} onClose={() => setEditing(null)} />}
       {taggingShared && <SharedAnnouncementTagDialog state={state} post={taggingShared} onClose={() => setTaggingShared(null)} />}
-      {seenOf && <SeenByDialog state={state} post={seenOf} stats={seenStatsOf(seenOf)} onClose={() => setSeenOf(null)} />}
+      {seenOf && (
+        <SeenByDialog
+          state={state}
+          post={seenOf}
+          stats={seenStatsOf(seenOf)}
+          votes={seenOf.shared ? sharedAnnouncements.votesByPost[seenOf.id] ?? [] : votes}
+          onClose={() => setSeenOf(null)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.title}"?`}
@@ -946,6 +955,7 @@ function SeenByDialog({
   state,
   post,
   stats,
+  votes,
   onClose,
 }: {
   state: ClassState;
@@ -956,20 +966,84 @@ function SeenByDialog({
     allViewers: { uid: string; name: string; classId: string; tag: string }[];
     perClass: { classId: string; name: string; tag: string; seen: number; eligible?: number; accentColor?: string }[];
   };
+  votes: VoteMarks[];
   onClose: () => void;
 }) {
+  const [reactionFilter, setReactionFilter] = useState<'all' | ReactionId>('all');
   const partnerUids = useMemo(
     () => stats.allViewers.map((v) => v.uid).filter((uid) => !state.members.some((m) => m.id === uid)),
     [stats.allViewers, state.members],
   );
   const partnerAvatars = useAvatars(partnerUids);
-  const notYet = stats.ownEligible.filter((m) => !stats.ownSeenIds.has(m.id));
+  const notYet = useMemo(
+    () => stats.ownEligible.filter((m) => !stats.ownSeenIds.has(m.id)),
+    [stats.ownEligible, stats.ownSeenIds],
+  );
+
+  const reactionByUid = useMemo(() => {
+    const byId = new Map<ReactionId, (typeof REACTIONS)[number]>(REACTIONS.map((r) => [r.id, r]));
+    const out = new Map<string, (typeof REACTIONS)[number]>();
+    for (const v of votes) {
+      const id = normalizeReaction(v.marks?.[post.id]);
+      if (id) {
+        const meta = byId.get(id);
+        if (meta) out.set(v.id, meta);
+      }
+    }
+    return out;
+  }, [votes, post.id]);
+
+  const ownTag = post.linkedClasses?.[state.classId]?.tag ?? '';
+  const allPeople = useMemo(() => {
+    const seenUids = new Set(stats.allViewers.map((v) => v.uid));
+    const extras = notYet
+      .filter((m) => !seenUids.has(m.id))
+      .map((m) => ({ uid: m.id, name: listName(m), classId: state.classId, tag: ownTag }));
+    return [...stats.allViewers, ...extras];
+  }, [stats.allViewers, notYet, state.classId, ownTag]);
+
+  const { reactionCounts, activeChips } = useMemo(() => {
+    const counts: Record<ReactionId, number> = {
+      like: 0,
+      dislike: 0,
+      heart: 0,
+      laugh: 0,
+      wow: 0,
+      sad: 0,
+      angry: 0,
+    };
+    for (const p of allPeople) {
+      const r = reactionByUid.get(p.uid);
+      if (r) counts[r.id]++;
+    }
+    const chips = REACTIONS.filter((r) => counts[r.id] > 0).sort((a, b) => counts[b.id] - counts[a.id]);
+    return { reactionCounts: counts, activeChips: chips };
+  }, [allPeople, reactionByUid]);
+
+  const activeFilter: 'all' | ReactionId =
+    reactionFilter !== 'all' && reactionCounts[reactionFilter] > 0 ? reactionFilter : 'all';
+  const activeFilterMeta = activeFilter === 'all' ? null : REACTIONS.find((r) => r.id === activeFilter) ?? null;
+  const filteredReactors = useMemo(
+    () => (activeFilter === 'all' ? [] : allPeople.filter((p) => reactionByUid.get(p.uid)?.id === activeFilter)),
+    [activeFilter, allPeople, reactionByUid],
+  );
+
   const avatarFor = (uid: string, name: string, classId: string) => {
     const member = state.members.find((m) => m.id === uid);
     const roleColor = member ? state.roleOf(member)?.colorHex : undefined;
     const partnerColor = post.linkedClasses?.[classId]?.accentColor;
     const photo = state.avatars.get(uid) ?? partnerAvatars.get(uid);
     return <Avatar photo={photo} name={member?.name ?? name} color={hexColor(roleColor ?? partnerColor, '#6B768A')} size={32} />;
+  };
+
+  const reactionBadge = (uid: string) => {
+    const r = reactionByUid.get(uid);
+    if (!r) return undefined;
+    return (
+      <span className="seen-react-badge" title={r.label} aria-label={`Reacted ${r.label}`}>
+        {r.emoji}
+      </span>
+    );
   };
 
   return (
@@ -997,10 +1071,39 @@ function SeenByDialog({
             ))}
           </div>
         )}
-        {stats.allViewers.length > 0 && (
+        {activeChips.length > 0 && (
+          <div className="seen-react-filters" role="group" aria-label="Filter by reaction">
+            <button
+              type="button"
+              className={'seen-react-chip' + (activeFilter === 'all' ? ' on' : '')}
+              aria-pressed={activeFilter === 'all'}
+              onClick={() => setReactionFilter('all')}
+            >
+              All
+            </button>
+            {activeChips.map((r) => {
+              const on = activeFilter === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={'seen-react-chip' + (on ? ' on' : '')}
+                  aria-pressed={on}
+                  aria-label={`${r.label}: ${reactionCounts[r.id]}`}
+                  title={r.label}
+                  onClick={() => setReactionFilter(on ? 'all' : r.id)}
+                >
+                  <span>{r.emoji}</span>
+                  <span>{reactionCounts[r.id]}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {activeFilterMeta ? (
           <Card flush>
-            <DayHeader>{`Seen (${stats.allViewers.length})`}</DayHeader>
-            {stats.allViewers.map((v) => (
+            <DayHeader>{`${activeFilterMeta.emoji} ${activeFilterMeta.label} (${filteredReactors.length})`}</DayHeader>
+            {filteredReactors.map((v) => (
               <ListRow
                 key={v.uid}
                 leading={avatarFor(v.uid, v.name, v.classId)}
@@ -1017,19 +1120,53 @@ function SeenByDialog({
                     )}
                   </span>
                 }
+                trailing={reactionBadge(v.uid)}
               />
             ))}
           </Card>
-        )}
-        {notYet.length > 0 && (
-          <Card flush>
-            <DayHeader>
-              {post.shared ? `Not yet in ${state.room?.name || 'this class'} (${notYet.length})` : `Not yet (${notYet.length})`}
-            </DayHeader>
-            {notYet.map((m) => (
-              <ListRow key={m.id} leading={avatarFor(m.id, m.name, state.classId)} title={listName(m)} />
-            ))}
-          </Card>
+        ) : (
+          <>
+            {stats.allViewers.length > 0 && (
+              <Card flush>
+                <DayHeader>{`Seen (${stats.allViewers.length})`}</DayHeader>
+                {stats.allViewers.map((v) => (
+                  <ListRow
+                    key={v.uid}
+                    leading={avatarFor(v.uid, v.name, v.classId)}
+                    title={
+                      <span className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                        <span>{v.name}</span>
+                        {post.shared && v.tag && (
+                          <span
+                            className="grp-sec-tag"
+                            style={classTintStyle(state, v.classId, post.linkedClasses?.[v.classId]?.accentColor)}
+                          >
+                            {v.tag}
+                          </span>
+                        )}
+                      </span>
+                    }
+                    trailing={reactionBadge(v.uid)}
+                  />
+                ))}
+              </Card>
+            )}
+            {notYet.length > 0 && (
+              <Card flush>
+                <DayHeader>
+                  {post.shared ? `Not yet in ${state.room?.name || 'this class'} (${notYet.length})` : `Not yet (${notYet.length})`}
+                </DayHeader>
+                {notYet.map((m) => (
+                  <ListRow
+                    key={m.id}
+                    leading={avatarFor(m.id, m.name, state.classId)}
+                    title={listName(m)}
+                    trailing={reactionBadge(m.id)}
+                  />
+                ))}
+              </Card>
+            )}
+          </>
         )}
       </div>
     </Dialog>
@@ -1086,7 +1223,7 @@ function Byline({
   );
 }
 
-/** Up and down buttons with their counts. Tapping your own choice again takes the vote back. */
+/** Emoji reaction bar: shows only "React +" when empty; once reactions exist, lists active emojis by highest count (left to right) with "+" on the right. */
 function VoteBar({
   state,
   votes,
@@ -1101,24 +1238,128 @@ function VoteBar({
   sharedPostId?: string;
 }) {
   const { actions } = useClass();
-  const t = tally(votes, targetId, memberIds, state.myUid);
-  const cast = (value: 1 | -1) => {
-    const next: 1 | -1 | 0 = t.mine === value ? 0 : value;
+  const [trayPos, setTrayPos] = useState<{ top: number; left: number; below: boolean } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+  const t = tallyReactions(votes, targetId, memberIds, state.myUid);
+  const open = trayPos !== null;
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setTrayPos(null);
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (trayRef.current?.contains(target) || btnRef.current?.contains(target)) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  const togglePicker = () => {
+    if (open) {
+      setTrayPos(null);
+      return;
+    }
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const trayWidth = 264;
+    const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - trayWidth - 12));
+    const below = rect.top < 64;
+    setTrayPos({ top: below ? rect.bottom + 8 : rect.top - 8, left, below });
+  };
+
+  const cast = (value: ReactionId) => {
+    setTrayPos(null);
+    const next: ReactionId | null = t.mine === value ? null : value;
     const work = sharedPostId
       ? setSharedVote(db, sharedPostId, state.myUid, targetId, next)
       : setVote(db, state.classId, state.myUid, targetId, next);
     work.catch((e) => actions.showNotice(friendlyMessage(e)));
   };
+
+  const active = sortedActiveReactions(t);
+  const hasAny = active.length > 0;
+
   return (
-    <div className="vote-bar" role="group" aria-label="Votes">
-      <button type="button" className={`vote${t.mine === 1 ? ' on' : ''}`} aria-pressed={t.mine === 1} aria-label={`Upvote, ${t.up} so far`} onClick={() => cast(1)}>
-        <Icon name="up" size={16} />
-        {t.up}
+    <div className="react-bar" role="group" aria-label="Reactions">
+      {active.map((r) => {
+        const count = t.counts[r.id];
+        const mine = t.mine === r.id;
+        return (
+          <button
+            key={r.id}
+            type="button"
+            className={'react-pill' + (mine ? ' on' : '')}
+            aria-pressed={mine}
+            aria-label={`${r.label}, ${count} so far`}
+            title={`${r.label} · ${count}`}
+            onClick={() => cast(r.id)}
+          >
+            <span className="react-emoji" aria-hidden>{r.emoji}</span>
+            <span className="react-count">{count}</span>
+          </button>
+        );
+      })}
+      <button
+        ref={btnRef}
+        type="button"
+        className={'react-pill react-add-btn' + (hasAny ? ' compact' : '') + (open ? ' open' : '')}
+        aria-label={hasAny ? 'Add reaction' : 'React'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="React"
+        onClick={togglePicker}
+      >
+        {hasAny ? (
+          <span aria-hidden>+</span>
+        ) : (
+          <>
+            <span>React</span>
+            <span aria-hidden>+</span>
+          </>
+        )}
       </button>
-      <button type="button" className={`vote${t.mine === -1 ? ' on' : ''}`} aria-pressed={t.mine === -1} aria-label={`Downvote, ${t.down} so far`} onClick={() => cast(-1)}>
-        <Icon name="down" size={16} />
-        {t.down}
-      </button>
+      {trayPos &&
+        createPortal(
+          <div
+            ref={trayRef}
+            className={'react-tray' + (trayPos.below ? ' below' : '')}
+            role="menu"
+            aria-label="Choose a reaction"
+            style={{ top: trayPos.top, left: trayPos.left }}
+          >
+            {REACTIONS.map((r) => {
+              const mine = t.mine === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={mine}
+                  aria-label={r.label}
+                  title={r.label}
+                  className={'react-tray-btn' + (mine ? ' on' : '')}
+                  onClick={() => cast(r.id)}
+                >
+                  {r.emoji}
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -1154,8 +1395,8 @@ function Thread({
   const myTag = post.linkedClasses?.[state.classId]?.tag ?? guessSectionTag(state.room?.name ?? '');
   const nameOf = (c: Comment) => state.members.find((m) => m.id === c.uid)?.name ?? c.name;
   const score = (c: Comment) => {
-    const t = tally(votes, c.id, memberIds, state.myUid);
-    return t.up - t.down;
+    const t = tallyReactions(votes, c.id, memberIds, state.myUid);
+    return t.counts.like + t.counts.heart + t.counts.laugh - t.counts.dislike;
   };
   const tops = (comments ?? []).filter((c) => !c.parentId).sort((a, b) => score(b) - score(a) || a.createdAtMillis - b.createdAtMillis);
 
@@ -1747,8 +1988,8 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
     new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   return (
     <div className="ch-week">
-      <div className="ch-week-grid" style={{ gridTemplateColumns: `34px repeat(${week.days.length}, minmax(50px, 1fr))` }}>
-        <span />
+      <div className="ch-week-grid" style={{ gridTemplateColumns: `42px repeat(${week.days.length}, minmax(136px, 1fr))` }}>
+        <span className="ch-week-corner" aria-hidden />
         {week.days.map((d) => (
           <span key={d} className={'ch-week-head' + (d === today ? ' today' : '')}>
             {DAYS[d].slice(0, 3)}
@@ -2726,7 +2967,13 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
         onConfirm={doSave}
       />
     );
-  const dialogTitle = isEditing ? (oneTime ? 'Edit one-time meeting' : 'Edit weekly meeting') : 'Add meeting';
+  const dialogTitle = isEditing
+    ? oneTime
+      ? 'Edit one-time meeting'
+      : 'Edit weekly meeting'
+    : oneTime
+      ? 'Add one-time meeting'
+      : 'Add weekly meeting';
   return (
     <Dialog
       title={dialogTitle}
@@ -3856,34 +4103,36 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                 </div>
 
                 <Card flush>
-                  {myCourseRows.map((row) => (
-                    <button key={row.id} type="button" className="list-row clickable att-course-row" onClick={() => setOpenMine(row.id)}>
-                      <span className="att-course-main">
-                        <span className="att-course-top">
-                          <span className="att-course-name">
-                            <span className="home-course-sq" style={{ background: courseColor(row.id), marginTop: 0 }} aria-hidden />
-                            <span className="semibold">{courseName(row.id)}</span>
+                  <div className="att-course-grid">
+                    {myCourseRows.map((row) => (
+                      <button key={row.id} type="button" className="list-row clickable att-course-row" onClick={() => setOpenMine(row.id)}>
+                        <span className="att-course-main">
+                          <span className="att-course-top">
+                            <span className="att-course-name">
+                              <span className="home-course-sq" style={{ background: courseColor(row.id), marginTop: 4 }} aria-hidden />
+                              <span className="semibold">{courseName(row.id)}</span>
+                            </span>
+                            <span className="att-course-right">
+                              {row.a.length === 0 && row.l.length === 0 && row.e.length === 0 ? (
+                                <Badge tone="success">Perfect</Badge>
+                              ) : (
+                                counts(row.a.length, row.l.length, row.e.length)
+                              )}
+                              <span className={'att-pct-num att-rate-' + rateTone(row.rate)}>{`${row.rate}%`}</span>
+                              <span className="muted" aria-hidden>›</span>
+                            </span>
                           </span>
-                          <span className="att-course-right">
-                            {row.a.length === 0 && row.l.length === 0 && row.e.length === 0 ? (
-                              <Badge tone="success">Perfect</Badge>
-                            ) : (
-                              counts(row.a.length, row.l.length, row.e.length)
-                            )}
-                            <span className={'att-pct-num att-rate-' + rateTone(row.rate)}>{`${row.rate}%`}</span>
-                            <span className="muted" aria-hidden>›</span>
+                          <span className="small muted">{`Out of ${row.taken} meeting${row.taken === 1 ? '' : 's'} · ${row.attended} attended`}</span>
+                          <span className="att-bar-track" aria-hidden>
+                            <span
+                              className={'att-bar-fill att-bar-' + rateTone(row.rate)}
+                              style={{ width: `${row.rate}%` }}
+                            />
                           </span>
                         </span>
-                        <span className="small muted">{`Out of ${row.taken} meeting${row.taken === 1 ? '' : 's'} · ${row.attended} attended`}</span>
-                        <span className="att-bar-track" aria-hidden>
-                          <span
-                            className={'att-bar-fill att-bar-' + rateTone(row.rate)}
-                            style={{ width: `${row.rate}%` }}
-                          />
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+                      </button>
+                    ))}
+                  </div>
                 </Card>
               </div>
             )}
@@ -4043,26 +4292,28 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                   {/* SUB-VIEW 1: BY COURSE */}
                   {officerTab === 'courses' && (
                     <Card flush>
-                      {perCourse.map((c) => (
-                        <button key={c.courseId} type="button" className="list-row clickable att-course-row" onClick={() => setOpenCourse(c.courseId)}>
-                          <span className="att-course-main">
-                            <span className="att-course-top">
-                              <span className="att-course-name">
-                                <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 0 }} aria-hidden />
-                                <span className="semibold">{courseName(c.courseId)}</span>
+                      <div className="att-course-grid">
+                        {perCourse.map((c) => (
+                          <button key={c.courseId} type="button" className="list-row clickable att-course-row" onClick={() => setOpenCourse(c.courseId)}>
+                            <span className="att-course-main">
+                              <span className="att-course-top">
+                                <span className="att-course-name">
+                                  <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 4 }} aria-hidden />
+                                  <span className="semibold">{courseName(c.courseId)}</span>
+                                </span>
+                                <span className="att-course-right">
+                                  <span className={'att-pct-num att-rate-' + rateTone(c.avgRate)}>{`${c.avgRate}%`}</span>
+                                  <span className="muted" aria-hidden>›</span>
+                                </span>
                               </span>
-                              <span className="att-course-right">
-                                <span className={'att-pct-num att-rate-' + rateTone(c.avgRate)}>{`${c.avgRate}%`}</span>
-                                <span className="muted" aria-hidden>›</span>
+                              <span className="small muted">{`Taken ${times(c.taken)} · ${c.enrolled} enrolled`}</span>
+                              <span className="att-bar-track" aria-hidden>
+                                <span className={'att-bar-fill att-bar-' + rateTone(c.avgRate)} style={{ width: `${c.avgRate}%` }} />
                               </span>
                             </span>
-                            <span className="small muted">{`Taken ${times(c.taken)} · ${c.enrolled} enrolled`}</span>
-                            <span className="att-bar-track" aria-hidden>
-                              <span className={'att-bar-fill att-bar-' + rateTone(c.avgRate)} style={{ width: `${c.avgRate}%` }} />
-                            </span>
-                          </span>
-                        </button>
-                      ))}
+                          </button>
+                        ))}
+                      </div>
                     </Card>
                   )}
 

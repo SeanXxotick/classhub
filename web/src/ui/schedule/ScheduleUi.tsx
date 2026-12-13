@@ -3,14 +3,13 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
 import { db } from '../../data/firebase';
 import { isOneTimeMeeting, meetingOccursOn, useMeetings, useNoClass } from '../../data/features';
-import { newScheduleItem, SCHEDULE_KINDS, type ClassRoom, type ContentFile, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
+import { newScheduleItem, SCHEDULE_KINDS, type ContentFile, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
 import { Icon as DesignIcon, type IconName } from '../../design/Icon';
 import { isSkippedWeekDate } from '../../domain/classWeek';
-import { ScheduleIcons } from '../../domain/iconStyles';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { SCHEDULE_FILTERS, ScheduleForms, ScheduleView, type ScheduleFilter } from '../../domain/scheduleView';
 import { dayOf, monthLong, monthShort, noonMillis, parseDay, plusDays, today, weekday, weekdayLong, weekdayShort, type DayKey } from '../../domain/dates';
-import { ConfirmDialog, DateField, DetailLine, Dialog, Field, LinkifiedText, PickerField, Spinner, StyledIcon, hexColor, useBack, CourseDot, NEUTRAL_ICON } from '../common';
+import { ConfirmDialog, DateField, DetailLine, Dialog, Field, LinkifiedText, PickerField, Spinner, hexColor, useBack, CourseDot, NEUTRAL_ICON } from '../common';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
 import { RenameFileDialog } from '../contents/ContentsUi';
@@ -87,19 +86,6 @@ function dayHeader(day: DayKey, now: DayKey): string {
   if (day === plusDays(now, 1)) return 'Tomorrow';
   if (day === plusDays(now, -1)) return 'Yesterday';
   return longDay(day);
-}
-
-function KindBadge({ kind, room, tint = false, color }: { kind: ScheduleKind; room: ClassRoom | null; tint?: boolean; color?: string }) {
-  // The class's chosen icon for this type, in the color of the item's course (grey without one).
-  return (
-    <StyledIcon
-      icon={ScheduleIcons.iconFor(kind, room?.scheduleIcons ?? {})}
-      color={color || NEUTRAL_ICON}
-      label={kindLabel(kind)}
-      box={tint ? 40 : 38}
-      tint={tint}
-    />
-  );
 }
 
 /** A round tick the student clicks to mark an item done for themselves. */
@@ -678,7 +664,6 @@ export function ScheduleDetailsDialog({
     >
       <div className="stack" style={{ gap: 6 }}>
         <div className="row">
-          <KindBadge kind={item.kind} room={state.room} color={state.courses.find((c) => c.id === item.courseId)?.color} />
           <Tag text={ScheduleView.dueLabel(item, now, done)} color={statusColor(item, done, now)} />
         </div>
         <DetailLine label="Type" value={kindLabel(item.kind)} width={76} />

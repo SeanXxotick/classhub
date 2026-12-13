@@ -47,6 +47,18 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
   await expect(page.getByText('Pinned', { exact: true })).toBeVisible();
   await expect(page.getByText('Seen by 1 of 1')).toBeVisible();
 
+  // React to the announcement and verify the reaction appears inside the Seen by dialog.
+  await page.getByRole('button', { name: 'React', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Heart', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Heart, 1 so far/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add reaction', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Seen by 1 of 1/ }).click();
+  const seenDialog = page.getByRole('dialog', { name: 'Seen by' });
+  await expect(seenDialog.getByLabel('Reacted Heart')).toBeVisible();
+  await seenDialog.getByRole('button', { name: 'Heart: 1' }).click();
+  await expect(seenDialog.getByText('Castro, Nina')).toBeVisible();
+  await seenDialog.getByRole('button', { name: 'Close' }).click();
+
   // A course, then a weekly meeting on today, then no classes today.
   await page.goto(`${classUrl}/courses`);
   await page.getByLabel('New course').fill('Operations Research');
@@ -55,7 +67,7 @@ test('claims, statement, announcements and the timetable', async ({ browser }) =
   await page.goto(`${classUrl}?tab=SCHEDULE&view=timetable`);
   const today = new Date(Date.now() + 8 * 3600_000).getUTCDay();
   await page.getByRole('button', { name: 'Add meeting' }).click();
-  const meeting = page.getByRole('dialog', { name: 'Add meeting' });
+  const meeting = page.getByRole('dialog', { name: 'Add weekly meeting' });
   await meeting.getByLabel('Day').selectOption(String(today));
   await meeting.getByLabel('Room (optional)').fill('Room 204');
   await meeting.getByRole('button', { name: 'Save', exact: true }).click();

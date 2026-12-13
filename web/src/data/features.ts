@@ -1,6 +1,7 @@
 import { queueNotice } from './notify';
 import { collection, deleteDoc, deleteField, doc, getDocs, increment, query, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { isSkippedWeekDate } from '../domain/classWeek';
+import { normalizeReaction, tallyReactions, type RawReactionMark, type ReactionId } from '../domain/reactions';
 import { Ledger } from '../domain/ledger';
 import { nowMillis, newId } from './dataEnv';
 import { UserError } from './errors';
@@ -335,31 +336,29 @@ export const useMyComments = (db: Firestore, classId: string, uid: string, enabl
     (d) => fromDoc(newComment({}), d),
   );
 
-/** One member's votes: the id of an announcement or comment mapped to 1 (up) or -1 (down). */
+/** One member's reactions on announcements and comments: target id mapped to a ReactionId (or legacy 1 / -1). */
 export interface VoteMarks {
   id: string;
-  marks: Record<string, number>;
+  marks: Record<string, RawReactionMark>;
 }
 
-/** Casts, changes or (value 0) takes back this member's vote on an announcement or comment. */
-export function setVote(db: Firestore, classId: string, uid: string, targetId: string, value: 1 | -1 | 0): Promise<void> {
-  return setDoc(doc(db, 'classes', classId, 'votes', uid), { marks: { [targetId]: value === 0 ? deleteField() : value } }, { merge: true });
+/** Casts, changes or (null / 0) clears this member's reaction on an announcement or comment. */
+export function setVote(db: Firestore, classId: string, uid: string, targetId: string, value: ReactionId | null | 1 | -1 | 0): Promise<void> {
+  const normalized = value === null || value === 0 ? null : normalizeReaction(value);
+  return setDoc(
+    doc(db, 'classes', classId, 'votes', uid),
+    { marks: { [targetId]: normalized === null ? deleteField() : normalized } },
+    { merge: true },
+  );
 }
 
 export const useVotes = (db: Firestore, classId: string, enabled: boolean) =>
   useQueryList<VoteMarks>(`v2/votes/${classId}/${enabled}`, enabled ? sub(db, classId, 'votes') : null, (d) => fromDoc<VoteMarks>({ id: '', marks: {} }, d));
 
-/** Up and down counts for one target, counting current members only (or all linked-class voters when memberIds is null), and what this member chose. */
+/** Legacy up/down tally wrapper backed by tallyReactions (1 -> like, -1 -> dislike). */
 export function tally(votes: VoteMarks[], targetId: string, memberIds: Set<string> | null, myUid: string): { up: number; down: number; mine: number } {
-  const result = { up: 0, down: 0, mine: 0 };
-  for (const v of votes) {
-    const mark = v.marks[targetId];
-    if ((mark !== 1 && mark !== -1) || (memberIds && !memberIds.has(v.id))) continue;
-    if (mark === 1) result.up++;
-    else result.down++;
-    if (v.id === myUid) result.mine = mark;
-  }
-  return result;
+  const r = tallyReactions(votes, targetId, memberIds, myUid);
+  return { up: r.counts.like, down: r.counts.dislike, mine: r.mine === 'like' ? 1 : r.mine === 'dislike' ? -1 : 0 };
 }
 
 // ---------------------------------------------------------------- Timetable

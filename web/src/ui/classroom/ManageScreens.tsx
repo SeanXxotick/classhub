@@ -1,8 +1,8 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CONTENT_KINDS, PERMISSIONS, SCHEDULE_KINDS, newRole, type ClassRoom, type ContentKind, type Course, type Member, type Permission, type Role, type ScheduleKind } from '../../data/models';
+import { PERMISSIONS, newRole, type ClassRoom, type Course, type Member, type Permission, type Role } from '../../data/models';
 import { ClassRules, CourseRules, MemberRules } from '../../domain/classRules';
-import { ContentIcons, IconLibrary, ScheduleIcons } from '../../domain/iconStyles';
+import { IconLibrary } from '../../domain/iconStyles';
 import { Ledger } from '../../domain/ledger';
 import { LedgerView } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
@@ -10,7 +10,6 @@ import { LEADER_ROLE_PRESETS, RoleRules, leaderRoleNameOf } from '../../domain/p
 import {
   ACCENT_CHOICES,
   COURSE_COLORS,
-  NEUTRAL_ICON,
   Avatar,
   CourseDot,
   ColorPicker,
@@ -28,7 +27,6 @@ import {
   usePhotoPicker,
 } from '../common';
 import { balanceText, EntryRow } from '../ledger/LedgerUi';
-import { kindLabel as scheduleKindLabel } from '../schedule/ScheduleUi';
 import { myAccent, setPinned } from '../settings';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
@@ -703,15 +701,6 @@ function CourseDialog({ course, onClose }: { course: Course; onClose: () => void
 
 // ---------------------------------------------------------------- Class settings
 
-function contentKindLabel(kind: ContentKind): string {
-  return kind === 'FILE' ? 'File' : kind === 'VIDEO' ? 'Video' : 'Website';
-}
-
-const sameMap = (a: Record<string, string>, b: Record<string, string>) => {
-  const ka = Object.keys(a);
-  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
-};
-
 /** /class/:classId/settings */
 export function ClassSettingsScreen() {
   const { state } = useClass();
@@ -732,12 +721,6 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
   const [schedule, setSchedule] = useState(room.scheduleEnabled);
   const [contents, setContents] = useState(room.contentsEnabled);
   const [news, setNews] = useState(room.announcementsEnabled);
-  const [scheduleIcons, setScheduleIcons] = useState(room.scheduleIcons);
-  const scheduleColors = room.scheduleColors;
-  const [contentIcons, setContentIcons] = useState(room.contentIcons);
-  const contentColors = room.contentColors;
-  const [pickingSchedule, setPickingSchedule] = useState<ScheduleKind | null>(null);
-  const [pickingContent, setPickingContent] = useState<ContentKind | null>(null);
   const error = ClassRules.checkName(name);
   const [pickPhoto, photoInput] = usePhotoPicker(actions.setClassPhoto, actions.showNotice);
   const changed =
@@ -747,11 +730,7 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
     ledger !== room.ledgerEnabled ||
     schedule !== room.scheduleEnabled ||
     contents !== room.contentsEnabled ||
-    news !== room.announcementsEnabled ||
-    !sameMap(ScheduleIcons.sanitize(scheduleIcons), ScheduleIcons.sanitize(room.scheduleIcons)) ||
-    !sameMap(ScheduleIcons.sanitizeColors(scheduleColors), ScheduleIcons.sanitizeColors(room.scheduleColors)) ||
-    !sameMap(ContentIcons.sanitize(contentIcons), ContentIcons.sanitize(room.contentIcons)) ||
-    !sameMap(ContentIcons.sanitizeColors(contentColors), ContentIcons.sanitizeColors(room.contentColors));
+    news !== room.announcementsEnabled;
 
   function save() {
     actions.saveSettings({
@@ -763,10 +742,6 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
       scheduleEnabled: schedule,
       contentsEnabled: contents,
       announcementsEnabled: news,
-      scheduleIcons,
-      scheduleColors,
-      contentIcons,
-      contentColors,
     });
   }
 
@@ -819,87 +794,12 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
         </div>
       </div>
 
-      <div className="card flush">
-        <div className="members-card-head small semibold muted">Schedule icons</div>
-        <div style={{ padding: '6px 16px 10px' }}>
-          <p className="small muted" style={{ margin: '4px 0 6px' }}>
-            Its color comes from the item's course.
-          </p>
-          {SCHEDULE_KINDS.map((kind) => {
-            const icon = ScheduleIcons.iconFor(kind, scheduleIcons);
-            const color = NEUTRAL_ICON;
-            return (
-              <IconStyleRow
-                key={kind}
-                label={scheduleKindLabel(kind)}
-                icon={icon}
-                color={color}
-                isDefault={icon === ScheduleIcons.DEFAULTS[kind]}
-                onChange={() => setPickingSchedule(kind)}
-              />
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="card flush">
-        <div className="members-card-head small semibold muted">Content icons</div>
-        <div style={{ padding: '6px 16px 10px' }}>
-          <p className="small muted" style={{ margin: '4px 0 6px' }}>One link can have its own icon and color from its edit screen.</p>
-          {CONTENT_KINDS.map((kind) => {
-            const icon = ContentIcons.iconFor(kind, contentIcons);
-            const color = NEUTRAL_ICON;
-            return (
-              <IconStyleRow
-                key={kind}
-                label={contentKindLabel(kind)}
-                icon={icon}
-                color={color}
-                isDefault={icon === ContentIcons.DEFAULTS[kind]}
-                onChange={() => setPickingContent(kind)}
-              />
-            );
-          })}
-        </div>
-      </div>
-
       <button className="btn solid big block" disabled={actions.busy || !changed || error !== null} onClick={save}>
         {actions.busy ? <Spinner small /> : 'Save settings'}
       </button>
 
       {room.ownerUid === state.myUid && <RolloverCard room={room} />}
       {room.ownerUid === state.myUid && <DeleteClassCard room={room} />}
-
-      {pickingSchedule && (
-        <IconStylePicker
-          title={scheduleKindLabel(pickingSchedule)}
-          icon={ScheduleIcons.iconFor(pickingSchedule, scheduleIcons)}
-          color={NEUTRAL_ICON}
-          defaultIcon={ScheduleIcons.DEFAULTS[pickingSchedule]}
-          defaultColor={NEUTRAL_ICON}
-          noColor
-          onDone={(icon) => {
-            setScheduleIcons({ ...scheduleIcons, [pickingSchedule]: icon });
-            setPickingSchedule(null);
-          }}
-          onDismiss={() => setPickingSchedule(null)}
-        />
-      )}
-      {pickingContent && (
-        <IconStylePicker
-          title={contentKindLabel(pickingContent)}
-          icon={ContentIcons.iconFor(pickingContent, contentIcons)}
-          color={NEUTRAL_ICON}
-          defaultIcon={ContentIcons.DEFAULTS[pickingContent]}
-          defaultColor={NEUTRAL_ICON}
-          noColor
-          onDone={(icon) => {
-            setContentIcons({ ...contentIcons, [pickingContent]: icon });
-            setPickingContent(null);
-          }}
-          onDismiss={() => setPickingContent(null)}
-        />
-      )}
     </div>
   );
 }
@@ -985,22 +885,6 @@ function DeleteClassCard({ room }: { room: ClassRoom }) {
           </Field>
         </Dialog>
       )}
-    </div>
-  );
-}
-
-/** One type's current icon and color, with "Change". */
-function IconStyleRow({ label, icon, color, isDefault, onChange }: { label: string; icon: string; color: string; isDefault: boolean; onChange: () => void }) {
-  return (
-    <div className="row" style={{ padding: '6px 0' }}>
-      <StyledIcon icon={icon} color={color} label={label} />
-      <span className="grow">
-        <span className="semibold" style={{ display: 'block' }}>{label}</span>
-        {isDefault && <span className="small muted">Default</span>}
-      </span>
-      <button type="button" className="btn text" onClick={onChange}>
-        Change
-      </button>
     </div>
   );
 }

@@ -19,14 +19,16 @@ test('the welcome shows once and the Getting started list follows the class', as
   await expect(start).toBeVisible();
   await start.getByRole('button', { name: 'Start the tour' }).click();
   const lit = (name: string) => page.locator(`[data-tour="${name}"]`);
-  await expect(page.getByText('Step 1 of 6')).toBeVisible();
-  await lit('p-tab-LEDGER').click();
-  await lit('p-paid').click();
+  await expect(page.getByText('Step 1 of 8')).toBeVisible();
   await lit('p-tab-SCHEDULE').click();
-  await expect(page.getByText('Waiting for the treasurer')).toHaveCount(0);
   await lit('p-done').click();
   await lit('p-tab-NEWS').click();
   await lit('p-vote').click();
+  await lit('p-tab-LEDGER').click();
+  await lit('p-paid').click();
+  await lit('p-tab-MEMBERS').click();
+  await expect(page.getByText('Waiting for the treasurer')).toHaveCount(0);
+  await lit('p-join-group').click();
   const end = page.getByRole('dialog', { name: 'You are ready' });
   await expect(end.getByText('Getting started list')).toBeVisible();
   // The notifications offer only shows where the browser can show notifications.

@@ -10,6 +10,7 @@ import { JoinLinks } from './joinLinks';
 import { ContentRules, type ContentSort } from './contentRules';
 import { ContentIcons, IconLibrary, ScheduleIcons } from './iconStyles';
 import { ImageMath } from './imageMath';
+import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions } from './reactions';
 
 const CONTRACTION = /\b\w+(n't|'re|'ll|'ve|'m|'d)\b/;
 
@@ -372,5 +373,45 @@ describe('names in lists', () => {
   it('sorts old and new members together by last name', () => {
     const sorted = byLastName([{ name: 'Remier John M. Kundiman' }, { name: 'Sean C. Dela Cruz', sortName: 'Dela Cruz, Sean C.' }, { name: 'Kristian Clint M. Autor' }]);
     expect(sorted.map(listName)).toEqual(['Autor, Kristian Clint M.', 'Dela Cruz, Sean C.', 'Kundiman, Remier John M.']);
+  });
+});
+
+describe('announcement emoji reactions', () => {
+  it('supports only the 7 reactions and maps legacy upvotes/downvotes to like/dislike', () => {
+    expect(REACTIONS.map((r) => r.id)).toEqual(['like', 'dislike', 'heart', 'laugh', 'wow', 'sad', 'angry']);
+    expect(normalizeReaction(1)).toBe('like');
+    expect(normalizeReaction(-1)).toBe('dislike');
+    expect(normalizeReaction('heart')).toBe('heart');
+    expect(normalizeReaction('angry')).toBe('angry');
+    expect(normalizeReaction(0)).toBeNull();
+    expect(normalizeReaction('fire')).toBeNull();
+    expect(normalizeReaction('🔥')).toBeNull();
+  });
+
+  it('tallies legacy votes and emoji reactions together while ignoring non-members', () => {
+    const votes = [
+      { id: 'u1', marks: { p1: 1 } },
+      { id: 'u2', marks: { p1: 'like' } },
+      { id: 'u3', marks: { p1: -1 } },
+      { id: 'u4', marks: { p1: 'heart' } },
+      { id: 'u5', marks: { p1: 'laugh' } },
+      { id: 'outsider', marks: { p1: 'angry' } },
+    ];
+    const t = tallyReactions(votes, 'p1', new Set(['u1', 'u2', 'u3', 'u4', 'u5']), 'u4');
+    expect(t.counts).toEqual({ like: 2, dislike: 1, heart: 1, laugh: 1, wow: 0, sad: 0, angry: 0 });
+    expect(t.mine).toBe('heart');
+    expect(t.total).toBe(5);
+    expect(sortedActiveReactions(t).map((r) => r.id)).toEqual(['like', 'dislike', 'heart', 'laugh']);
+
+    const votes2 = [
+      { id: 'u1', marks: { p1: 'laugh' } },
+      { id: 'u2', marks: { p1: 'laugh' } },
+      { id: 'u3', marks: { p1: 'laugh' } },
+      { id: 'u4', marks: { p1: 'heart' } },
+      { id: 'u5', marks: { p1: 'heart' } },
+      { id: 'u6', marks: { p1: 'like' } },
+    ];
+    const t2 = tallyReactions(votes2, 'p1', null, 'u1');
+    expect(sortedActiveReactions(t2).map((r) => r.id)).toEqual(['laugh', 'heart', 'like']);
   });
 });
