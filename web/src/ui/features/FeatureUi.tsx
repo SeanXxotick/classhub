@@ -71,7 +71,7 @@ import { Ledger } from '../../domain/ledger';
 import { ROLE_MEMBER, byLastName, listName } from '../../data/models';
 import { formatMoney, parsePesos } from '../../domain/money';
 import { courseShortName, layoutWeek } from '../../domain/weekGrid';
-import { weekImage } from './weekImage';
+import { buildThisWeekSchedule, weekImage } from './weekImage';
 import { attendanceExportSheets, untakenMeetings } from '../../domain/attendanceExport';
 import { groupNoClass } from '../../domain/noClassGroups';
 import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions, type ReactionId } from '../../domain/reactions';
@@ -2404,19 +2404,59 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const viewingCancelled = viewing ? nextCancelled(viewing, meetings, marks, now, state.room?.skippedWeeks) : null;
   const { actions } = useClass();
   const [saving, setSaving] = useState(false);
-  // Anyone can save the full week as a picture, with the meetings they see.
-  const saveImage = async () => {
+  const [choosingPng, setChoosingPng] = useState(false);
+  const classWeek = useClassWeek(state);
+  const thisWeek = useMemo(
+    () => buildThisWeekSchedule(todayKey, meetings, marks, state.room?.skippedWeeks),
+    [todayKey, meetings, marks, state.room?.skippedWeeks],
+  );
+  const everyThisWeekCount = useMemo(
+    () => buildThisWeekSchedule(todayKey, everyMeeting, marks, state.room?.skippedWeeks).meetings.length,
+    [todayKey, everyMeeting, marks, state.room?.skippedWeeks],
+  );
+  const thisWeekHeading = classWeek?.onBreak
+    ? `Break week · ${thisWeek.rangeLabel}`
+    : classWeek?.week
+      ? `Week ${classWeek.week} · ${thisWeek.rangeLabel}`
+      : thisWeek.rangeLabel;
+  const thisWeekSummary = (() => {
+    if (thisWeek.meetings.length === 0) return 'No meetings scheduled for this week.';
+    const parts: string[] = [];
+    if (thisWeek.oneTimeCount > 0) parts.push(`${thisWeek.oneTimeCount} one-time meeting${thisWeek.oneTimeCount === 1 ? '' : 's'}`);
+    if (thisWeek.cancelledCount > 0) parts.push(`${thisWeek.cancelledCount} no-classes block${thisWeek.cancelledCount === 1 ? '' : 's'}`);
+    return parts.length > 0
+      ? `Includes ${parts.join(' and ')}.`
+      : 'Includes this week dates and any one-time or no-classes changes.';
+  })();
+
+  // Anyone can save either the evergreen weekly schedule or this week's schedule (with one-time and no-classes blocks).
+  const saveImage = async (mode: 'weekly' | 'thisWeek') => {
     setSaving(true);
     try {
       const className = state.room?.name ?? 'Class';
-      const blob = await weekImage({
-        title: className,
-        subtitle: recurringMeetings.length === everyMeeting.filter((m) => !isOneTimeMeeting(m)).length ? 'Weekly timetable' : 'Weekly timetable · My courses',
-        meetings: recurringMeetings,
-        course: (id) => state.courses.find((c) => c.id === id),
-        accentColor: hexColor(myAccent(state.classId) ?? state.room?.accentColor),
-      });
-      await saveFile(`${className} timetable.png`, blob, actions.showNotice);
+      const accentColor = hexColor(myAccent(state.classId) ?? state.room?.accentColor);
+      if (mode === 'weekly') {
+        const blob = await weekImage({
+          title: className,
+          subtitle: recurringMeetings.length === everyMeeting.filter((m) => !isOneTimeMeeting(m)).length ? 'Weekly schedule' : 'Weekly schedule · My courses',
+          meetings: recurringMeetings,
+          course: (id) => state.courses.find((c) => c.id === id),
+          accentColor,
+        });
+        await saveFile(`${className} weekly schedule.png`, blob, actions.showNotice);
+      } else {
+        const filteredSuffix = thisWeek.meetings.length < everyThisWeekCount ? ' · My courses' : '';
+        const blob = await weekImage({
+          title: className,
+          subtitle: `${thisWeekHeading}${filteredSuffix}`,
+          meetings: thisWeek.meetings,
+          dayDates: thisWeek.dayDates,
+          course: (id) => state.courses.find((c) => c.id === id),
+          accentColor,
+        });
+        await saveFile(`${className} ${thisWeek.fileTag}.png`, blob, actions.showNotice);
+      }
+      setChoosingPng(false);
     } catch (e) {
       actions.showNotice(friendlyMessage(e));
     } finally {
@@ -2477,8 +2517,8 @@ export function TimetableCard({ state }: { state: ClassState }) {
                 No classes
               </Button>
             )}
-            {fullWeek && recurringMeetings.length > 0 && (
-              <Button size="small" variant="outline" icon="download" disabled={saving} onClick={saveImage}>
+            {fullWeek && (recurringMeetings.length > 0 || thisWeek.meetings.length > 0) && (
+              <Button size="small" variant="outline" icon="download" disabled={saving} onClick={() => setChoosingPng(true)}>
                 Save PNG
               </Button>
             )}
@@ -2688,6 +2728,52 @@ export function TimetableCard({ state }: { state: ClassState }) {
         />
       )}
       {marking && <NoClassDialog state={state} meetings={meetings} onClose={() => setMarking(false)} />}
+      {choosingPng && (
+        <Dialog
+          title="Save timetable as PNG"
+          onClose={() => !saving && setChoosingPng(false)}
+          actions={
+            <button type="button" className="btn text" disabled={saving} onClick={() => setChoosingPng(false)}>
+              Cancel
+            </button>
+          }
+        >
+          <div className="stack" style={{ gap: 10 }}>
+            <button
+              type="button"
+              className="save-png-option"
+              disabled={saving || recurringMeetings.length === 0}
+              onClick={() => saveImage('weekly')}
+            >
+              <TypeIcon icon="schedule" tone="primary" />
+              <span className="grow">
+                <span className="semibold" style={{ display: 'block' }}>Weekly schedule</span>
+                <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
+                  {recurringMeetings.length === 0
+                    ? 'No recurring weekly meetings yet.'
+                    : 'Regular recurring classes for the semester.'}
+                </span>
+              </span>
+              <Icon name="chev" size={16} className="muted" />
+            </button>
+            <button
+              type="button"
+              className="save-png-option"
+              disabled={saving || thisWeek.meetings.length === 0}
+              onClick={() => saveImage('thisWeek')}
+            >
+              <TypeIcon icon="clock" tone="warning" />
+              <span className="grow">
+                <span className="semibold" style={{ display: 'block' }}>{`This week (${thisWeekHeading})`}</span>
+                <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
+                  {thisWeekSummary}
+                </span>
+              </span>
+              <Icon name="chev" size={16} className="muted" />
+            </button>
+          </div>
+        </Dialog>
+      )}
     </Section>
   );
 }

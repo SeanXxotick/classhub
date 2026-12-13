@@ -3087,6 +3087,28 @@ button.list-row:hover {
   justify-content: flex-end;
   gap: 8px;
 }
+.save-png-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.save-png-option:hover:not(:disabled) {
+  border-color: var(--outline);
+  background: color-mix(in srgb, var(--accent, var(--ch-accent, var(--brand))) 6%, var(--surface-variant));
+}
+.save-png-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .contents-bar {
   display: flex;
   align-items: center;
