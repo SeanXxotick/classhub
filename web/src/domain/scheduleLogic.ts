@@ -1,5 +1,5 @@
 import type { ScheduleItem, ScheduleKind } from '../data/models';
-import { dayOf, daysBetween } from './dates';
+import { dayOf, daysBetween, parseDay } from './dates';
 
 /**
  * Deadlines are shared by the class, but finishing them is personal: each student marks items done
@@ -86,25 +86,43 @@ export const ScheduleLogic = {
     return ScheduleLogic.upcoming(items, nowMillis, doneIds).filter((it) => ScheduleLogic.isAssessmentKind(it.kind));
   },
 
-  /** Short countdown readout for the Home assessment countdown card. */
-  countdownReadout(item: ScheduleItem, nowMillis: number): { value: string; unit: string } {
-    const days = ScheduleLogic.daysUntil(item.dueMillis, nowMillis);
-    if (days > 1) return { value: String(days), unit: 'days left' };
-    if (days === 1) return { value: '1', unit: 'day left' };
+  /** Exact local due timestamp in ms when a due time is set, or null for date-only items. */
+  dueInstantMillis(item: ScheduleItem): number | null {
     const dueMin = ScheduleLogic.normalizeDueTime(item.dueTimeMinutes);
-    if (dueMin !== null) {
-      const nowDate = new Date(nowMillis);
-      const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-      const diff = Math.max(0, dueMin - nowMin);
-      if (diff >= 60) {
-        const h = Math.floor(diff / 60);
-        const m = diff % 60;
-        return { value: m > 0 ? `${h}h ${m}m` : `${h}h`, unit: 'left today' };
+    if (dueMin === null) return null;
+    const { year, month, day } = parseDay(dayOf(item.dueMillis));
+    return new Date(year, month - 1, day, Math.floor(dueMin / 60), dueMin % 60, 0, 0).getTime();
+  },
+
+  /** True when the item has a due time within the next 24 hours (eligible for a live HH:MM:SS timer). */
+  isLiveCountdown(item: ScheduleItem, nowMillis: number): boolean {
+    const target = ScheduleLogic.dueInstantMillis(item);
+    if (target === null) return false;
+    const remaining = target - nowMillis;
+    return remaining > 0 && remaining < 86_400_000;
+  },
+
+  /** Short countdown readout for the Home assessment countdown card (live HH:MM:SS when < 24h away). */
+  countdownReadout(item: ScheduleItem, nowMillis: number): { value: string; unit: string; live: boolean } {
+    const target = ScheduleLogic.dueInstantMillis(item);
+    if (target !== null) {
+      const remaining = target - nowMillis;
+      if (remaining > 0 && remaining < 86_400_000) {
+        const totalSec = Math.ceil(remaining / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return { value: `${pad(h)}:${pad(m)}:${pad(s)}`, unit: 'remaining', live: true };
       }
-      if (diff > 0) return { value: `${diff}m`, unit: 'left today' };
-      return { value: 'Now', unit: 'due now' };
+      if (remaining <= 0) {
+        return { value: 'Now', unit: 'due now', live: false };
+      }
     }
-    return { value: 'Today', unit: 'due today' };
+    const days = ScheduleLogic.daysUntil(item.dueMillis, nowMillis);
+    if (days > 1) return { value: String(days), unit: 'days left', live: false };
+    if (days === 1) return { value: '1', unit: 'day left', live: false };
+    return { value: 'Today', unit: 'due today', live: false };
   },
 
   /** "Today", "Tomorrow", "In 5 days", "3 days ago" */

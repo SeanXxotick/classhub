@@ -21,7 +21,7 @@ import { LedgerView, type LedgerEntry } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { ScheduleView } from '../../domain/scheduleView';
-import { dayOf, monthLong, parseDay, today, weekday, weekdayLong, type DayKey } from '../../domain/dates';
+import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
 import { Avatar, ConfirmDialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
 import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
@@ -596,8 +596,8 @@ function HomeTab({
   const base = `/class/${state.classId}`;
   const canRoles = state.can('ROLES_MANAGE');
   const canCourses = state.can('CLASS_SETTINGS');
-  const now = Date.now();
-  const todayKey = today();
+  const [now, setNow] = useState(() => Date.now());
+  const todayKey = dayOf(now);
   const todayParts = parseDay(todayKey);
   const heroDate = `${weekdayLong(weekday(todayKey))}, ${monthLong(todayParts.month)} ${todayParts.day}`;
 
@@ -607,6 +607,12 @@ function HomeTab({
   const upcomingItems = ScheduleView.filter(mySchedule, 'UPCOMING', now, state.myDone);
   const upcomingTests = ScheduleLogic.upcomingAssessments(mySchedule, now, state.myDone);
   const activeTest = upcomingTests.length > 0 ? upcomingTests[Math.min(countdownIdx, upcomingTests.length - 1)] : null;
+  const activeTestLive = room.scheduleEnabled && !!activeTest && ScheduleLogic.isLiveCountdown(activeTest, now);
+  useEffect(() => {
+    const interval = activeTestLive ? 1000 : 60_000;
+    const id = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(id);
+  }, [activeTestLive]);
   const todoItems = [...overdueItems, ...upcomingItems];
   const doneItems = ScheduleView.filter(mySchedule, 'DONE', now, state.myDone);
   const shownWork = (workTab === 'todo' ? todoItems : doneItems).slice(0, 6);
@@ -813,7 +819,7 @@ function HomeTab({
                   className="home-countdown-main"
                   onClick={() => setOpenedScheduleId(activeTest.id)}
                 >
-                  <div className="home-countdown-tile" aria-hidden>
+                  <div className={'home-countdown-tile' + (readout.live ? ' live' : '')} aria-hidden>
                     <span className="home-countdown-val">{readout.value}</span>
                     <span className="home-countdown-unit">{readout.unit}</span>
                   </div>

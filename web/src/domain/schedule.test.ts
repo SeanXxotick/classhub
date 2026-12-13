@@ -94,12 +94,20 @@ describe('ScheduleLogic', () => {
     ];
     const upcoming = ScheduleLogic.upcomingAssessments(list, now, new Set(['doneRec']));
     expect(upcoming.map((i) => i.id)).toEqual(['tonightQuiz', 'tmrwExam', 'laterRec']);
-    expect(ScheduleLogic.countdownReadout(upcoming[0], now)).toEqual({ value: '2h 30m', unit: 'left today' });
-    expect(ScheduleLogic.countdownReadout(upcoming[1], now)).toEqual({ value: '1', unit: 'day left' });
-    expect(ScheduleLogic.countdownReadout(upcoming[2], now)).toEqual({ value: '4', unit: 'days left' });
+    expect(ScheduleLogic.isLiveCountdown(upcoming[0], now)).toBe(true);
+    expect(ScheduleLogic.countdownReadout(upcoming[0], now)).toEqual({ value: '02:30:00', unit: 'remaining', live: true });
+    // Tomorrow morning at 8 AM is < 24h from 8 PM tonight (12 hours away) -> live timer!
+    const tmrwMorning = newScheduleItem({ id: 'tmrw8am', title: '8 AM Quiz', kind: 'QUIZ', dueMillis: day1, dueTimeMinutes: 480 });
+    expect(ScheduleLogic.isLiveCountdown(tmrwMorning, now)).toBe(true);
+    expect(ScheduleLogic.countdownReadout(tmrwMorning, now)).toEqual({ value: '12:00:00', unit: 'remaining', live: true });
+    // Date-only tomorrow and >24h items stay in days
+    expect(ScheduleLogic.isLiveCountdown(upcoming[1], now)).toBe(false);
+    expect(ScheduleLogic.countdownReadout(upcoming[1], now)).toEqual({ value: '1', unit: 'day left', live: false });
+    expect(ScheduleLogic.countdownReadout(upcoming[2], now)).toEqual({ value: '4', unit: 'days left', live: false });
     expect(ScheduleLogic.countdownReadout(newScheduleItem({ id: 't', title: 'T', kind: 'QUIZ', dueMillis: day0 }), now)).toEqual({
       value: 'Today',
       unit: 'due today',
+      live: false,
     });
   });
 });
