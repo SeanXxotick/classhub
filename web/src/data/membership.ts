@@ -376,7 +376,28 @@ export async function saveRole(db: Firestore, actorUid: string, classId: string,
   return id;
 }
 
-/** Changes the tag color of the locked role (the Mayor's). Only its holder may; nothing else on it can change. */
+/** Changes the name and/or tag color of the locked leader role. Only its holder may; permissions and locked cannot change. */
+export async function updateLockedRole(
+  db: Firestore,
+  actorUid: string,
+  classId: string,
+  roleId: string,
+  next: { name: string; colorHex: string },
+  existing: Role[],
+): Promise<void> {
+  if (!RoleRules.isNameValid(next.name, existing, roleId)) throw new UserError('ROLE_NAME');
+  const cleanName = next.name.trim();
+  const before = existing.find((r) => r.id === roleId);
+  const renamed = before && before.name !== cleanName;
+  const batch = writeBatch(db);
+  batch.update(roleRef(db, classId, roleId), { name: cleanName, colorHex: next.colorHex });
+  if (renamed) {
+    await logToBatch(batch, db, classId, actorUid, 'ROLE_SAVED', `Renamed the role "${before.name}" to "${cleanName}"`);
+  }
+  await explainRefusal(db, classId, () => batch.commit());
+}
+
+/** Changes the tag color of the locked role. Only its holder may; nothing else on it can change. */
 export async function setLockedRoleColor(db: Firestore, classId: string, roleId: string, colorHex: string): Promise<void> {
   await explainRefusal(db, classId, () => updateDoc(roleRef(db, classId, roleId), { colorHex }));
 }

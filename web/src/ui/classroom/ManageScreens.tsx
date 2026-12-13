@@ -6,7 +6,7 @@ import { ContentIcons, IconLibrary, ScheduleIcons } from '../../domain/iconStyle
 import { Ledger } from '../../domain/ledger';
 import { LedgerView } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
-import { RoleRules, leaderRoleNameOf } from '../../domain/permissions';
+import { LEADER_ROLE_PRESETS, RoleRules, leaderRoleNameOf } from '../../domain/permissions';
 import {
   ACCENT_CHOICES,
   COURSE_COLORS,
@@ -32,7 +32,7 @@ import { kindLabel as scheduleKindLabel } from '../schedule/ScheduleUi';
 import { myAccent, setPinned } from '../settings';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
-import { setLockedRoleColor } from '../../data/membership';
+import { updateLockedRole } from '../../data/membership';
 import { useClass } from './ClassContext';
 import { RolloverCard } from './RolloverDialog';
 import { NoAccess, SubPage } from './SubPage';
@@ -310,9 +310,15 @@ export function RolesScreen() {
   const navigate = useNavigate();
   const canManage = state.can('ROLES_MANAGE');
   const myRoleId = state.members.find((m) => m.id === state.myUid)?.roleId;
-  const [coloring, setColoring] = useState<Role | null>(null);
+  const [editingLocked, setEditingLocked] = useState<Role | null>(null);
+  const [lockedName, setLockedName] = useState('');
   const [tagColor, setTagColor] = useState('');
+  const [savingLocked, setSavingLocked] = useState(false);
   const defaultRoleName = state.roles.find((r) => r.id === state.room?.defaultRoleId)?.name ?? 'Member';
+  const lockedNameOk = editingLocked ? RoleRules.isNameValid(lockedName, state.roles, editingLocked.id) : false;
+  const lockedChanged = editingLocked
+    ? lockedName.trim() !== editingLocked.name || tagColor.toLowerCase() !== hexColor(editingLocked.colorHex, '#7C3AED').toLowerCase()
+    : false;
   return (
     <SubPage
       title="Roles"
@@ -343,7 +349,7 @@ export function RolesScreen() {
                     {summary} · {holders} member{s(holders)}
                   </span>
                 </span>
-                <span className="muted">{role.locked ? (role.id === myRoleId ? 'Color ›' : 'Locked') : role.id === myRoleId ? 'Your role' : '›'}</span>
+                <span className="muted">{role.locked ? (role.id === myRoleId ? 'Edit ›' : 'Locked') : role.id === myRoleId ? 'Your role' : '›'}</span>
               </>
             );
             return role.locked && role.id === myRoleId ? (
@@ -351,10 +357,11 @@ export function RolesScreen() {
                 key={role.id}
                 type="button"
                 className="list-row"
-                aria-label={`${role.name}, change tag color`}
+                aria-label={`${role.name}, edit role name and tag color`}
                 onClick={() => {
+                  setLockedName(role.name);
                   setTagColor(hexColor(role.colorHex, '#7C3AED'));
-                  setColoring(role);
+                  setEditingLocked(role);
                 }}
               >
                 {content}
@@ -370,36 +377,73 @@ export function RolesScreen() {
               </button>
             );
           })}
-          {coloring && (
+          {editingLocked && (
             <Dialog
-              title={`${coloring.name} tag color`}
-              onClose={() => setColoring(null)}
+              title={`Edit ${editingLocked.name}`}
+              onClose={() => !savingLocked && setEditingLocked(null)}
               actions={
                 <>
-                  <button className="btn text" onClick={() => setColoring(null)}>
+                  <button type="button" className="btn text" disabled={savingLocked} onClick={() => setEditingLocked(null)}>
                     Cancel
                   </button>
                   <button
+                    type="button"
                     className="btn solid"
-                    onClick={() =>
-                      setLockedRoleColor(db, state.classId, coloring.id, tagColor)
-                        .then(() => (actions.showNotice('Tag color saved.'), setColoring(null)))
+                    disabled={savingLocked || !lockedNameOk || !lockedChanged}
+                    onClick={() => {
+                      setSavingLocked(true);
+                      updateLockedRole(db, state.myUid, state.classId, editingLocked.id, { name: lockedName, colorHex: tagColor }, state.roles)
+                        .then(() => {
+                          actions.showNotice('Role updated.');
+                          setEditingLocked(null);
+                        })
                         .catch((e) => actions.showNotice(friendlyMessage(e)))
-                    }
+                        .finally(() => setSavingLocked(false));
+                    }}
                   >
-                    Save
+                    {savingLocked ? <Spinner small /> : 'Save'}
                   </button>
                 </>
               }
             >
               <div className="stack">
                 <p className="small muted" style={{ margin: 0 }}>
-                  The {coloring.name} role is locked: its name and permissions cannot change. Only its tag color can, and only by the {coloring.name}.
+                  Permissions on this role are locked. Only you can change its name and tag color.
                 </p>
+                <div className="stack" style={{ gap: 8 }}>
+                  <Field
+                    label="Role name"
+                    help={lockedName.trim() && !lockedNameOk ? <span className="error-text">Another role already uses this name.</span> : undefined}
+                  >
+                    <input
+                      value={lockedName}
+                      placeholder="e.g. Mayor, President, Beadle"
+                      maxLength={24}
+                      onChange={(e) => setLockedName(e.target.value)}
+                    />
+                  </Field>
+                  <div className="chips" role="group" aria-label="Recommended role names">
+                    {LEADER_ROLE_PRESETS.map((preset) => {
+                      const chosen = lockedName.trim().toLowerCase() === preset.toLowerCase();
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          aria-pressed={chosen}
+                          className={'chip' + (chosen ? ' selected' : '')}
+                          onClick={() => setLockedName(preset)}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <span className="small semibold muted">Tag color</span>
                 <ColorPicker label="Tag color" choices={['#7C3AED', ...ROLE_COLOR_CHOICES]} selected={tagColor} onSelect={setTagColor} custom />
                 <div className="row">
                   <span className="muted">Preview</span>
-                  <RoleChip name={coloring.name} color={tagColor} />
+                  <RoleChip name={lockedName.trim() || editingLocked.name} color={tagColor} />
                 </div>
               </div>
             </Dialog>

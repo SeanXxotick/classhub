@@ -538,17 +538,24 @@ async function main() {
   await test('The Mayor cannot change their own role', () =>
     assertFails(updateDoc(doc(db('mayor'), `classes/${CLASS}/members/mayor`), { roleId: 'member' })));
 
-  await test('The locked Mayor role cannot be edited, even by the Mayor', () =>
-    assertFails(updateDoc(doc(db('mayor'), `classes/${CLASS}/roles/mayor`), { name: 'King' })));
+  await test('The locked leader role cannot be unlocked or have permissions changed, even by its holder', async () => {
+    const mayorRole = (who) => doc(db(who), `classes/${CLASS}/roles/mayor`);
+    await assertFails(updateDoc(mayorRole('mayor'), { locked: false }));
+    await assertFails(updateDoc(mayorRole('mayor'), { permissions: [] }));
+  });
 
-  await test('The Mayor changes the color of the locked Mayor role, and nothing else on it; nobody else does', async () => {
+  await test('The leader changes the name and color of their locked role, and nothing else; nobody else does', async () => {
     const mayorRole = (who) => doc(db(who), `classes/${CLASS}/roles/mayor`);
     await assertSucceeds(updateDoc(mayorRole('mayor'), { colorHex: '#BE123C' }));
+    await assertSucceeds(updateDoc(mayorRole('mayor'), { name: 'President', colorHex: '#BE123C' }));
+    await assertSucceeds(updateDoc(mayorRole('mayor'), { name: 'Mayor' }));
+    await assertFails(updateDoc(mayorRole('mayor'), { name: '   ' }));
+    await assertFails(updateDoc(mayorRole('mayor'), { name: 'x'.repeat(25) }));
     await assertFails(updateDoc(mayorRole('mayor'), { colorHex: 'red' }));
-    await assertFails(updateDoc(mayorRole('mayor'), { colorHex: '#BE123C', name: 'King' }));
     await assertFails(updateDoc(mayorRole('mayor'), { colorHex: '#BE123C', locked: false }));
     await assertFails(updateDoc(mayorRole('mayor'), { permissions: [] }));
     await assertFails(updateDoc(mayorRole('student'), { colorHex: '#000000' }));
+    await assertFails(updateDoc(mayorRole('student'), { name: 'President' }));
     await assertFails(updateDoc(mayorRole('outsider'), { colorHex: '#000000' }));
   });
 

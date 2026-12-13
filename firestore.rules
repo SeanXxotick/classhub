@@ -1579,8 +1579,8 @@ service cloud.firestore {
         allow create: if isNewClassOwner(classId)
           || (can(classId, 'ROLES_MANAGE') && request.resource.data.get('locked', false) != true);
         // Nobody edits the role they hold themselves: otherwise anyone who manages roles could switch on
-        // every permission for themselves. (The Mayor's role is locked, so the Mayor edits all the others.)
-        // The one exception on a locked role: its holder (the Mayor) may change the color of their own tag.
+        // every permission for themselves. (The leader's role is locked, so they edit all the others.)
+        // The one exception on a locked role: its holder may change its name and tag color, never permissions or locked.
         allow update: if (can(classId, 'ROLES_MANAGE')
             && resource.data.get('locked', false) != true
             && request.resource.data.get('locked', false) != true
@@ -1588,7 +1588,8 @@ service cloud.firestore {
           || (isMember(classId)
             && resource.data.get('locked', false) == true
             && get(memberPath(classId, uid())).data.roleId == roleId
-            && changesOnly(['colorHex'])
+            && changesOnly(['name', 'colorHex'])
+            && isFilled(request.resource.data.name, 24)
             && request.resource.data.colorHex is string
             && request.resource.data.colorHex.matches('^#[0-9A-Fa-f]{6}$'));
         allow delete: if (can(classId, 'ROLES_MANAGE')
