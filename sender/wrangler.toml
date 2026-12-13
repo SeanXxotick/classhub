@@ -12,4 +12,4 @@ APP_URL = "https://classhub-web.web.app"
 # Every minute: send what is queued.
 # 10:00 UTC daily (6 PM PHT): queue "due tomorrow".
 # 10:05 UTC Sunday (6:05 PM PHT): weekly reminder for students not yet in a group.
-crons = ["* * * * *", "0 10 * * *", "5 10 * * 0"]
+crons = ["* * * * *", "0 10 * * *", "5 10 * * SUN"]

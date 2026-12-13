@@ -408,7 +408,7 @@ export default {
     const work =
       event.cron === '0 10 * * *'
         ? queueDueTomorrow(cfg)
-        : event.cron === '5 10 * * 0'
+        : event.cron === '5 10 * * SUN'
           ? queueGroupReminders(cfg)
           : runOnce(cfg);
     ctx.waitUntil(work.then((summary) => console.log(JSON.stringify(summary)), (e) => console.error(String(e?.message ?? e))));
