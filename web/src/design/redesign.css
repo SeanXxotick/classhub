@@ -3908,3 +3908,85 @@ button.list-row:hover {
     max-width: 100%;
   }
 }
+
+/* ---------------- Members Partner Toggle & Roulette Randomizer ---------------- */
+.members-roulette-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--card-border);
+  background: color-mix(in srgb, var(--surface-variant) 45%, var(--surface));
+}
+.members-roulette-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.roulette-mute-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--muted);
+}
+.roulette-mute-btn:hover {
+  color: var(--on-surface);
+  border-color: var(--accent, var(--primary));
+}
+.roulette-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.56);
+  z-index: 90;
+  pointer-events: auto;
+  animation: rouletteFadeIn 0.16s ease forwards;
+}
+@keyframes rouletteFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.roulette-card-active {
+  position: relative;
+  z-index: 95;
+}
+.members-grid.roulette-spinning .list-row {
+  transition: opacity 0.08s ease, transform 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease;
+}
+.members-grid.roulette-spinning .list-row.roulette-dim {
+  opacity: 0.2;
+  filter: brightness(0.65);
+}
+.members-grid.roulette-spinning .list-row.roulette-active {
+  position: relative;
+  z-index: 2;
+  opacity: 1;
+  background: var(--surface);
+  border-color: var(--accent, var(--primary));
+  box-shadow: 0 0 0 2px var(--accent, var(--primary)), 0 10px 26px rgba(0, 0, 0, 0.36);
+  transform: scale(1.015);
+}
+.roulette-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 12px 6px 4px;
+}
+.roulette-reveal-name {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--on-surface);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+.roulette-reveal-chips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}

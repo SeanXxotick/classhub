@@ -99,6 +99,8 @@ export interface ClassRoom {
   skippedWeeks?: string[];
   /** Optional semester length in school weeks (1-52; 0 or omitted means no limit). */
   totalWeeks?: number;
+  /** Mirrors trusted partner class IDs (up to 4) so partner members can view this class's roster. */
+  partnerIds?: string[];
   /**
    * 0 normally. The Mayor sets it as the first step of deleting the class; from then on the books are closed
    * and it is never cleared. A class left with a value here is finished by the Mayor's app the next time it opens.

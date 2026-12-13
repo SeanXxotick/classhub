@@ -66,6 +66,31 @@ service cloud.firestore {
       return isId(fromClassId) && exists(partnerPath(c, fromClassId));
     }
 
+    // True when the signed-in user belongs to a class that `c` explicitly trusts as a partner (up to 4).
+    function isPartnerMember(c) {
+      let ids = get(classPath(c)).data.get('partnerIds', []);
+      return signedIn() && ids is list && (
+        (ids.size() > 0 && isTrustedPartner(c, ids[0]) && isMember(ids[0]))
+        || (ids.size() > 1 && isTrustedPartner(c, ids[1]) && isMember(ids[1]))
+        || (ids.size() > 2 && isTrustedPartner(c, ids[2]) && isMember(ids[2]))
+        || (ids.size() > 3 && isTrustedPartner(c, ids[3]) && isMember(ids[3]))
+      );
+    }
+
+    // Keeps partnerIds on the class doc in sync with trusted partner docs so partner members can view the roster.
+    function isPartnerIdsSync(c) {
+      let ids = request.resource.data.get('partnerIds', []);
+      return isMember(c)
+        && isOpen(c)
+        && changesOnly(['partnerIds'])
+        && ids is list
+        && ids.size() <= 4
+        && (ids.size() < 1 || isTrustedPartner(c, ids[0]))
+        && (ids.size() < 2 || isTrustedPartner(c, ids[1]))
+        && (ids.size() < 3 || isTrustedPartner(c, ids[2]))
+        && (ids.size() < 4 || isTrustedPartner(c, ids[3]));
+    }
+
     function isMember(c) {
       return signedIn() && exists(memberPath(c, uid()));
     }
@@ -1613,14 +1638,15 @@ service cloud.firestore {
 
       allow update: if isOfficerClassUpdate(classId)
         || isMayorHandover(classId)
-        || isStartingDelete();
+        || isStartingDelete()
+        || isPartnerIdsSync(classId);
 
       // Only the owner, only after starting the delete, and only in the last batch, which also removes the
       // owner's own member entry.
       allow delete: if isOwnerClosing(classId) && !existsAfter(memberPath(classId, uid()));
 
       match /roles/{roleId} {
-        allow read: if isMember(classId);
+        allow read: if isMember(classId) || isPartnerMember(classId);
         allow create: if isNewClassOwner(classId)
           || (can(classId, 'ROLES_MANAGE') && request.resource.data.get('locked', false) != true);
         // Nobody edits the role they hold themselves: otherwise anyone who manages roles could switch on
@@ -1645,8 +1671,8 @@ service cloud.firestore {
 
       match /members/{memberId} {
         // A user may always check their own entry, so the app can tell when they were approved or removed.
-        allow get: if (signedIn() && memberId == uid()) || isMember(classId);
-        allow list: if isMember(classId);
+        allow get: if (signedIn() && memberId == uid()) || isMember(classId) || isPartnerMember(classId);
+        allow list: if isMember(classId) || isPartnerMember(classId);
 
         // Nobody adds themselves: the creator joins as Mayor with the new class, everyone else is approved
         // (or copied by the Mayor right after creating a new semester class).
@@ -1683,7 +1709,7 @@ service cloud.firestore {
       }
 
       match /courses/{courseId} {
-        allow read: if isMember(classId);
+        allow read: if isMember(classId) || isPartnerMember(classId);
         allow write: if can(classId, 'CLASS_SETTINGS');
       }
 

@@ -14,6 +14,7 @@ import * as contentSubs from '../../data/contentSubmissions';
 import { deleteFile } from '../../data/files';
 import { tapHaptic } from '../../data/native';
 import { queueNotice } from '../../data/notify';
+import { syncPartnerIds, usePartnerClasses } from '../../data/partners';
 import * as photoRepo from '../../data/photoRepo';
 import { useClassPresence } from '../../data/presence';
 import {
@@ -209,6 +210,20 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
 
   const avatars = photoRepo.useAvatars(memberIds);
   const rawOnlineUids = useClassPresence(classId, uid, allowed);
+  const partners = usePartnerClasses(db, classId, allowed);
+  const partnerIdList = useMemo(
+    () => (partners.data ?? []).map((p) => p.partnerClassId).filter(Boolean).slice(0, 4),
+    [partners.data],
+  );
+  const roomPartnerKey = [...(room.data?.partnerIds ?? [])].sort().join(',');
+  const wantedPartnerKey = [...partnerIdList].sort().join(',');
+  const partnersLoaded = partners.data !== undefined;
+  const roomLoaded = !!room.data && room.data.deletingAtMillis === 0;
+  useEffect(() => {
+    if (!allowed || !roomLoaded || !partnersLoaded) return;
+    if (roomPartnerKey === wantedPartnerKey) return;
+    void syncPartnerIds(db, classId, partnerIdList);
+  }, [allowed, roomLoaded, partnersLoaded, roomPartnerKey, wantedPartnerKey, classId, partnerIdList]);
   const settingsVer = useSettingsVersion();
 
   const state = useMemo<ClassState>(() => {

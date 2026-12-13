@@ -1,5 +1,5 @@
 import { FileViewerScreen, ScheduleFileViewerScreen, SubmissionFileViewerScreen } from '../contents/FileViewer';
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { ContentItem, JoinRequest, Member, Permission, ScheduleItem } from '../../data/models';
@@ -7,7 +7,10 @@ import { db } from '../../data/firebase';
 import { useAnnouncements, useClaims, useCommentsSince, useMyComments } from '../../data/features';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useGroupings } from '../../data/groupings';
+import { usePartnerClasses, usePartnerRosters, type PartnerMemberEntry } from '../../data/partners';
 import { useMyBallots, usePolls, usePollVotes, useSharedPolls, type Poll } from '../../data/polls';
+import { matchCourseByName } from '../../domain/courseMatch';
+import { buildRouletteSteps, pickRandomIndex, playRouletteReveal, playRouletteTick } from '../../domain/roulette';
 import { isPollOpen } from '../../domain/pollLogic';
 import { useSharedAnnouncements } from '../../data/sharedAnnouncements';
 import { forumUnseen } from '../../domain/forumUnseen';
@@ -22,7 +25,7 @@ import { formatMoney } from '../../domain/money';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { ScheduleView } from '../../domain/scheduleView';
 import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
-import { Avatar, ConfirmDialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
+import { Avatar, ConfirmDialog, Dialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
 import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
 import { ContentFormScreen, ContentsTab, openLink } from '../contents/ContentsUi';
@@ -37,7 +40,7 @@ import { ClassSettingsScreen, CoursesScreen, MemberDetailScreen, permissionLabel
 import { MyCoursesScreen, MySettingsScreen } from './MySettingsScreen';
 import { SetupChecklist, Welcome } from './Onboarding';
 import { useMyClasses } from '../classes/ClassesScreens';
-import { useClassAccents } from '../../data/photoRepo';
+import { useAvatars, useClassAccents } from '../../data/photoRepo';
 
 /** Phone top bar title: the class name that opens a menu to switch class or go to All classes (the sidebar does this on desktop). */
 function PhoneClassTitle({ state, name }: { state: ClassState; name: string }) {
@@ -1520,10 +1523,33 @@ function MembersTab({
   );
 }
 
+type DisplayedMember =
+  | { kind: 'own'; key: string; member: Member }
+  | { kind: 'partner'; key: string; member: Member; partnerEntry: PartnerMemberEntry };
+
 function MembersList({ state, canManage, onOpenMember }: { state: ClassState; canManage: boolean; onOpenMember: (id: string) => void }) {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'ALL' | 'ONLINE' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>('ALL');
   const [courseFilter, setCourseFilter] = useState('*');
+  const [includePartners, setIncludePartners] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
+  const [winner, setWinner] = useState<DisplayedMember | null>(null);
+  const rowRefs = useRef<(HTMLElement | null)[]>([]);
+  const timersRef = useRef<number[]>([]);
+  const spinning = rouletteIdx !== null;
+
+  const partners = usePartnerClasses(db, state.classId, true).data ?? [];
+  const hasPartners = partners.length > 0;
+  const partnersActive = includePartners && hasPartners;
+  const partnerRosters = usePartnerRosters(db, partners, partnersActive);
+
+  const partnerUids = useMemo(
+    () => (partnersActive ? partnerRosters.entries.map((e) => e.member.id) : []),
+    [partnersActive, partnerRosters.entries],
+  );
+  const partnerAvatars = useAvatars(partnerUids);
+
   const canFilterOwes = state.room?.ledgerEnabled !== false && state.seeAll;
   const hasIrregular = canManage && state.members.some((m) => m.irregular);
   const onlineCount = state.onlineUids.size;
@@ -1533,27 +1559,134 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
     [state, canManage],
   );
   const activeCourse = courseFilter !== '*' && filterableCourses.some((c) => c.id === courseFilter) ? courseFilter : '*';
+  const activeCourseObj = activeCourse !== '*' ? filterableCourses.find((c) => c.id === activeCourse) ?? null : null;
   const activeFilter =
-    (filter === 'ONLINE' && !hasOnline) || (filter === 'OWES' && !canFilterOwes) || (filter === 'IRREGULAR' && !hasIrregular)
+    (filter === 'OWES' && !canFilterOwes) || (filter === 'IRREGULAR' && !hasIrregular)
       ? 'ALL'
       : filter;
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = byLastName(state.members).filter((m) => {
-    if (activeCourse !== '*' && m.excludedCourseIds.includes(activeCourse)) return false;
-    if (activeFilter === 'ONLINE' && !state.onlineUids.has(m.id)) return false;
-    if (activeFilter === 'OWES' && canFilterOwes && state.balanceOf(m.id) >= 0) return false;
-    if (activeFilter === 'OFFICERS') {
-      const role = state.roleOf(m);
-      if (!role || (!role.locked && role.permissions.length === 0)) return false;
+
+  const allEntries = useMemo<DisplayedMember[]>(() => {
+    const ownIds = new Set(state.members.map((m) => m.id));
+    const list: DisplayedMember[] = state.members.map((member) => ({ kind: 'own', key: `own:${member.id}`, member }));
+    if (partnersActive) {
+      const seenPartnerUids = new Set<string>();
+      for (const entry of partnerRosters.entries) {
+        if (ownIds.has(entry.member.id) || seenPartnerUids.has(entry.member.id)) continue;
+        seenPartnerUids.add(entry.member.id);
+        list.push({ kind: 'partner', key: `partner:${entry.partner.partnerClassId}:${entry.member.id}`, member: entry.member, partnerEntry: entry });
+      }
     }
-    if (activeFilter === 'IRREGULAR' && !m.irregular) return false;
-    if (words.length === 0) return true;
-    const roleName = state.roleOf(m)?.name ?? '';
-    const hay = `${m.name} ${listName(m)} ${roleName}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
-    return words.every((w) => hay.includes(w));
-  });
+    const order = new Map<string, number>();
+    byLastName(list.map((e) => e.member)).forEach((m, i) => {
+      if (!order.has(m.id)) order.set(m.id, i);
+    });
+    return [...list].sort((a, b) => (order.get(a.member.id) ?? 0) - (order.get(b.member.id) ?? 0));
+  }, [state.members, partnersActive, partnerRosters.entries]);
+
+  const shown = useMemo(() => {
+    return allEntries.filter((entry) => {
+      const m = entry.member;
+      if (entry.kind === 'own') {
+        if (activeCourse !== '*' && m.excludedCourseIds.includes(activeCourse)) return false;
+        if (activeFilter === 'OWES' && canFilterOwes && state.balanceOf(m.id) >= 0) return false;
+        if (activeFilter === 'OFFICERS') {
+          const role = state.roleOf(m);
+          if (!role || (!role.locked && role.permissions.length === 0)) return false;
+        }
+        if (activeFilter === 'IRREGULAR' && !m.irregular) return false;
+        if (words.length === 0) return true;
+        const roleName = state.roleOf(m)?.name ?? '';
+        const hay = `${m.name} ${listName(m)} ${roleName}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      } else {
+        const pe = entry.partnerEntry;
+        if (activeCourseObj) {
+          const matchedId = matchCourseByName(activeCourseObj.name, pe.courses);
+          if (matchedId && m.excludedCourseIds.includes(matchedId)) return false;
+        }
+        if (activeFilter === 'OWES') return false;
+        if (activeFilter === 'OFFICERS' && !pe.isLeader) return false;
+        if (activeFilter === 'IRREGULAR' && !m.irregular) return false;
+        if (words.length === 0) return true;
+        const tagText = pe.isLeader ? `${pe.partner.tag} ${pe.leaderRoleName}` : pe.partner.tag;
+        const hay = `${m.name} ${listName(m)} ${tagText} ${pe.partner.name}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      }
+    });
+  }, [allEntries, activeCourse, activeCourseObj, activeFilter, canFilterOwes, state, words]);
+
+  const clearTimers = () => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => clearTimers();
+  }, []);
+
+  // Cancel spin if the visible list changes mid-spin.
+  const shownKey = shown.map((e) => e.key).join('|');
+  useEffect(() => {
+    clearTimers();
+    setRouletteIdx(null);
+  }, [shownKey]);
+
+  const startRoulette = () => {
+    if (shown.length === 0 || spinning) return;
+    clearTimers();
+    setWinner(null);
+    const chosenIdx = pickRandomIndex(shown.length);
+    const chosenEntry = shown[chosenIdx];
+    const steps = buildRouletteSteps(shown.length, chosenIdx, 2000);
+
+    for (const step of steps) {
+      const id = window.setTimeout(() => {
+        setRouletteIdx(step.index);
+        if (!muted) playRouletteTick(step.progress);
+        const el = rowRefs.current[step.index];
+        if (el) el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      }, step.atMs);
+      timersRef.current.push(id);
+    }
+
+    const revealDelay = (steps[steps.length - 1]?.atMs ?? 0) + 260;
+    const revealId = window.setTimeout(() => {
+      setRouletteIdx(null);
+      setWinner(chosenEntry);
+      if (!muted) playRouletteReveal();
+    }, revealDelay);
+    timersRef.current.push(revealId);
+  };
+
+  const partnerLabel =
+    partners.length === 1 ? `Include ${partners[0].tag || partners[0].name}` : 'Include partner classes';
+  const partnerTagsSummary = partners.map((p) => p.tag || p.name).join(', ');
+  const totalCount = allEntries.length;
+  const isFiltered = words.length > 0 || activeFilter !== 'ALL' || activeCourse !== '*';
+
+  const avatarOf = (entry: DisplayedMember) =>
+    entry.kind === 'own' ? state.avatars.get(entry.member.id) : partnerAvatars.get(entry.member.id);
+
+  const chipOf = (entry: DisplayedMember): { label: string; color: string } => {
+    if (entry.kind === 'partner') {
+      const pe = entry.partnerEntry;
+      const tag = pe.partner.tag || pe.partner.name;
+      return {
+        label: pe.isLeader ? `${tag}: ${pe.leaderRoleName}` : tag,
+        color: pe.partner.accentColor || (pe.isLeader ? '#15803D' : '#6B768A'),
+      };
+    }
+    const role = state.roleOf(entry.member);
+    return {
+      label: role?.name ?? 'No role',
+      color: role?.colorHex ?? '#6B768A',
+    };
+  };
+
   return (
     <div className="stack">
+      {spinning && createPortal(<div className="roulette-scrim" aria-hidden />, document.body)}
       {state.members.length > 0 && (
         <div className="members-toolbar">
           <div className="members-toolbar-controls">
@@ -1578,26 +1711,36 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
             {(
               [
                 ['ALL', 'All'],
-                ...(hasOnline ? ([['ONLINE', `Online (${onlineCount})`]] as const) : []),
                 ...(canFilterOwes ? ([['OWES', 'Owes money']] as const) : []),
                 ['OFFICERS', 'Officers'],
                 ...(hasIrregular ? ([['IRREGULAR', 'Outside block']] as const) : []),
               ] as const
             ).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={activeFilter === id} className={'chip' + (activeFilter === id ? ' selected' : '')} onClick={() => setFilter(id)}>
-                {id === 'ONLINE' && <span className="online-dot" aria-hidden />}
                 {label}
               </button>
             ))}
+            {hasPartners && (
+              <button
+                type="button"
+                aria-pressed={includePartners}
+                className={'chip partner-toggle-chip' + (includePartners ? ' selected' : '')}
+                onClick={() => setIncludePartners((v) => !v)}
+              >
+                {includePartners ? '✓ ' : '+ '}
+                {partnerLabel}
+              </button>
+            )}
           </div>
         </div>
       )}
-      <div className="card flush">
+      <div className={'card flush' + (spinning ? ' roulette-card-active' : '')}>
         <div className="members-card-head small semibold muted">
           <span>
-            {words.length > 0 || activeFilter !== 'ALL' || activeCourse !== '*'
-              ? `${shown.length} of ${state.members.length} member${s(state.members.length)}`
-              : `${state.members.length} member${s(state.members.length)}`}
+            {isFiltered
+              ? `${shown.length} of ${totalCount} member${s(totalCount)}`
+              : `${totalCount} member${s(totalCount)}`}
+            {partnersActive ? ` (incl. ${partnerTagsSummary})` : ''}
           </span>
           {hasOnline && (
             <>
@@ -1608,23 +1751,122 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
               </span>
             </>
           )}
-          {canManage && (
+          {canManage && !partnersActive && (
             <>
               <span aria-hidden>·</span>
               <span>Tap someone to set their role or courses</span>
             </>
           )}
         </div>
+        {partnersActive && partnerRosters.loading && allEntries.length === state.members.length && (
+          <p className="small muted" style={{ padding: '10px 16px', margin: 0 }}>Loading partner class members…</p>
+        )}
         {shown.length === 0 ? (
           <p className="empty" style={{ padding: 20 }}>Nothing matches.</p>
         ) : (
-          <div className="members-grid">
-            {shown.map((member) => (
-              <MemberRow key={member.id} member={member} state={state} isMe={member.id === state.myUid} onClick={() => onOpenMember(member.id)} />
+          <div className={'members-grid' + (spinning ? ' roulette-spinning' : '')}>
+            {shown.map((entry, idx) => (
+              <MemberRow
+                key={entry.key}
+                rowRef={(el) => {
+                  rowRefs.current[idx] = el;
+                }}
+                member={entry.member}
+                state={state}
+                avatarPhoto={avatarOf(entry)}
+                partnerEntry={entry.kind === 'partner' ? entry.partnerEntry : undefined}
+                isMe={entry.member.id === state.myUid}
+                rouletteState={spinning ? (rouletteIdx === idx ? 'active' : 'dim') : 'idle'}
+                onClick={entry.kind === 'own' && !spinning ? () => onOpenMember(entry.member.id) : undefined}
+              />
             ))}
           </div>
         )}
+        {shown.length > 0 && (
+          <div className="members-roulette-foot">
+            <button
+              type="button"
+              className="btn outline small members-roulette-btn"
+              disabled={spinning}
+              onClick={startRoulette}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <polyline points="16 3 21 3 21 8" />
+                <line x1="4" y1="20" x2="21" y2="3" />
+                <polyline points="21 16 21 21 16 21" />
+                <line x1="15" y1="15" x2="21" y2="21" />
+                <line x1="4" y1="4" x2="9" y2="9" />
+              </svg>
+              <span>{spinning ? 'Picking…' : `Pick random member (${shown.length})`}</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn roulette-mute-btn"
+              title={muted ? 'Unmute roulette sound' : 'Mute roulette sound'}
+              aria-label={muted ? 'Unmute roulette sound' : 'Mute roulette sound'}
+              aria-pressed={muted}
+              onClick={() => setMuted((m) => !m)}
+            >
+              {muted ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="23" y1="9" x2="17" y2="15" />
+                  <line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+              )}
+            </button>
+          </div>
+        )}
       </div>
+
+      {winner && (() => {
+        const chip = chipOf(winner);
+        const online = winner.kind === 'own' && state.onlineUids.has(winner.member.id);
+        return (
+          <Dialog
+            title="Random pick"
+            onClose={() => setWinner(null)}
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="btn outline"
+                  onClick={() => {
+                    setWinner(null);
+                    window.setTimeout(() => startRoulette(), 40);
+                  }}
+                >
+                  Pick again
+                </button>
+                <button type="button" className="btn solid" onClick={() => setWinner(null)}>
+                  Done
+                </button>
+              </>
+            }
+          >
+            <div className="roulette-reveal">
+              <span className="avatar-presence-wrap">
+                <Avatar photo={avatarOf(winner)} name={winner.member.name} color={hexColor(chip.color, '#6B768A')} size={76} />
+                {online && <span className="avatar-online-dot" style={{ width: 14, height: 14 }} title="Online now" aria-label="Online now" />}
+              </span>
+              <div className="roulette-reveal-name">{winner.member.name}</div>
+              <div className="roulette-reveal-chips">
+                <RoleChip name={chip.label} color={chip.color} />
+                {winner.member.irregular && <RoleChip name="Outside block" color="#D97706" />}
+              </div>
+              {winner.kind === 'partner' && (
+                <span className="small muted">{winner.partnerEntry.partner.name}</span>
+              )}
+            </div>
+          </Dialog>
+        );
+      })()}
     </div>
   );
 }
@@ -1642,11 +1884,30 @@ const moduleOn = (state: ClassState, p: Permission): boolean => {
   return !module || state.room?.[module] !== false;
 };
 
-function MemberRow({ member, state, isMe, onClick }: { member: Member; state: ClassState; isMe: boolean; onClick?: () => void }) {
-  const role = state.roleOf(member);
+function MemberRow({
+  member,
+  state,
+  avatarPhoto,
+  partnerEntry,
+  isMe,
+  rouletteState = 'idle',
+  rowRef,
+  onClick,
+}: {
+  member: Member;
+  state: ClassState;
+  avatarPhoto?: string;
+  partnerEntry?: PartnerMemberEntry;
+  isMe: boolean;
+  rouletteState?: 'idle' | 'active' | 'dim';
+  rowRef?: (el: HTMLElement | null) => void;
+  onClick?: () => void;
+}) {
+  const isPartner = !!partnerEntry;
+  const role = isPartner ? null : state.roleOf(member);
   const isOfficerRole = !!role && (role.locked || role.permissions.length > 0);
   // Only officers who set courses or charge by course see who skips a course; classmates do not.
-  const showCourses = state.can('MEMBERS_MANAGE') || state.can('RECORDS_MANAGE');
+  const showCourses = !isPartner && (state.can('MEMBERS_MANAGE') || state.can('RECORDS_MANAGE'));
   const skipped = showCourses ? state.courses.filter((c) => member.excludedCourseIds.includes(c.id)).length : 0;
   const takenCount = showCourses ? state.courses.length - skipped : 0;
   const courseNote = !showCourses
@@ -1656,13 +1917,25 @@ function MemberRow({ member, state, isMe, onClick }: { member: Member; state: Cl
       : skipped > 0
         ? `Does not take ${skipped} course${s(skipped)}`
         : null;
-  const balance = state.balanceOf(member.id);
-  const showBalance = state.room?.ledgerEnabled !== false && (state.seeAll || isMe);
-  const online = state.onlineUids.has(member.id);
+  const balance = isPartner ? 0 : state.balanceOf(member.id);
+  const showBalance = !isPartner && state.room?.ledgerEnabled !== false && (state.seeAll || isMe);
+  const online = !isPartner && state.onlineUids.has(member.id);
+  const partnerTag = partnerEntry ? partnerEntry.partner.tag || partnerEntry.partner.name : '';
+  const partnerChipLabel = partnerEntry
+    ? partnerEntry.isLeader
+      ? `${partnerTag}: ${partnerEntry.leaderRoleName}`
+      : partnerTag
+    : '';
+  const partnerColor = partnerEntry?.partner.accentColor || (partnerEntry?.isLeader ? '#15803D' : '#6B768A');
+  const avatarColor = isPartner ? hexColor(partnerColor, '#6B768A') : hexColor(role?.colorHex, '#6B768A');
+  const rowClass =
+    'list-row' +
+    (rouletteState === 'active' ? ' roulette-active' : rouletteState === 'dim' ? ' roulette-dim' : '');
+
   const content = (
     <>
       <span className="avatar-presence-wrap">
-        <Avatar photo={state.avatars.get(member.id)} name={member.name} color={hexColor(role?.colorHex, '#6B768A')} />
+        <Avatar photo={avatarPhoto ?? state.avatars.get(member.id)} name={member.name} color={avatarColor} />
         {online && <span className="avatar-online-dot" title="Online now" aria-label="Online now" />}
       </span>
       <span className="grow ellipsis-box">
@@ -1677,7 +1950,9 @@ function MemberRow({ member, state, isMe, onClick }: { member: Member; state: Cl
           </span>
         )}
       </span>
-      {member.irregular ? (
+      {isPartner ? (
+        <RoleChip name={partnerChipLabel} color={partnerColor} />
+      ) : member.irregular ? (
         <>
           <RoleChip name="Outside block" color="#D97706" />
           {isOfficerRole && role && <RoleChip name={role.name} color={role.colorHex} />}
@@ -1688,11 +1963,13 @@ function MemberRow({ member, state, isMe, onClick }: { member: Member; state: Cl
     </>
   );
   return onClick ? (
-    <button type="button" className="list-row" onClick={onClick}>
+    <button ref={rowRef} type="button" className={rowClass} onClick={onClick}>
       {content}
     </button>
   ) : (
-    <div className="list-row">{content}</div>
+    <div ref={rowRef} className={rowClass}>
+      {content}
+    </div>
   );
 }
 
