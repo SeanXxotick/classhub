@@ -337,13 +337,12 @@ function GroupingCard({
 
   const isSlotOpen = (slot: GroupSlot) => {
     if (slot.id in openSlots) return openSlots[slot.id];
-    const isMine = myGroup?.id === slot.id;
     const leaderUid = effectiveLeaderUid(slot, grouping.hasLeader);
     const hasPendingForMe =
       !!grouping.hasLeader &&
       (slot.joinRequests?.length ?? 0) > 0 &&
       (manage || (!grouping.locked && leaderUid === state.myUid));
-    return isMine || hasPendingForMe;
+    return hasPendingForMe;
   };
   const allOpen = grouping.groups.every(isSlotOpen);
   const toggleSlot = (slot: GroupSlot) =>
