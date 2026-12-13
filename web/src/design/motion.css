@@ -170,59 +170,48 @@
 .fx-create-host.palette-kawaii-pink .fx-create-sparks i { background: #f472b6; }
 
 /* ==========================================================================
-   2. POLL VOTING ANIMATIONS
+   2. POLL VOTING ANIMATIONS (Silky optimistic bar glide + crisp check spring)
    ========================================================================== */
 
-@keyframes poll-opt-bounce {
-  0% { transform: scale(1); }
-  28% { transform: scale(0.982); }
-  62% { transform: scale(1.012); }
-  100% { transform: scale(1); }
+@keyframes poll-check-spring {
+  0% { opacity: 0; transform: scale(0.35) rotate(-14deg); }
+  65% { opacity: 1; transform: scale(1.16) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 
-@keyframes poll-radio-pop {
-  0% { transform: scale(0.55); }
-  55% { transform: scale(1.24); }
-  100% { transform: scale(1); }
+@keyframes poll-radio-ring {
+  0% { opacity: 0.55; transform: scale(0.85); }
+  100% { opacity: 0; transform: scale(2.15); }
 }
 
-@keyframes poll-radio-ripple {
-  0% { opacity: 0.72; transform: scale(0.8); }
-  100% { opacity: 0; transform: scale(2.4); }
-}
-
-@keyframes poll-bar-sweep {
+@keyframes poll-bar-sheen {
   0% { transform: translateX(-100%); opacity: 0; }
-  30% { opacity: 0.65; }
+  25% { opacity: 0.5; }
   100% { transform: translateX(220%); opacity: 0; }
 }
 
-@keyframes poll-pct-bump {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.18); }
-  100% { transform: scale(1); }
-}
-
 .poll-opt {
-  transition: border-color 160ms, transform 140ms var(--ch-ease), box-shadow 180ms;
+  transition: border-color 200ms ease, background-color 200ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .poll-opt:active:not(:disabled) {
-  transform: scale(0.99);
+  transform: scale(0.992);
 }
 
 .poll-opt .poll-bar {
-  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1), background 200ms;
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
   overflow: hidden;
+  will-change: width;
 }
 
-.poll-opt.just-voted {
-  animation: poll-opt-bounce 380ms cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ch-primary) 24%, transparent);
+.poll-opt .poll-radio {
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.poll-opt.just-voted.chosen .poll-radio {
-  animation: poll-radio-pop 340ms cubic-bezier(0.22, 1, 0.36, 1);
+.poll-check-glyph {
+  display: inline-block;
+  line-height: 1;
+  animation: poll-check-spring 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .poll-opt.just-voted.chosen .poll-radio::after {
@@ -230,22 +219,20 @@
   position: absolute;
   inset: -2px;
   border-radius: inherit;
-  border: 2px solid var(--ch-primary);
+  border: 1.5px solid var(--ch-primary);
   pointer-events: none;
-  animation: poll-radio-ripple 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  opacity: 0;
+  animation: poll-radio-ring 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.poll-opt.just-voted .poll-bar::after {
+.poll-opt.just-voted.chosen .poll-bar::after {
   content: '';
   position: absolute;
   inset: 0;
-  width: 55%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
-  animation: poll-bar-sweep 640ms ease-out forwards;
-}
-
-.poll-opt.just-voted .poll-pct {
-  animation: poll-pct-bump 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  width: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  opacity: 0;
+  animation: poll-bar-sheen 520ms ease-out both;
 }
 
 /* Subtle theme accents on voted poll bars */
@@ -545,11 +532,9 @@
   .fx-create-badge,
   .fx-create-shimmer,
   .fx-create-sparks i,
-  .poll-opt.just-voted,
-  .poll-opt.just-voted .poll-radio,
-  .poll-opt.just-voted .poll-radio::after,
-  .poll-opt.just-voted .poll-bar::after,
-  .poll-opt.just-voted .poll-pct,
+  .poll-check-glyph,
+  .poll-opt.just-voted.chosen .poll-radio::after,
+  .poll-opt.just-voted.chosen .poll-bar::after,
   .roulette-row-active,
   .roulette-row-active::after,
   .roulette-halo,

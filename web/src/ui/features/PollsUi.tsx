@@ -227,19 +227,51 @@ function PollCard({
       ),
     [state.members, poll.courseId],
   );
-  // An anonymous poll's votes are private: its counts come from the poll itself, and only your own ballot loads.
-  const tally = useMemo(() => {
-    if (!poll.anonymous) {
-      const local = eligibleMembers.map((m) => m.id);
-      return tallyPoll(poll, votes, pollEligibleUids(local, votes, !!poll.shared));
-    }
-    const counts = poll.options.map((_, i) => Math.max(0, poll.tally?.[String(i)] ?? 0));
-    const totalVotes = counts.reduce((a, b) => a + b, 0);
-    return { counts, totalVotes, totalVoters: Math.max(0, poll.voters ?? 0), votedUids: new Set<string>(), unvotedUids: [] as string[] };
-  }, [poll, votes, eligibleMembers]);
   const myVote = votes.find((v) => v.uid === state.myUid);
   const serverChoices = myVote?.choices ?? [];
+  const serverKey = [...serverChoices].sort((a, b) => a - b).join(',');
+  const optimisticKey = optimistic ? [...optimistic].sort((a, b) => a - b).join(',') : null;
   const myChoices = optimistic ?? serverChoices;
+
+  // Clear optimistic overlay seamlessly once the live snapshot catches up (prevents 1-frame flicker).
+  useEffect(() => {
+    if (optimisticKey !== null && !inFlight.current && queued.current === null && optimisticKey === serverKey) {
+      setOptimistic(null);
+    }
+  }, [optimisticKey, serverKey]);
+
+  // An anonymous poll's votes are private: its counts come from the poll itself, and only your own ballot loads.
+  const tally = useMemo(() => {
+    const base = !poll.anonymous
+      ? tallyPoll(
+          poll,
+          votes,
+          pollEligibleUids(
+            eligibleMembers.map((m) => m.id),
+            votes,
+            !!poll.shared,
+          ),
+        )
+      : (() => {
+          const counts = poll.options.map((_, i) => Math.max(0, poll.tally?.[String(i)] ?? 0));
+          const totalVotes = counts.reduce((a, b) => a + b, 0);
+          return {
+            counts,
+            totalVotes,
+            totalVoters: Math.max(0, poll.voters ?? 0),
+            votedUids: new Set<string>(),
+            unvotedUids: [] as string[],
+          };
+        })();
+    if (optimistic === null) return base;
+    const counts = base.counts.map((c, i) =>
+      Math.max(0, c + Number(optimistic.includes(i)) - Number(serverChoices.includes(i))),
+    );
+    const totalVotes = counts.reduce((a, b) => a + b, 0);
+    const voterDelta = Number(optimistic.length > 0) - Number(serverChoices.length > 0);
+    const totalVoters = Math.max(0, base.totalVoters + voterDelta);
+    return { ...base, counts, totalVotes, totalVoters };
+  }, [poll, votes, eligibleMembers, optimistic, serverChoices]);
   const authorName =
     state.members.find((m) => m.id === poll.createdByUid)?.name ??
     (poll.shared && poll.hostClassId ? `${poll.linkedClasses?.[poll.hostClassId]?.name ?? 'Partner class'} officer` : 'An officer');
@@ -277,7 +309,14 @@ function PollCard({
           }
         : undefined;
       await castPollVote(db, state.classId, poll, state.myUid, target, voterMeta);
-      if (queued.current === null) setOptimistic(null);
+      // Wait briefly for the live snapshot to match before clearing optimistic state.
+      if (queued.current === null) {
+        if (flushTimer.current !== null) window.clearTimeout(flushTimer.current);
+        flushTimer.current = window.setTimeout(() => {
+          flushTimer.current = null;
+          if (!inFlight.current && queued.current === null) setOptimistic(null);
+        }, 900);
+      }
     } catch (e) {
       queued.current = null;
       setOptimistic(null);
@@ -380,7 +419,9 @@ function PollCard({
                   onClick={() => pick(idx)}
                 >
                   <span className="poll-bar" style={{ width: `${pct}%` }} aria-hidden />
-                  <span className="poll-radio" aria-hidden>{chosen ? '✓' : ''}</span>
+                  <span className="poll-radio" aria-hidden>
+                    {chosen && <span className="poll-check-glyph">✓</span>}
+                  </span>
                   <span className="poll-label">{label}</span>
                   <span className="poll-pct">{`${pct}% (${count})`}</span>
                 </button>
