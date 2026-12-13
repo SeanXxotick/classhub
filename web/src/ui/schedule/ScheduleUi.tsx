@@ -61,7 +61,8 @@ function courseDotsByDay(items: ScheduleItem[], doneIds: Set<string>, courses: {
   const byDay = new Map<DayKey, string[]>();
   for (const it of items) {
     if (!ScheduleLogic.isOpen(it, doneIds)) continue;
-    const color = courses.find((c) => c.id === it.courseId)?.color || NEUTRAL_ICON;
+    const matched = courses.find((c) => c.id === it.courseId);
+    const color = matched ? matched.color || 'var(--accent)' : NEUTRAL_ICON;
     const list = byDay.get(dayOf(it.dueMillis)) ?? [];
     if (!list.includes(color)) list.push(color);
     byDay.set(dayOf(it.dueMillis), list);
@@ -138,7 +139,7 @@ export function ScheduleRow({
           {item.title}
         </span>
         <span className="sub ellipsis">
-          <CourseDot color={courseDoc?.color} />
+          <CourseDot color={courseDoc ? courseDoc.color || 'var(--accent)' : undefined} />
           {subtitle}
         </span>
         {files.length > 0 && (
@@ -176,7 +177,7 @@ function DayDots({ colors }: { colors: string[] }) {
   return (
     <span className="dots" aria-hidden>
       {colors.slice(0, MAX_DOTS).map((color, i) => (
-        <i key={i} style={{ background: hexColor(color) }} />
+        <i key={i} style={{ background: color.startsWith('var(') ? color : hexColor(color) }} />
       ))}
       {colors.length > MAX_DOTS && <b>+</b>}
     </span>

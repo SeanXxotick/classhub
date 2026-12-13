@@ -654,7 +654,7 @@ function HomeTab({
       return {
         title,
         sub: `${dateLabel} · Charge (${entry.count} student${s(entry.count)})`,
-        courseColor: course?.color,
+        courseColor: course ? course.color || 'var(--accent)' : undefined,
         amount,
         voided,
         avatar: solo
@@ -689,7 +689,7 @@ function HomeTab({
     return {
       title,
       sub: `${dateLabel} · ${voided ? 'Voided' : kind}`,
-      courseColor: course?.color,
+      courseColor: course ? course.color || 'var(--accent)' : undefined,
       amount,
       voided,
       avatar: hasStudent
@@ -835,7 +835,7 @@ function HomeTab({
                             (overdue && !done && !cancelled ? ' is-overdue' : '') +
                             (dueToday ? ' is-today' : '')
                           }
-                          style={courseDoc?.color ? ({ '--row-course': courseDoc.color } as CSSProperties) : undefined}
+                          style={courseDoc ? ({ '--row-course': courseDoc.color || 'var(--accent)' } as CSSProperties) : undefined}
                           role="button"
                           tabIndex={0}
                           onClick={() => setOpenedScheduleId(item.id)}
@@ -889,8 +889,8 @@ function HomeTab({
                               ) : null}
                             </div>
                             <div className="home-work-sub">
-                              {courseDoc?.color && (
-                                <span className="home-course-sq" style={{ background: courseDoc.color }} aria-hidden />
+                              {courseDoc && (
+                                <span className="home-course-sq" style={{ background: courseDoc.color || 'var(--accent)' }} aria-hidden />
                               )}
                               <span>
                                 {[courseDoc?.name, kindLabel(item.kind)].filter(Boolean).join(' · ')}
@@ -970,7 +970,7 @@ function HomeTab({
                           <span className="home-news-meta">
                             {postCourse && (
                               <>
-                                <span className="home-course-sq" style={{ background: postCourse.color || 'var(--muted)', marginTop: 0 }} aria-hidden />
+                                <span className="home-course-sq" style={{ background: postCourse.color || 'var(--accent)', marginTop: 0 }} aria-hidden />
                                 <span>{postCourse.name}</span>
                                 <span>·</span>
                               </>
@@ -1000,7 +1000,7 @@ function HomeTab({
                           <span className="home-news-meta">
                             {pollCourse && (
                               <>
-                                <span className="home-course-sq" style={{ background: pollCourse.color || 'var(--muted)', marginTop: 0 }} aria-hidden />
+                                <span className="home-course-sq" style={{ background: pollCourse.color || 'var(--accent)', marginTop: 0 }} aria-hidden />
                                 <span>{pollCourse.name}</span>
                                 <span>·</span>
                               </>

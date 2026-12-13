@@ -250,7 +250,10 @@ function ContentRow({
       <span className="grow ellipsis-box">
         <span className="title clamp-2">{item.title}</span>
         <span className="sub ellipsis">
-          {showCourse && <CourseDot color={state.courses.find((c) => c.id === item.courseId)?.color} />}
+          {showCourse && (() => {
+            const c = state.courses.find((x) => x.id === item.courseId);
+            return c ? <CourseDot color={c.color || 'var(--accent)'} /> : null;
+          })()}
           {subtitle}
         </span>
       </span>
@@ -447,7 +450,7 @@ export function ContentsTab({ state, onAdd, onEdit, onNotice }: { state: ClassSt
       {fresh.length > 0 && section(NEW_KEY, 'New this week', fresh, true)}
 
       {groupByCourse ? (
-        <div className="contents-grid">{groups.map(([course, items]) => section(course?.id ?? 'general', course?.name ?? 'General', items, false, course?.color))}</div>
+        <div className="contents-grid">{groups.map(([course, items]) => section(course?.id ?? 'general', course?.name ?? 'General', items, false, course ? course.color || 'var(--accent)' : undefined))}</div>
       ) : (
         groups.map(([, items]) => section('all', 'All items', items, true))
       )}

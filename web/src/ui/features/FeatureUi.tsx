@@ -3556,7 +3556,7 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
                       </span>
                       <span className="grow">
                         <span className="att-meeting-title">
-                          <span className="semibold">{clockText(m.startMinutes)}</span> <CourseDot color={courseColor(m.courseId)} />
+                          <span className="semibold">{clockText(m.startMinutes)}</span> <CourseDot color={m.courseId ? courseColor(m.courseId) || 'var(--accent)' : undefined} />
                           {courseName(m.courseId)}
                         </span>
                         {off ? (
