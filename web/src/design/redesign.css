@@ -1278,9 +1278,9 @@ button.list-row:hover {
   background: color-mix(in srgb, var(--ch-success) 6%, var(--surface));
 }
 .home-balance-card.owes {
-  border-color: color-mix(in srgb, var(--ch-danger) 30%, var(--card-border));
-  border-top: 3px solid var(--ch-danger);
-  background: color-mix(in srgb, var(--ch-danger) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--ch-danger) 16%, var(--card-border));
+  border-top: 3px solid color-mix(in srgb, var(--ch-danger) 82%, var(--surface));
+  background: color-mix(in srgb, var(--ch-danger) 4%, var(--surface));
 }
 .home-balance-zone {
   padding: 16px 18px;
@@ -3692,6 +3692,7 @@ button.list-row:hover {
 
 /* ---------------- Home Assessment Countdown & Coverage Picker ---------------- */
 .home-countdown-card {
+  --cd-fg: var(--cd-color, var(--accent));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3702,9 +3703,17 @@ button.list-row:hover {
   background: var(--surface);
 }
 .home-countdown-card.urgent {
-  border-color: color-mix(in srgb, var(--cd-color, var(--accent)) 36%, var(--card-border));
+  border-color: color-mix(in srgb, var(--cd-color, var(--accent)) 28%, var(--card-border));
   border-left-color: var(--cd-color, var(--accent));
   background: color-mix(in srgb, var(--cd-color, var(--accent)) 5%, var(--surface));
+}
+:root[data-theme='dark'] .home-countdown-card {
+  --cd-fg: color-mix(in srgb, var(--cd-color, var(--accent)) 58%, #ffffff);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .home-countdown-card {
+    --cd-fg: color-mix(in srgb, var(--cd-color, var(--accent)) 58%, #ffffff);
+  }
 }
 .home-countdown-top {
   display: flex;
@@ -3730,8 +3739,8 @@ button.list-row:hover {
   min-width: 66px;
   padding: 8px 10px;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--cd-color, var(--accent)) 13%, var(--surface-variant));
-  color: var(--cd-color, var(--accent));
+  background: color-mix(in srgb, var(--cd-color, var(--accent)) 15%, var(--surface-variant));
+  color: var(--cd-fg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3778,7 +3787,7 @@ button.list-row:hover {
 }
 .home-countdown-kind {
   font-weight: 700;
-  color: var(--cd-color, var(--accent));
+  color: var(--cd-fg);
   text-transform: uppercase;
   font-size: 11px;
   letter-spacing: 0.04em;
