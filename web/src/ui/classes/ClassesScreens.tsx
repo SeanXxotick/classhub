@@ -86,7 +86,7 @@ export function ClassesScreen({ user }: { user: AppUser }) {
           </div>
         ) : (
           <div className="stack">
-            <Link to="/account" className="card classes-profile-bar link-reset">
+            <Link to="/account" className="card classes-profile-bar link-reset phone-only">
               <Avatar photo={avatar} name={user.displayName} color="#0F766E" size={44} />
               <span className="grow ellipsis-box">
                 <span className="semibold ellipsis classes-profile-name">{user.displayName}</span>
