@@ -356,6 +356,18 @@ h3,
   --ch-border: rgba(243, 237, 228, 0.11);
   --ch-border-strong: rgba(243, 237, 228, 0.2);
   --ch-card-border: rgba(243, 237, 228, 0.09);
+  --ch-success: #8eb093;
+  --ch-income: #8eb093;
+  --income: #8eb093;
+  --ch-danger: #e07a5f;
+  --ch-charge: #e07a5f;
+  --error: #e07a5f;
+  --ch-warning: #e0b26a;
+  --ch-payout: #e0b26a;
+  --pending: #e0b26a;
+  --expense: #d97757;
+  --ch-info: #8ba8c7;
+  --ch-withdrawal: #8ba8c7;
   --ch-font-display: 'JetBrains Mono', ui-monospace, Consolas, monospace;
 }
 :root[data-palette='claude-code'] .home-hero {
@@ -414,6 +426,18 @@ h3,
   --ch-border: rgba(204, 55, 116, 0.15);
   --ch-border-strong: rgba(204, 55, 116, 0.26);
   --ch-card-border: rgba(204, 55, 116, 0.14);
+  --ch-success: #7e3af2;
+  --ch-income: #7e3af2;
+  --income: #7e3af2;
+  --ch-danger: #e11d48;
+  --ch-charge: #e11d48;
+  --error: #e11d48;
+  --ch-warning: #c2591a;
+  --ch-payout: #c2591a;
+  --pending: #c2591a;
+  --expense: #d94682;
+  --ch-info: #9333ea;
+  --ch-withdrawal: #9333ea;
   --ch-font: 'Nunito', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --ch-font-display: 'Nunito', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --radius: 20px;
@@ -487,6 +511,18 @@ h3,
   --ch-border: rgba(34, 48, 35, 0.11);
   --ch-border-strong: rgba(34, 48, 35, 0.2);
   --ch-card-border: rgba(63, 112, 54, 0.13);
+  --ch-success: #3f7036;
+  --ch-income: #3f7036;
+  --income: #3f7036;
+  --ch-danger: #a83b2c;
+  --ch-charge: #a83b2c;
+  --error: #a83b2c;
+  --ch-warning: #9a6318;
+  --ch-payout: #9a6318;
+  --pending: #9a6318;
+  --expense: #b2562d;
+  --ch-info: #2f6f7e;
+  --ch-withdrawal: #2f6f7e;
   --ch-font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --ch-font-display: 'Lora', Georgia, 'Times New Roman', serif;
 }
@@ -533,6 +569,17 @@ h3,
   --ch-border: rgba(242, 243, 245, 0.1);
   --ch-border-strong: rgba(242, 243, 245, 0.18);
   --ch-card-border: rgba(242, 243, 245, 0.08);
+  --ch-success: #7983f5;
+  --ch-income: #7983f5;
+  --income: #7983f5;
+  --ch-danger: #f25f61;
+  --ch-charge: #f25f61;
+  --error: #f25f61;
+  --ch-warning: #fee75c;
+  --ch-payout: #fee75c;
+  --pending: #fee75c;
+  --ch-info: #57c9e8;
+  --ch-withdrawal: #57c9e8;
   --ch-font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --ch-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
@@ -614,6 +661,19 @@ h3,
   --ch-border: rgba(255, 126, 219, 0.16);
   --ch-border-strong: rgba(255, 126, 219, 0.28);
   --ch-card-border: rgba(255, 126, 219, 0.14);
+  --ch-success: #36f9f6;
+  --ch-income: #36f9f6;
+  --income: #36f9f6;
+  --ch-danger: #fe4450;
+  --ch-charge: #fe4450;
+  --error: #fe4450;
+  --ch-warning: #fede5d;
+  --ch-payout: #fede5d;
+  --pending: #fede5d;
+  --expense: #ff7edb;
+  --ch-info: #ff7edb;
+  --ch-withdrawal: #ff7edb;
+  --gold: #fede5d;
   --ch-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
 }
 :root[data-palette='synthwave'] .home-hero {
@@ -749,6 +809,19 @@ h3,
   --ch-border: rgba(237, 230, 232, 0.12);
   --ch-border-strong: rgba(185, 28, 60, 0.36);
   --ch-card-border: rgba(185, 28, 60, 0.24);
+  --ch-success: #c9b8d9;
+  --ch-income: #c9b8d9;
+  --income: #c9b8d9;
+  --ch-danger: #f43f5e;
+  --ch-charge: #f43f5e;
+  --error: #f43f5e;
+  --ch-warning: #d4a359;
+  --ch-payout: #d4a359;
+  --pending: #d4a359;
+  --expense: #e11d48;
+  --ch-info: #a78bfa;
+  --ch-withdrawal: #a78bfa;
+  --gold: #d4a359;
   --ch-font-display: 'Cinzel', 'Lora', Georgia, 'Times New Roman', serif;
   --radius: 10px;
   --ch-radius-lg: 10px;
@@ -824,6 +897,15 @@ h3,
   --ch-border: #ff00cc;
   --ch-border-strong: #0000ff;
   --ch-card-border: #ff00cc;
+  --ch-success: #0000ff;
+  --ch-income: #0000ff;
+  --income: #0000ff;
+  --ch-danger: #d40000;
+  --ch-charge: #d40000;
+  --error: #d40000;
+  --ch-warning: #c80064;
+  --ch-payout: #c80064;
+  --pending: #c80064;
   --ch-font: 'Comic Sans MS', 'Papyrus', 'Chalkboard SE', 'Brush Script MT', cursive;
   --ch-font-display: 'Papyrus', 'Comic Sans MS', 'Brush Script MT', fantasy;
   --radius: 26px 4px 22px 6px;
@@ -1197,6 +1279,7 @@ h3,
 }
 
 .theme-sprite-btn {
+  position: relative;
   pointer-events: auto;
   border: 0 !important;
   background: transparent !important;
@@ -1578,8 +1661,8 @@ h3,
 }
 
 @keyframes sprite-sw-ring-expand {
-  0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.45); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.35); }
+  0% { opacity: 0.9; transform: scale(0.45); }
+  100% { opacity: 0; transform: scale(2.25); }
 }
 
 @keyframes sprite-sw-scan-sweep {
@@ -1596,6 +1679,8 @@ h3,
   opacity: 1;
 }
 .sprite-synthwave .theme-sprite-body {
+  position: relative;
+  z-index: 1;
   animation: sprite-sun-pulse 3.6s ease-in-out infinite;
 }
 .sprite-synthwave .theme-sprite-body.overdrive {
@@ -1604,20 +1689,22 @@ h3,
 }
 .sprite-sw-rings {
   position: absolute;
-  right: 34px;
-  bottom: 34px;
+  inset: 0;
+  display: grid;
+  place-items: center;
   pointer-events: none;
+  z-index: 0;
 }
 .sprite-sw-ring {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 56px;
-  height: 56px;
+  grid-area: 1 / 1;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   border: 2px solid #36f9f6;
   box-shadow: 0 0 12px rgba(54, 249, 246, 0.65);
-  animation: sprite-sw-ring-expand 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  opacity: 0;
+  transform: scale(0.45);
+  animation: sprite-sw-ring-expand 860ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .sprite-sw-ring.r2 {
   border-color: #ff7edb;

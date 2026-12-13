@@ -432,13 +432,13 @@ function SynthwaveSunSprite() {
 
   return (
     <div className="theme-sprite-anchor sprite-synthwave">
-      {pulsing && (
-        <span key={pulseKey} className="sprite-sw-rings" aria-hidden>
-          <i className="sprite-sw-ring r1" />
-          <i className="sprite-sw-ring r2" />
-        </span>
-      )}
       <button type="button" className="theme-sprite-btn" aria-label="Pulse synthwave sun" title="Tap for overdrive" onClick={onTap}>
+        {pulsing && (
+          <span key={pulseKey} className="sprite-sw-rings" aria-hidden>
+            <i className="sprite-sw-ring r1" />
+            <i className="sprite-sw-ring r2" />
+          </span>
+        )}
         <span key={pulseKey} className={'theme-sprite-body' + (pulsing ? ' overdrive' : '')}>
           <svg className="theme-sprite-svg" viewBox="0 0 64 64" fill="none" aria-hidden>
             <defs>
