@@ -2471,13 +2471,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
         : gridWeekMonday === addDaysKey(currentMonday, -7)
           ? 'Last week'
           : '';
-  const gridWeekSub = [
-    gridWeekRel,
-    gridWeek.oneTimeCount > 0 ? `${gridWeek.oneTimeCount} one-time` : '',
-    gridWeek.cancelledCount > 0 ? `${gridWeek.cancelledCount} cancelled` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const gridWeekSub = gridWeekRel;
   const pickedWeek = useMemo(
     () => buildThisWeekSchedule(pngWeekMonday, meetings, marks, state.room?.skippedWeeks),
     [pngWeekMonday, meetings, marks, state.room?.skippedWeeks],
