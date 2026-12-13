@@ -16,13 +16,38 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Lora:wght@600;700&family=Nunito:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
     <script>
-      // Apply the saved theme before the first paint, so dark mode never flashes white.
+      // Apply the saved theme before the first paint, so custom themes never flash white or default dark.
       try {
+        var M = {
+          LIGHT: ['light', 'basic-light', '#0F766E'],
+          DARK: ['dark', 'basic-dark', '#090b0f'],
+          PAPER: ['light', 'paper', '#f4efe6'],
+          CHATGPT: ['dark', 'chatgpt', '#212121'],
+          MIDNIGHT_OLED: ['dark', 'midnight-oled', '#000000'],
+          CATPPUCCIN_LATTE: ['light', 'catppuccin-latte', '#eff1f5'],
+          SOLARIZED_LIGHT: ['light', 'solarized-light', '#fdf6e3'],
+          TOKYO_NIGHT: ['dark', 'tokyo-night', '#16161e'],
+          NORD: ['dark', 'nord', '#242933'],
+          CATPPUCCIN_MOCHA: ['dark', 'catppuccin-mocha', '#181825'],
+          DRACULA: ['dark', 'dracula', '#1e1f29'],
+          GRUVBOX_DARK: ['dark', 'gruvbox-dark', '#1d2021'],
+          SOLARIZED_DARK: ['dark', 'solarized-dark', '#00212b'],
+          CLAUDE_CODE: ['dark', 'claude-code', '#1a1816'],
+          KAWAII_PINK: ['light', 'kawaii-pink', '#fff1f6'],
+          MATCHA_GHIBLI: ['light', 'matcha-ghibli', '#f2f5eb'],
+          DISCORD: ['dark', 'discord', '#1e1f22'],
+          SPOTIFY: ['dark', 'spotify', '#121212'],
+          SYNTHWAVE: ['dark', 'synthwave', '#181128'],
+          MINECRAFT: ['dark', 'minecraft', '#181b17'],
+        };
         var t = localStorage.getItem('classhub.theme');
-        var dark = t === 'DARK' || (t !== 'LIGHT' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var v = (t && M[t]) || (matchMedia('(prefers-color-scheme: dark)').matches ? M.DARK : M.LIGHT);
+        document.documentElement.dataset.theme = v[0];
+        document.documentElement.dataset.palette = v[1];
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', v[2]);
       } catch (e) {}
     </script>
   </head>

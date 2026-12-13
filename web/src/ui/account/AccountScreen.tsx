@@ -1,6 +1,6 @@
 import { db } from '../../data/firebase';
 import { NOTICE_KINDS, mutedKinds, pushState, setMutedKinds, turnOffPush, turnOnPush, type NoticeKind, type PushState } from '../../data/notify';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as authRepo from '../../data/authRepo';
 import { friendlyMessage } from '../../data/errors';
@@ -11,7 +11,8 @@ import { NameRules, personName, type PersonName } from '../../domain/nameRules';
 import { Card, Icon as DesignIcon, ListRow, Switch, TypeIcon } from '../../design';
 import { Avatar, Dialog, Field, PasswordInput, Spinner, TopBar, useBack, useNotice, usePhotoPicker } from '../common';
 import { replayWelcome } from '../classroom/Onboarding';
-import { setThemeMode, themeMode, useSettingsVersion, type ThemeMode } from '../settings';
+import { activeTheme, setThemeMode, systemPrefersDark, themeMode, useSettingsVersion, type ThemeMode } from '../settings';
+import { THEMES, THEME_GROUPS, type ThemeSpec } from '../../domain/themes';
 
 /** Where the Android app is downloaded from (the same page the Android update prompt opens). */
 export const ANDROID_DOWNLOAD_URL = 'https://classhub-975eb.web.app/download';
@@ -83,12 +84,6 @@ export function AccountScreen({ user }: { user: AppUser }) {
     }
   }
 
-  const themes: [ThemeMode, string][] = [
-    ['SYSTEM', 'Device setting'],
-    ['LIGHT', 'Light'],
-    ['DARK', 'Dark'],
-  ];
-
   return (
     <>
       <TopBar title="Account" back={back} />
@@ -120,19 +115,7 @@ export function AccountScreen({ user }: { user: AppUser }) {
 
           <NameCard key={`${user.displayName}|${user.firstName}|${user.middleInitial}|${user.lastName}`} user={user} busy={busy} onSave={(name) => run('Name saved. It now shows in all your classes.', () => authRepo.updateName(name))} />
 
-          <div className="card stack" style={{ gap: 10 }}>
-            <div>
-              <div className="bold">Appearance</div>
-              <div className="small muted">Choose how ClassHub looks on this device.</div>
-            </div>
-            <div className="chips" role="radiogroup" aria-label="Appearance">
-              {themes.map(([mode, label]) => (
-                <button key={mode} type="button" role="radio" aria-checked={themeMode() === mode} className={'chip' + (themeMode() === mode ? ' selected' : '')} onClick={() => setThemeMode(mode)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <AppearanceCard notice={notice} />
 
           <NotificationsCard uid={user.uid} notice={notice} />
 
@@ -516,5 +499,162 @@ function NotificationsCard({ uid, notice }: { uid: string; notice: (message: str
         </>
       )}
     </Card>
+  );
+}
+
+function ThemeSwatch({ swatches, system }: { swatches?: readonly [string, string, string, string]; system?: boolean }) {
+  if (system || !swatches) {
+    return (
+      <span className="theme-swatch-badge system" aria-hidden>
+        <i style={{ background: '#f5f6f8' }} />
+        <i style={{ background: '#11141b' }} />
+      </span>
+    );
+  }
+  return (
+    <span className="theme-swatch-badge" aria-hidden>
+      <i style={{ background: swatches[0] }} />
+      <i style={{ background: swatches[1] }} />
+      <i style={{ background: swatches[2] }} />
+      <i style={{ background: swatches[3] }} />
+    </span>
+  );
+}
+
+/** Dropdown theme picker with grouped Classic, Editor, and Pop & signature palettes. */
+function AppearanceCard({ notice }: { notice: (m: string) => void }) {
+  useSettingsVersion();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  const mode = themeMode();
+  const current = activeTheme();
+  const osLabel = systemPrefersDark() ? 'Basic Dark' : 'Basic Light';
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  function pick(next: ThemeMode, spec?: ThemeSpec) {
+    setThemeMode(next);
+    setOpen(false);
+    if (spec?.overridesClassColor) {
+      notice(`${spec.name} enabled. This theme overrides custom class colors on this device.`);
+    }
+  }
+
+  return (
+    <div className="card stack" style={{ gap: 10 }}>
+      <div>
+        <div className="bold">Appearance</div>
+        <div className="small muted">Choose how ClassHub looks on this device.</div>
+      </div>
+
+      <div className="theme-picker" ref={wrapRef}>
+        <button
+          type="button"
+          className={'theme-trigger' + (open ? ' open' : '')}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label="Theme"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <ThemeSwatch swatches={mode === 'SYSTEM' ? undefined : current.swatches} system={mode === 'SYSTEM'} />
+          <span className="theme-trigger-copy">
+            <span className="theme-trigger-title">
+              <span>{mode === 'SYSTEM' ? 'Device setting' : current.name}</span>
+              <span className="theme-pill subtle">
+                {mode === 'SYSTEM' ? osLabel : current.dark ? 'Dark' : 'Light'}
+              </span>
+              {mode !== 'SYSTEM' && current.flair && <span className="theme-pill">{current.flair}</span>}
+            </span>
+            <span className="theme-trigger-sub">
+              {mode === 'SYSTEM' ? `Follows your device preference (${osLabel})` : current.tagline}
+            </span>
+          </span>
+          <DesignIcon name="chevDown" size={16} className={'theme-trigger-chev' + (open ? ' open' : '')} />
+        </button>
+
+        {open && (
+          <div className="theme-menu" role="listbox" aria-label="Color themes">
+            <button
+              type="button"
+              role="option"
+              aria-selected={mode === 'SYSTEM'}
+              className={'theme-option' + (mode === 'SYSTEM' ? ' selected' : '')}
+              onClick={() => pick('SYSTEM')}
+            >
+              <ThemeSwatch system />
+              <span className="theme-option-copy">
+                <span className="theme-option-name">
+                  <span>Device setting</span>
+                  <span className="theme-pill subtle">{osLabel}</span>
+                </span>
+                <span className="theme-option-tag">Automatically matches your device light or dark mode</span>
+              </span>
+              {mode === 'SYSTEM' && <DesignIcon name="check" size={16} className="theme-option-check" />}
+            </button>
+
+            {THEME_GROUPS.map((group) => {
+              const items = THEMES.filter((t) => t.group === group.id);
+              return (
+                <div key={group.id}>
+                  <div className="theme-menu-sep" role="separator" />
+                  <div className="theme-group-head">
+                    <span>{group.label}</span>
+                    {group.note && <span className="theme-group-note">{group.note}</span>}
+                  </div>
+                  {items.map((t) => {
+                    const selected = mode === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        className={'theme-option' + (selected ? ' selected' : '')}
+                        onClick={() => pick(t.id, t)}
+                      >
+                        <ThemeSwatch swatches={t.swatches} />
+                        <span className="theme-option-copy">
+                          <span className="theme-option-name">
+                            <span>{t.name}</span>
+                            <span className="theme-pill subtle">{t.dark ? 'Dark' : 'Light'}</span>
+                            {t.flair && <span className="theme-pill">{t.flair}</span>}
+                          </span>
+                          <span className="theme-option-tag">{t.tagline}</span>
+                        </span>
+                        {selected && <DesignIcon name="check" size={16} className="theme-option-check" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {mode !== 'SYSTEM' && current.overridesClassColor && (
+        <div className="theme-override-note" role="note">
+          <DesignIcon name="info" size={16} />
+          <span>
+            <b>{current.name}</b> overrides custom class colors inside your classes so the palette stays cohesive. Outside classes, ClassHub keeps its signature green.
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

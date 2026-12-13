@@ -26,7 +26,7 @@ import {
   usePhotoPicker,
 } from '../common';
 import { balanceText, EntryRow } from '../ledger/LedgerUi';
-import { myAccent, setPinned } from '../settings';
+import { activeTheme, myAccent, setPinned, useSettingsVersion } from '../settings';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
 import { updateLockedRole } from '../../data/membership';
@@ -711,6 +711,7 @@ export function ClassSettingsScreen() {
 
 function ClassSettingsContent({ room }: { room: ClassRoom }) {
   const { state, actions } = useClass();
+  useSettingsVersion();
   const [name, setName] = useState(room.name);
   const [description, setDescription] = useState(room.description);
   const [accent, setAccent] = useState(room.accentColor);
@@ -775,6 +776,11 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
         <span className="small semibold muted">Accent color</span>
         <ColorPicker label="Accent color" choices={ACCENT_CHOICES} selected={accent} onSelect={setAccent} custom />
         {myAccent(state.classId) && <span className="small muted">You use your own color on this device, set in My settings.</span>}
+        {activeTheme().overridesClassColor && (
+          <span className="small muted">
+            Your active theme ({activeTheme().name}) overrides class colors on this device; classmates on standard themes will see the color you save here.
+          </span>
+        )}
       </div>
 
       <div className="card flush">

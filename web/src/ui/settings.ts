@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { syncSystemBars } from '../data/native';
+import { parseThemeMode, resolveClassAccent, resolveTheme, type ThemeMode, type ThemeSpec } from '../domain/themes';
 
 /*
  * Settings kept in this browser only, like the Android app's per-phone AppSettings: the theme,
@@ -7,7 +8,7 @@ import { syncSystemBars } from '../data/native';
  * every read and write is guarded and the defaults still work.
  */
 
-export type ThemeMode = 'SYSTEM' | 'LIGHT' | 'DARK';
+export type { ThemeMode };
 
 const KEY_THEME = 'classhub.theme';
 const KEY_PINNED = 'classhub.pinned';
@@ -51,8 +52,7 @@ export function useSettingsVersion(): number {
 }
 
 export function themeMode(): ThemeMode {
-  const t = get(KEY_THEME);
-  return t === 'LIGHT' || t === 'DARK' ? t : 'SYSTEM';
+  return parseThemeMode(get(KEY_THEME));
 }
 
 export function setThemeMode(mode: ThemeMode) {
@@ -62,17 +62,37 @@ export function setThemeMode(mode: ThemeMode) {
 
 const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 
-/** Puts the chosen light or dark theme on the page. */
-export function applyTheme() {
-  const mode = themeMode();
-  const dark = mode === 'DARK' || (mode === 'SYSTEM' && !!darkQuery?.matches);
-  // Always set explicitly: tokens.css only ignores the OS dark preference when data-theme is "light".
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#090b0f' : '#0F766E');
-  syncSystemBars(dark);
+export function systemPrefersDark(): boolean {
+  return !!darkQuery?.matches;
 }
 
-darkQuery?.addEventListener('change', applyTheme);
+/** The concrete ThemeSpec currently active on this device (resolving SYSTEM against OS preference). */
+export function activeTheme(): ThemeSpec {
+  return resolveTheme(themeMode(), systemPrefersDark());
+}
+
+/** Applies the active theme's class-color override when enabled, otherwise keeps the class color. */
+export function effectiveClassAccent(rawHex: string | null | undefined): string | null | undefined {
+  return resolveClassAccent(rawHex, activeTheme());
+}
+
+/** Puts the chosen theme (light/dark base + palette) on the page. */
+export function applyTheme() {
+  const t = activeTheme();
+  // Always set data-theme explicitly: tokens.css only ignores the OS dark preference when data-theme is "light".
+  document.documentElement.dataset.theme = t.dark ? 'dark' : 'light';
+  document.documentElement.dataset.palette = t.palette;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.barColor);
+  syncSystemBars(t.dark, t.barColor);
+}
+
+darkQuery?.addEventListener('change', () => {
+  applyTheme();
+  if (themeMode() === 'SYSTEM') {
+    version++;
+    listeners.forEach((l) => l());
+  }
+});
 
 export function pinnedClasses(): Set<string> {
   try {

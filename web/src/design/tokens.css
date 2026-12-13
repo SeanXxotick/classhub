@@ -195,18 +195,18 @@
     --ch-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
     --ch-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
     --ch-shadow-3: 0 28px 70px rgba(0, 0, 0, 0.65);
-    --ch-hero-danger: color-mix(in srgb, #f87171 20%, #11141b);
+    --ch-hero-danger: color-mix(in srgb, var(--ch-danger) 20%, var(--ch-surface));
     color-scheme: dark;
   }
 
   :root:not([data-theme='light']),
   :root:not([data-theme='light']) .ch-accented {
     --ch-primary: color-mix(in srgb, var(--ch-accent) 68%, #fff);
-    --ch-on-primary: #090b0f;
+    --ch-on-primary: var(--ch-bg);
     --ch-primary-text: var(--ch-primary);
     --ch-primary-soft: color-mix(in srgb, var(--ch-accent) 16%, transparent);
-    --ch-hero: color-mix(in srgb, var(--ch-accent) 20%, #11141b);
-    --ch-on-hero: #f1f5f9;
+    --ch-hero: color-mix(in srgb, var(--ch-accent) 20%, var(--ch-surface));
+    --ch-on-hero: var(--ch-text);
     --ch-focus: var(--ch-primary);
   }
 
@@ -241,18 +241,18 @@
   --ch-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --ch-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
   --ch-shadow-3: 0 28px 70px rgba(0, 0, 0, 0.65);
-  --ch-hero-danger: color-mix(in srgb, #f87171 20%, #11141b);
+  --ch-hero-danger: color-mix(in srgb, var(--ch-danger) 20%, var(--ch-surface));
   color-scheme: dark;
 }
 
 :root[data-theme='dark'],
 :root[data-theme='dark'] .ch-accented {
   --ch-primary: color-mix(in srgb, var(--ch-accent) 68%, #fff);
-  --ch-on-primary: #090b0f;
+  --ch-on-primary: var(--ch-bg);
   --ch-primary-text: var(--ch-primary);
   --ch-primary-soft: color-mix(in srgb, var(--ch-accent) 16%, transparent);
-  --ch-hero: color-mix(in srgb, var(--ch-accent) 20%, #11141b);
-  --ch-on-hero: #f1f5f9;
+  --ch-hero: color-mix(in srgb, var(--ch-accent) 20%, var(--ch-surface));
+  --ch-on-hero: var(--ch-text);
   --ch-focus: var(--ch-primary);
 }
 

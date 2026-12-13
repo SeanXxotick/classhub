@@ -8,6 +8,7 @@ import './styles.css';
 import './design/tokens.css';
 import './design/components.css';
 import './design/redesign.css';
+import './design/themes.css';
 import { App } from './ui/App';
 import { NoticeProvider } from './ui/common';
 import { AppCrashed, ErrorBoundary } from './ui/ErrorBoundary';

@@ -79,7 +79,7 @@ import { groupNoClass } from '../../domain/noClassGroups';
 import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions, type ReactionId } from '../../domain/reactions';
 import { xlsxFile } from '../../domain/xlsx';
 import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, hexColor, inAndroidApp, saveFile, shortDate, shortDateTime } from '../common';
-import { myAccent } from '../settings';
+import { effectiveClassAccent, myAccent } from '../settings';
 import { Badge, Button, Card, DayHeader, Icon, ListRow, Money, Notice, SearchInput, Section, StatusBadge, Switch, TypeIcon } from '../../design';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { useSearchParams } from 'react-router-dom';
@@ -2512,7 +2512,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
     setSaving(true);
     try {
       const className = state.room?.name ?? 'Class';
-      const accentColor = hexColor(myAccent(state.classId) ?? state.room?.accentColor);
+      const accentColor = hexColor(effectiveClassAccent(myAccent(state.classId) ?? state.room?.accentColor));
       if (mode === 'weekly') {
         const blob = await weekImage({
           title: className,

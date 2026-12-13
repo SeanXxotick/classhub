@@ -22,7 +22,7 @@
   --auth-grid-dot: rgba(15, 118, 110, 0.1);
   --sidebar: 252px;
   --radius: 16px;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--ch-font);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -315,7 +315,7 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--card-border);
 }
 :root[data-theme='light'] .ch-segmented button.ch-selected {
-  background: #ffffff;
+  background: var(--surface-elevated);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 .ch-segmented .news-count {
@@ -3029,7 +3029,7 @@ button.list-row:hover {
 
 /* ---------------- Snackbar Toast ---------------- */
 .snackbar {
-  background: #1a1f2c;
+  background: var(--snackbar-bg, #1a1f2c);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);

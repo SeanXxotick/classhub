@@ -18,11 +18,11 @@ export function nativeApp(): ClassHubNative | null {
   return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ClassHubNative') ? plugin : null;
 }
 
-/** Matches Android's status and navigation bars to the app's Light/Dark theme (APK 2.0.5+). */
-export function syncSystemBars(dark: boolean): void {
+/** Matches Android's status and navigation bars to the app's active theme (APK 2.0.5+). */
+export function syncSystemBars(dark: boolean, color?: string): void {
   const native = nativeApp();
   if (!native?.setSystemBars) return;
-  void native.setSystemBars({ dark, color: dark ? '#0f141c' : '#f6f8fb' }).catch(() => undefined);
+  void native.setSystemBars({ dark, color: color ?? (dark ? '#0f141c' : '#f6f8fb') }).catch(() => undefined);
 }
 
 /** Subtle native haptic feedback on Android (APK 2.0.5+). No-op on web and older APKs. */

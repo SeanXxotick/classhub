@@ -10,7 +10,7 @@ import { ClassRoute } from './classroom/ClassScreen';
 import { Avatar, Loading, hexColor, useBack } from './common';
 import { Icon as DesignIcon } from '../design';
 import { Logo } from './Logo';
-import { myAccent, useSettingsVersion } from './settings';
+import { effectiveClassAccent, myAccent, useSettingsVersion } from './settings';
 import { UpdateBanner } from './UpdateBanner';
 
 /** Lets the Android APK's Back button close dialogs/menus or navigate back before minimizing. */
@@ -126,7 +126,7 @@ function Sidebar({ user }: { user: AppUser }) {
     };
   }, [menuOpen]);
 
-  const activeColor = activeClass ? hexColor(myAccent(activeClass.classId) ?? accents.get(activeClass.classId), '#0F766E') : '#0F766E';
+  const activeColor = activeClass ? hexColor(effectiveClassAccent(myAccent(activeClass.classId) ?? accents.get(activeClass.classId)), '#0F766E') : '#0F766E';
 
   return (
     <aside className="sidebar" aria-label="ClassHub">
@@ -186,7 +186,7 @@ function Sidebar({ user }: { user: AppUser }) {
               ) : (
                 classes.map((m) => {
                   const isCurrent = m.classId === activeClassId;
-                  const c = hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E');
+                  const c = hexColor(effectiveClassAccent(myAccent(m.classId) ?? accents.get(m.classId)), '#0F766E');
                   return (
                     <button
                       key={m.classId}

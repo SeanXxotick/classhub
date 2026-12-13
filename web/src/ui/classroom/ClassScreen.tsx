@@ -27,7 +27,7 @@ import { ScheduleView } from '../../domain/scheduleView';
 import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
 import { Avatar, ConfirmDialog, CourseDot, DetailLine, Dialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
-import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
+import { effectiveClassAccent, myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
 import { ContentFormScreen, ContentsTab, openLink } from '../contents/ContentsUi';
 import { AddRecordChooser, balanceText, dayHeader as ledgerDayHeader, LedgerTab, signedMoney } from '../ledger/LedgerUi';
 import { ChargeStudentsScreen, RecordRoute } from '../ledger/RecordForms';
@@ -79,7 +79,7 @@ function PhoneClassTitle({ state, name }: { state: ClassState; name: string }) {
               <div className="class-dropdown-list">
                 {(classes ?? []).map((c) => {
                   const current = c.classId === state.classId;
-                  const color = hexColor(myAccent(c.classId) ?? accents.get(c.classId));
+                  const color = hexColor(effectiveClassAccent(myAccent(c.classId) ?? accents.get(c.classId)));
                   return (
                     <button
                       key={c.classId}
@@ -121,7 +121,7 @@ function ClassFrame() {
   useSettingsVersion();
   const navigate = useNavigate();
   const [navCounts, setNavCounts] = useState<Partial<Record<ClassTabId, number>>>({});
-  const accent = hexColor(myAccent(state.classId) ?? state.room?.accentColor);
+  const accent = hexColor(effectiveClassAccent(myAccent(state.classId) ?? state.room?.accentColor));
 
   // Removed from the class, or the class was deleted: forget it and go back to My classes.
   useEffect(() => {

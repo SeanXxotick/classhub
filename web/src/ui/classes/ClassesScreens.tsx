@@ -12,7 +12,7 @@ import { Icon as DesignIcon } from '../../design';
 import { ClassRules, compareStrings } from '../../domain/classRules';
 import { InviteCode } from '../../domain/inviteCode';
 import { LEADER_ROLE_PRESETS, RoleRules } from '../../domain/permissions';
-import { myAccent, pinnedClasses, useSettingsVersion } from '../settings';
+import { effectiveClassAccent, myAccent, pinnedClasses, useSettingsVersion } from '../settings';
 import { InfoButton } from './AboutDialog';
 
 /** The "My classes" list, sorted by name with pinned classes first. Null while loading. */
@@ -100,7 +100,7 @@ export function ClassesScreen({ user }: { user: AppUser }) {
 
             <div className="grid-2 classes-grid">
               {classes.map((m) => {
-                const c = hexColor(myAccent(m.classId) ?? accents.get(m.classId), '#0F766E');
+                const c = hexColor(effectiveClassAccent(myAccent(m.classId) ?? accents.get(m.classId)), '#0F766E');
                 const isPinned = pinned.has(m.classId);
                 return (
                   <Link

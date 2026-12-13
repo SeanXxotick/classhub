@@ -11,6 +11,7 @@ import { leaderRoleNameOf } from '../../domain/permissions';
 import { Card, FilterChips, ListRow, SegmentedControl, TypeIcon, type IconName } from '../../design';
 import { ACCENT_CHOICES, Avatar, ColorPicker, CourseDot, Dialog, RoleChip, Switch, hexColor } from '../common';
 import {
+  activeTheme,
   ledgerStartsOnMine,
   myAccent,
   pinnedClasses,
@@ -148,6 +149,11 @@ export function MySettingsScreen() {
             onSelect={(hex) => setMyAccent(state.classId, hex.toLowerCase() === hexColor(room.accentColor).toLowerCase() ? null : hex)}
             custom
           />
+          {activeTheme().overridesClassColor && (
+            <div className="small muted">
+              Your active theme ({activeTheme().name}) overrides class colors on this device. Switch to a Classic or Editor theme in Account → Appearance to see this color.
+            </div>
+          )}
         </div>
 
         <div className="card flush">
