@@ -29,7 +29,7 @@ import { newAnnouncement, type Announcement, type SeenMarks } from '../../data/f
 import { ROLE_MEMBER } from '../../data/models';
 import { manilaMonthStart, topHelpers } from '../../domain/forumBoard';
 import { forumUnseen } from '../../domain/forumUnseen';
-import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, hexColor, shortDateTime } from '../common';
+import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, courseColorOf, hexColor, shortDateTime } from '../common';
 import { Badge, Button, Card, FilterChips, Icon, Notice, SearchInput, SegmentedControl, Switch } from '../../design';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
@@ -77,7 +77,7 @@ export function TagBadge({ state, courseId }: { state: ClassState; courseId: str
   if (!courseId || !course) return null;
   return (
     <span className="forum-tag">
-      <CourseDot color={course.color || 'var(--accent)'} />
+      <CourseDot color={courseColorOf(course)} />
       {course.name}
     </span>
   );

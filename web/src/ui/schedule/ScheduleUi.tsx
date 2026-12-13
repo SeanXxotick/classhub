@@ -10,7 +10,7 @@ import { isSkippedWeekDate } from '../../domain/classWeek';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { SCHEDULE_FILTERS, ScheduleForms, ScheduleView, type ScheduleFilter } from '../../domain/scheduleView';
 import { dayOf, monthLong, monthShort, noonMillis, parseDay, plusDays, today, weekday, weekdayLong, weekdayShort, type DayKey } from '../../domain/dates';
-import { ConfirmDialog, DateField, DetailLine, Dialog, Field, LinkifiedText, PickerField, Spinner, hexColor, useBack, CourseDot, NEUTRAL_ICON } from '../common';
+import { ConfirmDialog, DateField, DetailLine, Dialog, Field, LinkifiedText, PickerField, Spinner, courseColorOf, hexColor, useBack, CourseDot, NEUTRAL_ICON } from '../common';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
 import { RenameFileDialog, openLink } from '../contents/ContentsUi';
@@ -63,7 +63,7 @@ function courseDotsByDay(items: ScheduleItem[], doneIds: Set<string>, courses: {
   for (const it of items) {
     if (!ScheduleLogic.isOpen(it, doneIds)) continue;
     const matched = courses.find((c) => c.id === it.courseId);
-    const color = matched ? matched.color || 'var(--accent)' : NEUTRAL_ICON;
+    const color = matched ? courseColorOf(matched)! : NEUTRAL_ICON;
     const list = byDay.get(dayOf(it.dueMillis)) ?? [];
     if (!list.includes(color)) list.push(color);
     byDay.set(dayOf(it.dueMillis), list);
@@ -140,7 +140,7 @@ export function ScheduleRow({
           {item.title}
         </span>
         <span className="sub ellipsis">
-          <CourseDot color={courseDoc ? courseDoc.color || 'var(--accent)' : undefined} />
+          <CourseDot color={courseColorOf(courseDoc)} />
           {subtitle}
         </span>
         {files.length > 0 && (
@@ -1320,7 +1320,7 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
                       <span className="grow ellipsis-box">
                         <span className="title ellipsis">{c.title}</span>
                         <span className="sub ellipsis">
-                          {cCourse && <CourseDot color={cCourse.color || 'var(--accent)'} />}
+                          {cCourse && <CourseDot color={courseColorOf(cCourse)} />}
                           {meta}
                         </span>
                       </span>

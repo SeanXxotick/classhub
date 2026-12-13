@@ -78,8 +78,8 @@ import { attendanceExportSheets, untakenMeetings } from '../../domain/attendance
 import { groupNoClass } from '../../domain/noClassGroups';
 import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions, type ReactionId } from '../../domain/reactions';
 import { xlsxFile } from '../../domain/xlsx';
-import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, hexColor, inAndroidApp, saveFile, shortDate, shortDateTime } from '../common';
-import { effectiveClassAccent, myAccent } from '../settings';
+import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, courseColorOf, hexColor, inAndroidApp, saveFile, shortDate, shortDateTime } from '../common';
+import { myAccent } from '../settings';
 import { Badge, Button, Card, DayHeader, Icon, ListRow, Money, Notice, SearchInput, Section, StatusBadge, Switch, TypeIcon } from '../../design';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { useSearchParams } from 'react-router-dom';
@@ -1827,7 +1827,7 @@ export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeT
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const meetingTitle = (m: Meeting) =>
     m.courseId ? (m.title?.trim() ? `${courseName(m.courseId)} · ${m.title.trim()}` : courseName(m.courseId)) : m.title?.trim() || 'One-time meeting';
-  const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || undefined;
+  const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id));
   const mine = (m: Meeting) => state.takes(m.courseId);
   const skipped = state.room?.skippedWeeks;
   const todayKey = manilaDay(now).dateKey;
@@ -2086,7 +2086,7 @@ function WeekGrid({
                       height: blockHeight,
                       left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`,
                       width: `calc(${100 / b.lanes}% - 4px)`,
-                      '--block-color': course(m.courseId)?.color || 'var(--ch-primary)',
+                      '--block-color': courseColorOf(course(m.courseId)) ?? 'var(--ch-primary)',
                     } as CSSProperties
                   }
                 >
@@ -2407,7 +2407,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const meetingTitle = (m: Meeting) =>
     m.courseId ? (m.title?.trim() ? `${courseName(m.courseId)} · ${m.title.trim()}` : courseName(m.courseId)) : m.title?.trim() || 'One-time meeting';
-  const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || undefined;
+  const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id));
   const recurringMeetings = meetings.filter((m) => !isOneTimeMeeting(m));
   const now = useClockTick();
   const todayKey = manilaDay(now).dateKey;
@@ -2512,7 +2512,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
     setSaving(true);
     try {
       const className = state.room?.name ?? 'Class';
-      const accentColor = hexColor(effectiveClassAccent(myAccent(state.classId) ?? state.room?.accentColor));
+      const accentColor = hexColor(myAccent(state.classId) ?? state.room?.accentColor);
       if (mode === 'weekly') {
         const blob = await weekImage({
           title: className,
@@ -2761,7 +2761,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
             const title = meetingTitle(m);
             const cid = m.courseId || title;
             if (!courseMap.has(cid)) {
-              courseMap.set(cid, { id: cid, title, color: courseColor(m.courseId) || 'var(--accent)' });
+              courseMap.set(cid, { id: cid, title, color: courseColor(m.courseId) || 'var(--class-accent, var(--accent))' });
             }
           }
           const entry = {
@@ -3369,7 +3369,7 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
   const [confirming, setConfirming] = useState(false);
 
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
-  const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || undefined;
+  const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id));
   // General non-course one-time meetings are edited or deleted directly instead of using a whole-day No classes mark.
   const meetingsOnDay = (day: string) =>
     meetings
@@ -3688,7 +3688,7 @@ function AttendanceDialog({
   const [studentSearch, setStudentSearch] = useState('');
 
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
-  const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || undefined;
+  const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id));
   const sheetFor = (day: string, meetingId: string) => sheets?.find((x) => x.id === sheetId(day, meetingId));
   const cancelledOn = (day: string, m: Meeting): NoClassMark | undefined =>
     noClass.find((x) => x.dateKey === day && (!x.courseId || (!!m.courseId && x.courseId === m.courseId))) ??
@@ -4079,7 +4079,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
     [...mine.absent, ...mine.late, ...mine.excused].find((s) => s.courseId === id && s.eventTitle)?.eventTitle ??
     meetings.find((m) => `event_${m.id}` === id && m.title)?.title ??
     (id.startsWith('event_') ? 'One-time meeting' : 'Course');
-  const courseColor = (id: string) => state.courses.find((c) => c.id === id)?.color || 'var(--accent)';
+  const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id)) ?? 'var(--class-accent, var(--accent))';
   const takerName = (uid: string) => state.members.find((m) => m.id === uid)?.name ?? 'a former member';
   const sheetSummary = (s: AttendanceSheet) => {
     const parts = [

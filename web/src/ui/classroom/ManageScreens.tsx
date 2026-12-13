@@ -21,6 +21,7 @@ import {
   Spinner,
   StyledIcon,
   Switch,
+  courseColorOf,
   hexColor,
   useBack,
   usePhotoPicker,
@@ -190,7 +191,7 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
                 const takes = !member.excludedCourseIds.includes(course.id);
                 return (
                   <div key={course.id} className="row" style={{ padding: '9px 0' }}>
-                    <CourseDot color={course.color || 'var(--accent)'} />
+                    <CourseDot color={courseColorOf(course)} />
                     <span className="grow" style={takes ? undefined : { color: 'var(--muted)', textDecoration: 'line-through' }}>{course.name}</span>
                     <span className="small muted">{takes ? 'Takes' : 'Does not take'}</span>
                   </div>
@@ -617,7 +618,7 @@ export function CoursesScreen() {
             <div className="courses-grid">
               {state.courses.map((course) => (
                 <button key={course.id} type="button" className="list-row" onClick={() => setEditing(course)}>
-                  <span className="course-color-dot" aria-hidden style={{ background: course.color || 'var(--accent, #0F766E)' }} />
+                  <span className="course-color-dot" aria-hidden style={{ background: courseColorOf(course) }} />
                   <span className="grow ellipsis-box">
                     <span className="title">{course.name}</span>
                     <span className="sub">{courseSub(course)}</span>

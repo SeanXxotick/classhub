@@ -25,7 +25,7 @@ import { formatMoney } from '../../domain/money';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { ScheduleView } from '../../domain/scheduleView';
 import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
-import { Avatar, ConfirmDialog, CourseDot, DetailLine, Dialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
+import { Avatar, ConfirmDialog, CourseDot, DetailLine, Dialog, Icon, Loading, RoleChip, TopBar, courseColorOf, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
 import { effectiveClassAccent, myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
 import { ContentFormScreen, ContentsTab, openLink } from '../contents/ContentsUi';
@@ -121,7 +121,8 @@ function ClassFrame() {
   useSettingsVersion();
   const navigate = useNavigate();
   const [navCounts, setNavCounts] = useState<Partial<Record<ClassTabId, number>>>({});
-  const accent = hexColor(effectiveClassAccent(myAccent(state.classId) ?? state.room?.accentColor));
+  const rawClassAccent = hexColor(myAccent(state.classId) ?? state.room?.accentColor);
+  const accent = hexColor(effectiveClassAccent(rawClassAccent));
 
   // Removed from the class, or the class was deleted: forget it and go back to My classes.
   useEffect(() => {
@@ -142,7 +143,7 @@ function ClassFrame() {
   }, [roomName]);
 
   return (
-    <div className="accented ch-accented class-frame" style={{ '--accent': accent } as CSSProperties}>
+    <div className="accented ch-accented class-frame" style={{ '--accent': accent, '--ch-accent': accent, '--class-accent': rawClassAccent } as CSSProperties}>
       <ClassSidebarPortal state={state} accent={accent} counts={navCounts} />
       <Routes>
         <Route index element={<ClassScreen onCountsChange={setNavCounts} />} />
@@ -677,7 +678,7 @@ function HomeTab({
       return {
         title,
         sub: `${dateLabel} · Charge (${entry.count} student${s(entry.count)})`,
-        courseColor: course ? course.color || 'var(--accent)' : undefined,
+        courseColor: courseColorOf(course),
         amount,
         voided,
         avatar: solo
@@ -797,7 +798,7 @@ function HomeTab({
           const testDay = dayOf(activeTest.dueMillis);
           const testTime = ScheduleLogic.formatDueTime(activeTest.dueTimeMinutes);
           const testCourse = state.courses.find((c) => c.id === activeTest.courseId);
-          const testColor = testCourse ? testCourse.color || 'var(--accent)' : 'var(--accent)';
+          const testColor = courseColorOf(testCourse) ?? 'var(--accent)';
           const linkedContents = (activeTest.contentIds ?? [])
             .map((id) => state.contents.find((c) => c.id === id))
             .filter((c): c is ContentItem => !!c);
@@ -985,7 +986,7 @@ function HomeTab({
                             (overdue && !done && !cancelled ? ' is-overdue' : '') +
                             (dueToday ? ' is-today' : '')
                           }
-                          style={courseDoc ? ({ '--row-course': courseDoc.color || 'var(--accent)' } as CSSProperties) : undefined}
+                          style={courseDoc ? ({ '--row-course': courseColorOf(courseDoc) } as CSSProperties) : undefined}
                           role="button"
                           tabIndex={0}
                           onClick={() => setOpenedScheduleId(item.id)}
@@ -1120,7 +1121,7 @@ function HomeTab({
                           <span className="home-news-meta">
                             {postCourse && (
                               <>
-                                <span className="home-course-sq" style={{ background: postCourse.color || 'var(--accent)', marginTop: 0 }} aria-hidden />
+                                <span className="home-course-sq" style={{ background: courseColorOf(postCourse), marginTop: 0 }} aria-hidden />
                                 <span>{postCourse.name}</span>
                                 <span>·</span>
                               </>
@@ -1150,7 +1151,7 @@ function HomeTab({
                           <span className="home-news-meta">
                             {pollCourse && (
                               <>
-                                <span className="home-course-sq" style={{ background: pollCourse.color || 'var(--accent)', marginTop: 0 }} aria-hidden />
+                                <span className="home-course-sq" style={{ background: courseColorOf(pollCourse), marginTop: 0 }} aria-hidden />
                                 <span>{pollCourse.name}</span>
                                 <span>·</span>
                               </>
@@ -1910,7 +1911,7 @@ function MembersList({
                       return (
                         <div key={g.id} className="partner-grouping-row">
                           <div className="partner-grouping-course">
-                            {courseDoc && <CourseDot color={courseDoc.color || 'var(--accent)'} />}
+                            {courseDoc && <CourseDot color={courseColorOf(courseDoc)} />}
                             <span className="semibold">{courseDoc?.name ?? 'General'}</span>
                           </div>
                           <div className="small muted">

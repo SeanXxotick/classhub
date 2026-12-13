@@ -155,6 +155,13 @@ export function ColorPicker({ choices, selected, onSelect, label, custom }: { ch
   );
 }
 
+/** A course's color: its saved hex, or the class's un-overridden accent color (never replaced by app themes). */
+export function courseColorOf(course: { color?: string } | null | undefined): string | undefined {
+  if (!course) return undefined;
+  const own = course.color?.trim();
+  return own ? own : 'var(--class-accent, var(--accent, #0F766E))';
+}
+
 /** A small dot in a course's color, in front of the course name. Nothing for a course without a color. */
 export function CourseDot({ color }: { color?: string }) {
   if (!color) return null;
@@ -424,20 +431,34 @@ export async function saveFile(name: string, blob: Blob, notify: (message: strin
 
 // ------------------------------------------------------------------ Dialogs
 
-/** Reads the active class accent color from the triggering control or .class-frame so portaled overlays inherit it. */
-function activeClassAccent(): string {
-  const fromEl = (el: Element | null) => {
+/** Reads the active class accent and un-overridden class accent from the triggering control or .class-frame. */
+function activeClassAccents(): { accent: string; classAccent: string } {
+  const fromEl = (el: Element | null, prop: string) => {
     if (!(el instanceof HTMLElement)) return '';
-    const s = getComputedStyle(el);
-    return (s.getPropertyValue('--accent') || s.getPropertyValue('--ch-accent')).trim();
+    return getComputedStyle(el).getPropertyValue(prop).trim();
   };
-  return fromEl(document.activeElement) || fromEl(document.querySelector('.class-frame')) || '';
+  const frame = document.querySelector('.class-frame');
+  const accent =
+    fromEl(document.activeElement, '--accent') ||
+    fromEl(document.activeElement, '--ch-accent') ||
+    fromEl(frame, '--accent') ||
+    fromEl(frame, '--ch-accent') ||
+    '';
+  const classAccent =
+    fromEl(document.activeElement, '--class-accent') ||
+    fromEl(frame, '--class-accent') ||
+    accent;
+  return { accent, classAccent };
+}
+
+function activeClassAccent(): string {
+  return activeClassAccents().accent;
 }
 
 export function Dialog({ title, children, actions, onClose }: { title: ReactNode; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const [accent] = useState(activeClassAccent);
+  const [{ accent, classAccent }] = useState(activeClassAccents);
   // Escape uses the latest onClose, so a dialog that refuses to close while busy still refuses.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -455,7 +476,15 @@ export function Dialog({ title, children, actions, onClose }: { title: ReactNode
   return createPortal(
     <div
       className={accent ? 'scrim accented ch-accented' : 'scrim'}
-      style={accent ? ({ '--accent': accent, '--ch-accent': accent } as CSSProperties) : undefined}
+      style={
+        accent
+          ? ({
+              '--accent': accent,
+              '--ch-accent': accent,
+              ...(classAccent ? { '--class-accent': classAccent } : {}),
+            } as CSSProperties)
+          : undefined
+      }
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>

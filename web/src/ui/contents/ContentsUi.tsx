@@ -6,7 +6,7 @@ import { CONTENT_SORTS, ContentRules, type ContentFormat, type ContentSort } fro
 import { ContentIcons, IconLibrary } from '../../domain/iconStyles';
 import { SearchInput } from '../../design';
 import { IconStylePicker } from '../classroom/ManageScreens';
-import { ConfirmDialog, CourseDot, NEUTRAL_ICON, Dialog, Field, PickerField, Spinner, StyledIcon, shortDateTime, useBack } from '../common';
+import { ConfirmDialog, CourseDot, NEUTRAL_ICON, Dialog, Field, PickerField, Spinner, StyledIcon, courseColorOf, shortDateTime, useBack } from '../common';
 import { setShowContentIcons, showContentIcons, useSettingsVersion } from '../settings';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
@@ -262,7 +262,7 @@ function ContentRow({
         <span className="sub ellipsis">
           {showCourse && (() => {
             const c = state.courses.find((x) => x.id === item.courseId);
-            return c ? <CourseDot color={c.color || 'var(--accent)'} /> : null;
+            return c ? <CourseDot color={courseColorOf(c)} /> : null;
           })()}
           {subtitle}
         </span>
@@ -488,7 +488,7 @@ export function ContentsTab({
               <span className="grow ellipsis-box">
                 <span className="title clamp-2">{sub.title}</span>
                 <span className="sub ellipsis">
-                  {courseDoc && <CourseDot color={courseDoc.color || 'var(--accent)'} />}
+                  {courseDoc && <CourseDot color={courseColorOf(courseDoc)} />}
                   {meta}
                 </span>
                 {sub.note.trim() && <span className="small muted">{sub.note.trim()}</span>}
@@ -563,7 +563,7 @@ export function ContentsTab({
                   </span>
                 </span>
                 <span className="sub ellipsis">
-                  {courseDoc && <CourseDot color={courseDoc.color || 'var(--accent)'} />}
+                  {courseDoc && <CourseDot color={courseColorOf(courseDoc)} />}
                   {meta}
                 </span>
                 {isDeclined && sub.declineReason.trim() && (
@@ -615,7 +615,7 @@ export function ContentsTab({
       {fresh.length > 0 && section(NEW_KEY, 'New this week', fresh, true)}
 
       {groupByCourse ? (
-        <div className="contents-grid">{groups.map(([course, items]) => section(course?.id ?? 'general', course?.name ?? 'General', items, false, course ? course.color || 'var(--accent)' : undefined))}</div>
+        <div className="contents-grid">{groups.map(([course, items]) => section(course?.id ?? 'general', course?.name ?? 'General', items, false, courseColorOf(course)))}</div>
       ) : (
         groups.map(([, items]) => section('all', 'All items', items, true))
       )}

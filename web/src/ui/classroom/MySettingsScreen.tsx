@@ -9,7 +9,7 @@ import { MemberRules } from '../../domain/classRules';
 import { formatMoney } from '../../domain/money';
 import { leaderRoleNameOf } from '../../domain/permissions';
 import { Card, FilterChips, ListRow, SegmentedControl, TypeIcon, type IconName } from '../../design';
-import { ACCENT_CHOICES, Avatar, ColorPicker, CourseDot, Dialog, RoleChip, Switch, hexColor } from '../common';
+import { ACCENT_CHOICES, Avatar, ColorPicker, CourseDot, Dialog, RoleChip, Switch, courseColorOf, hexColor } from '../common';
 import {
   activeTheme,
   ledgerStartsOnMine,
@@ -228,7 +228,7 @@ export function MyCoursesScreen() {
           <Card flush>
             <div className="members-card-head small semibold muted">You take {taken.length}</div>
             {taken.map((c) => (
-              <ListRow key={c.id} leading={<CourseDot color={c.color || 'var(--accent)'} />} title={c.name} />
+              <ListRow key={c.id} leading={<CourseDot color={courseColorOf(c)} />} title={c.name} />
             ))}
           </Card>
         )}
@@ -236,7 +236,7 @@ export function MyCoursesScreen() {
           <Card flush>
             <div className="members-card-head small semibold muted">You do not take {skipped.length}</div>
             {skipped.map((c) => (
-              <ListRow key={c.id} leading={<CourseDot color={c.color || 'var(--accent)'} />} title={c.name} subtitle="Hidden from your Schedule and Contents" />
+              <ListRow key={c.id} leading={<CourseDot color={courseColorOf(c)} />} title={c.name} subtitle="Hidden from your Schedule and Contents" />
             ))}
           </Card>
         )}

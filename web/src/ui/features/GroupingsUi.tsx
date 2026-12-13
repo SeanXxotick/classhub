@@ -56,7 +56,7 @@ import {
   classTagLabel,
 } from '../../domain/groupingLogic';
 import { Button, Card, Notice, SearchInput, Switch } from '../../design';
-import { ConfirmDialog, Dialog, Field, hexColor } from '../common';
+import { ConfirmDialog, Dialog, Field, courseColorOf, hexColor } from '../common';
 import { myAccent } from '../settings';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
@@ -331,7 +331,7 @@ function GroupingCard({
     : 0;
   const courseObj = grouping.courseId ? state.courses.find((c) => c.id === grouping.courseId) : undefined;
   const courseName = courseObj?.name ?? '';
-  const courseAccent = courseObj?.color ? hexColor(courseObj.color) : undefined;
+  const courseAccent = courseColorOf(courseObj);
   const isHost = !grouping.shared || grouping.hostClassId === state.classId;
   const myName = state.me ? listName(state.me) : 'Member';
 

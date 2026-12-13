@@ -33,6 +33,7 @@ export function Dialog({ open, title, onClose, busy, actions, children }: Dialog
   const dialogRef = useRef<HTMLDivElement>(null);
   const downOnScrim = useRef(false);
   const [accent, setAccent] = useState<string>('');
+  const [classAccent, setClassAccent] = useState<string>('');
   // The newest callbacks, so the key handler below does not have to be re-attached on every render.
   const latest = useRef({ onClose, busy });
   latest.current = { onClose, busy };
@@ -41,9 +42,13 @@ export function Dialog({ open, title, onClose, busy, actions, children }: Dialog
     if (!open) return;
     const opener = document.activeElement;
     // Keep the class accent: the dialog lives in <body>, outside the Accented wrapper of its opener.
-    const fromEl = (el: Element | null) =>
-      el instanceof HTMLElement ? (getComputedStyle(el).getPropertyValue('--accent') || getComputedStyle(el).getPropertyValue('--ch-accent')).trim() : '';
-    setAccent(fromEl(opener) || fromEl(document.querySelector('.class-frame')));
+    const fromEl = (el: Element | null, prop: string) =>
+      el instanceof HTMLElement ? getComputedStyle(el).getPropertyValue(prop).trim() : '';
+    const frame = document.querySelector('.class-frame');
+    const a = fromEl(opener, '--accent') || fromEl(opener, '--ch-accent') || fromEl(frame, '--accent') || fromEl(frame, '--ch-accent');
+    const ca = fromEl(opener, '--class-accent') || fromEl(frame, '--class-accent') || a;
+    setAccent(a);
+    setClassAccent(ca);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const first = dialogRef.current ? focusables(dialogRef.current)[0] : undefined;
@@ -90,7 +95,15 @@ export function Dialog({ open, title, onClose, busy, actions, children }: Dialog
   return createPortal(
     <div
       className={accent ? 'ch-scrim accented ch-accented' : 'ch-scrim ch-accented'}
-      style={accent ? { ['--accent' as string]: accent, ['--ch-accent' as string]: accent } : undefined}
+      style={
+        accent
+          ? {
+              ['--accent' as string]: accent,
+              ['--ch-accent' as string]: accent,
+              ...(classAccent ? { ['--class-accent' as string]: classAccent } : {}),
+            }
+          : undefined
+      }
       onMouseDown={(e) => {
         downOnScrim.current = e.target === e.currentTarget;
       }}

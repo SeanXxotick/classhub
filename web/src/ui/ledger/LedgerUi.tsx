@@ -5,7 +5,7 @@ import { leaderRoleNameOf } from '../../domain/permissions';
 import { LEDGER_FILTERS, LedgerView, type ChargeBatch, type LedgerEntry, type LedgerFilter } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
 import { dayOf, monthShort, parseDay, plusDays, today, weekday, weekdayShort } from '../../domain/dates';
-import { Avatar, CourseDot, DetailLine, Dialog, Field, hexColor } from '../common';
+import { Avatar, CourseDot, DetailLine, Dialog, Field, courseColorOf, hexColor } from '../common';
 import { SearchInput } from '../../design';
 import type { ClassState } from '../classroom/ClassContext';
 import { ledgerStartsOnMine } from '../settings';
@@ -216,7 +216,7 @@ export function EntryRow({ entry, state, onClick, mine }: { entry: LedgerEntry; 
       <span className="grow ellipsis-box">
         <span className="title ellipsis" style={struck}>{title}</span>
         <span className="sub ellipsis">
-          <CourseDot color={state.courses.find((c) => c.id === (entry.kind === 'batch' ? entry.courseId : entry.record.courseId))?.color} />
+          <CourseDot color={courseColorOf(state.courses.find((c) => c.id === (entry.kind === 'batch' ? entry.courseId : entry.record.courseId)))} />
           {subtitle}
         </span>
       </span>
