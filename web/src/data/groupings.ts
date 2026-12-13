@@ -831,7 +831,7 @@ export async function joinGroup(
         throw new UserError('NO_PERMISSION', 'Ask the group leader to approve your request.');
       }
     }
-    return moveMemberToGroup(g.groups, targetUid, targetGroupId, asOfficer, meta);
+    return moveMemberToGroup(g.groups, targetUid, targetGroupId, false, meta);
   });
 }
 
@@ -905,7 +905,7 @@ export async function approveJoinRequest(
         throw new UserError('NO_PERMISSION', 'Only the group leader can approve requests.');
       }
     }
-    return approveGroupJoinRequest(g.groups, groupId, requesterUid, asOfficer);
+    return approveGroupJoinRequest(g.groups, groupId, requesterUid, false);
   }, requesterUid);
 }
 
@@ -975,7 +975,7 @@ export async function addGuestTeammate(
         throw new UserError('NO_PERMISSION', 'Only the group leader can add guests.');
       }
     }
-    return addGuestToGroup(g.groups, groupId, { id: guestId, name, tag, addedByUid: actorUid }, asOfficer);
+    return addGuestToGroup(g.groups, groupId, { id: guestId, name, tag, addedByUid: actorUid }, false);
   }, guestId);
 }
 

@@ -868,13 +868,14 @@ function GroupSlotCard({
   const slotMenuItems = [
     manage && { label: 'Edit group', icon: 'edit' as const, onClick: onEditSlot },
     canPassLeader && { label: amLeader ? 'Pass leader' : 'Set leader', icon: 'shield' as const, onClick: onPassLeader },
-    canManageGuests && (!full || manage) && { label: 'Add guest teammate', icon: 'plus' as const, onClick: () => setAddingGuest(true) },
+    canManageGuests && !full && { label: 'Add guest teammate', icon: 'plus' as const, onClick: () => setAddingGuest(true) },
   ];
   const hasSlotMenu = slotMenuItems.some(Boolean);
   const showJoinArea = canSelfEdit && !isMyGroup && !full;
   const showLeaveBtn = canSelfEdit && isMyGroup;
+  const showAssignBtn = manage && !full;
   const showLockedNote = !canSelfEdit && !manage && grouping.locked && isMyGroup;
-  const hasPrimaryActions = showJoinArea || showLeaveBtn || manage || showLockedNote;
+  const hasPrimaryActions = showJoinArea || showLeaveBtn || showAssignBtn || showLockedNote;
 
   return (
     <div className={'grp-slot' + (isMyGroup ? ' mine' : '')}>
@@ -997,7 +998,7 @@ function GroupSlotCard({
                     <button
                       type="button"
                       className="btn solid small"
-                      disabled={busy || (full && !manage)}
+                      disabled={busy || full}
                       onClick={() => onApproveRequest(r.uid, r.name)}
                     >
                       Approve
@@ -1101,7 +1102,7 @@ function GroupSlotCard({
                   Leave
                 </button>
               )}
-              {manage && (
+              {showAssignBtn && (
                 <button type="button" className="btn outline small" disabled={busy} onClick={onAssign}>
                   + Assign
                 </button>
@@ -1788,10 +1789,13 @@ function AssignToSlotDialog({
 }) {
   const run = useRun();
   const [search, setSearch] = useState('');
+  const liveSlot = grouping.groups.find((g) => g.id === slot.id) ?? slot;
+  const liveCount = groupSize(liveSlot);
+  const liveFull = isGroupFull(liveSlot);
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
   const candidates = useMemo(() => {
-    const notHere = combinedEligible.filter((m) => !slot.memberUids.includes(m.uid));
+    const notHere = combinedEligible.filter((m) => !liveSlot.memberUids.includes(m.uid));
     const filtered = words.length
       ? notHere.filter((m) => {
           const hay = `${m.name} ${m.tag}`.toLowerCase();
@@ -1803,11 +1807,11 @@ function AssignToSlotDialog({
       const gb = findMemberGroup(grouping.groups, b.uid) ? 1 : 0;
       return ga - gb;
     });
-  }, [combinedEligible, slot.memberUids, words, grouping.groups]);
+  }, [combinedEligible, liveSlot.memberUids, words, grouping.groups]);
 
   return (
     <Dialog
-      title={`Assign to ${slot.name}`}
+      title={`Assign to ${liveSlot.name}`}
       onClose={run.busy ? () => undefined : onClose}
       actions={
         <button type="button" className="btn text" onClick={onClose}>
@@ -1816,6 +1820,11 @@ function AssignToSlotDialog({
       }
     >
       <div className="stack">
+        {liveFull && (
+          <div className="grp-status-note">
+            {`${liveSlot.name} is full (${liveCount}/${liveSlot.maxSize}). Increase its max size in Edit group to add more.`}
+          </div>
+        )}
         <SearchInput aria-label="Search students" placeholder="Search students" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="scroll-list">
           {candidates.length === 0 && <p className="empty" style={{ padding: 16 }}>No students left.</p>}
@@ -1826,10 +1835,10 @@ function AssignToSlotDialog({
                 key={m.uid}
                 type="button"
                 className="list-row"
-                disabled={run.busy}
+                disabled={run.busy || liveFull}
                 onClick={() =>
-                  run(`Assigned ${m.name} to ${slot.name}.`, () =>
-                    joinGroup(db, state.classId, grouping.id, m.uid, slot.id, true, grouping.shared, metaForUid(m.uid)),
+                  run(`Assigned ${m.name} to ${liveSlot.name}.`, () =>
+                    joinGroup(db, state.classId, grouping.id, m.uid, liveSlot.id, true, grouping.shared, metaForUid(m.uid)),
                   )
                 }
               >
@@ -1894,7 +1903,7 @@ function PickGroupForMemberDialog({
               key={slot.id}
               type="button"
               className="option-card"
-              disabled={run.busy}
+              disabled={run.busy || full}
               onClick={() =>
                 run(
                   `Assigned ${memberName} to ${slot.name}.`,
