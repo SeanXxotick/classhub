@@ -688,7 +688,7 @@ function CourseDialog({ course, onClose }: { course: Course; onClose: () => void
           <input value={rename} onChange={(e) => setRename(e.target.value.slice(0, CourseRules.MAX_NAME))} />
         </Field>
         <div className="small semibold muted" style={{ margin: '14px 0 6px' }}>
-          Color in the timetable
+          Course color
         </div>
         <ColorPicker label="Course color" choices={palette} selected={color} onSelect={setColor} custom />
       </form>
