@@ -713,7 +713,7 @@ function HomeTab({
     return {
       title,
       sub: `${dateLabel} · ${voided ? 'Voided' : kind}`,
-      courseColor: course ? course.color || 'var(--accent)' : undefined,
+      courseColor: courseColorOf(course),
       amount,
       voided,
       avatar: hasStudent
@@ -1041,7 +1041,7 @@ function HomeTab({
                             </div>
                             <div className="home-work-sub">
                               {courseDoc && (
-                                <span className="home-course-sq" style={{ background: courseDoc.color || 'var(--accent)' }} aria-hidden />
+                                <span className="home-course-sq" style={{ background: courseColorOf(courseDoc) }} aria-hidden />
                               )}
                               <span>
                                 {[courseDoc?.name, kindLabel(item.kind)].filter(Boolean).join(' · ')}
