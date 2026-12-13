@@ -565,7 +565,10 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const problem = ScheduleForms.check(item.title);
         if (problem) return deny(problem);
         const dueTimeMinutes = ScheduleLogic.normalizeDueTime(item.dueTimeMinutes);
-        const clean = { ...item, title: item.title.trim(), note: item.note.trim(), dueTimeMinutes, files: (item.files ?? []).slice(0, 5) };
+        const contentIds = ScheduleLogic.isAssessmentKind(item.kind)
+          ? [...new Set((item.contentIds ?? []).filter((id) => typeof id === 'string' && id.trim()))].slice(0, 15)
+          : [];
+        const clean = { ...item, title: item.title.trim(), note: item.note.trim(), dueTimeMinutes, contentIds, files: (item.files ?? []).slice(0, 5) };
         if (!clean.id) {
           runAction(`Added "${clean.title}".`, onDone, async () => {
             await dataRepo.addScheduleItem(classId, { ...clean, createdByUid: uid });
@@ -596,6 +599,9 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           const afterNames = clean.files.map((f) => `${f.key}:${f.name}`).join(',');
           if (before && beforeKeys !== afterKeys) diffs.push('updated attachments');
           else if (before && beforeNames !== afterNames) diffs.push('renamed attachment');
+          const beforeCoverage = [...(before?.contentIds ?? [])].sort().join(',');
+          const afterCoverage = [...clean.contentIds].sort().join(',');
+          if (before && beforeCoverage !== afterCoverage) diffs.push('updated study materials');
           const text = diffs.length > 0 ? `Edited "${before?.title ?? clean.title}": ${diffs.join(' · ')}` : `Edited "${clean.title}"`;
           runAction(`Saved "${clean.title}".`, onDone, () => dataRepo.updateScheduleItem(classId, clean, { actorUid: uid, kind: 'SCHEDULE_EDITED', text }));
         }

@@ -3,8 +3,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
 import { db } from '../../data/firebase';
 import { isOneTimeMeeting, meetingOccursOn, useMeetings, useNoClass } from '../../data/features';
-import { newScheduleItem, SCHEDULE_KINDS, type ContentFile, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
+import { newScheduleItem, SCHEDULE_KINDS, type ContentFile, type ContentItem, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
 import { Icon as DesignIcon, type IconName } from '../../design/Icon';
+import { ContentRules } from '../../domain/contentRules';
 import { isSkippedWeekDate } from '../../domain/classWeek';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { SCHEDULE_FILTERS, ScheduleForms, ScheduleView, type ScheduleFilter } from '../../domain/scheduleView';
@@ -12,7 +13,7 @@ import { dayOf, monthLong, monthShort, noonMillis, parseDay, plusDays, today, we
 import { ConfirmDialog, DateField, DetailLine, Dialog, Field, LinkifiedText, PickerField, Spinner, hexColor, useBack, CourseDot, NEUTRAL_ICON } from '../common';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
-import { RenameFileDialog } from '../contents/ContentsUi';
+import { RenameFileDialog, openLink } from '../contents/ContentsUi';
 import { Tag } from '../ledger/LedgerUi';
 
 export function kindLabel(kind: ScheduleKind): string {
@@ -652,6 +653,13 @@ export function ScheduleDetailsDialog({
   const due = dayOf(item.dueMillis);
   const dueParts = parseDay(due);
   const dueTimeText = ScheduleLogic.formatDueTime(item.dueTimeMinutes);
+  const coverageItems = useMemo(
+    () =>
+      (item.contentIds ?? [])
+        .map((id) => state.contents.find((c) => c.id === id))
+        .filter((c): c is ContentItem => !!c),
+    [item.contentIds, state.contents],
+  );
   // Only the students who take the course are expected to finish it (untagged block items skip irregular students).
   const takers = item.courseId
     ? state.members.filter((m) => !m.excludedCourseIds.includes(item.courseId))
@@ -694,6 +702,45 @@ export function ScheduleDetailsDialog({
             </div>
             <div className="sched-note-body">
               <LinkifiedText text={item.note.trim()} />
+            </div>
+          </div>
+        )}
+        {coverageItems.length > 0 && (
+          <div className="sched-files">
+            <div className="small bold muted sched-files-head">
+              <DesignIcon name="book" size={13} />
+              <span>{coverageItems.length === 1 ? 'COVERAGE MATERIAL' : `COVERAGE MATERIALS (${coverageItems.length})`}</span>
+            </div>
+            <div className="stack" style={{ gap: 6 }}>
+              {coverageItems.map((c) => {
+                const format = ContentRules.formatOf(c);
+                const meta = c.file ? `${format.label} · ${sizeText(c.file.sizeBytes)}` : [format.label, ContentRules.sourceOf(c.url)].filter(Boolean).join(' · ');
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="sched-file-card"
+                    onClick={() => {
+                      if (c.file) {
+                        onDismiss();
+                        navigate(`/class/${state.classId}/file/${c.id}`);
+                      } else {
+                        openLink(c.url, actions.showNotice);
+                      }
+                    }}
+                  >
+                    <span className="sched-file-ico">
+                      <DesignIcon name={c.file ? fileIconName(c.file) : 'link'} size={18} />
+                    </span>
+                    <span className="grow sched-file-meta">
+                      <span className="semibold sched-file-name">{c.title}</span>
+                      <span className="small muted">{meta}</span>
+                    </span>
+                    <span className="small semibold sched-file-open">Open</span>
+                    <DesignIcon name="chev" size={16} className="muted" />
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -880,6 +927,9 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
   const [dueTimeMinutes, setDueTimeMinutes] = useState<number | null>(() => ScheduleLogic.normalizeDueTime(existing?.dueTimeMinutes));
   const [cancelled, setCancelled] = useState(existing ? ScheduleLogic.isCancelled(existing) : false);
   const [note, setNote] = useState(existing?.note ?? '');
+  const [contentIds, setContentIds] = useState<string[]>(() => [...(existing?.contentIds ?? [])]);
+  const [pickingCoverage, setPickingCoverage] = useState(false);
+  const [coverageSearch, setCoverageSearch] = useState('');
   const [files, setFiles] = useState<ContentFile[]>(existing?.files ?? []);
   const [progress, setProgress] = useState<number | null>(null);
   const [sending, setSending] = useState('');
@@ -958,6 +1008,33 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
   const [renamingFile, setRenamingFile] = useState<ContentFile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const courseName = state.courses.find((c) => c.id === courseId)?.name ?? 'Whole class (no course)';
+  const isAssessment = ScheduleLogic.isAssessmentKind(kind);
+  const availableCoverage = useMemo(() => {
+    const pool = courseId ? state.contents.filter((c) => c.courseId === courseId) : state.contents;
+    return [...pool].sort(ContentRules.comparator('NEWEST'));
+  }, [state.contents, courseId]);
+  const selectedCoverage = useMemo(
+    () =>
+      contentIds
+        .map((id) => availableCoverage.find((c) => c.id === id))
+        .filter((c): c is ContentItem => !!c),
+    [contentIds, availableCoverage],
+  );
+  const filteredCoverage = useMemo(() => {
+    const q = coverageSearch.trim();
+    return q ? availableCoverage.filter((c) => ContentRules.matches(c, q)) : availableCoverage;
+  }, [availableCoverage, coverageSearch]);
+  const pickCourse = (nextCourseId: string) => {
+    setCourseId(nextCourseId);
+    if (nextCourseId) {
+      const valid = new Set(state.contents.filter((c) => c.courseId === nextCourseId).map((c) => c.id));
+      setContentIds((prev) => prev.filter((id) => valid.has(id)));
+    }
+    setPickingCourse(false);
+  };
+  const toggleCoverage = (id: string) => {
+    setContentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 15 ? [...prev, id] : prev));
+  };
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -976,6 +1053,7 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
         dueTimeMinutes,
         status: cancelled ? 'CANCELLED' : 'PENDING',
         note,
+        contentIds: isAssessment ? selectedCoverage.map((c) => c.id) : [],
         files,
         createdByUid: existing?.createdByUid ?? '',
         createdAtMillis: existing?.createdAtMillis ?? 0,
@@ -1053,6 +1131,63 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
       <Field label="Note (optional)">
         <textarea value={note} placeholder="e.g. Covers Units 1 to 3, bring a calculator" onChange={(e) => setNote(e.target.value.slice(0, 160))} />
       </Field>
+      {isAssessment && state.room?.contentsEnabled !== false && (
+        <div className="stack upload-box">
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="small semibold muted">Coverage materials from Contents (optional)</span>
+            {selectedCoverage.length > 0 && (
+              <button type="button" className="btn text small" onClick={() => setContentIds([])}>
+                Clear
+              </button>
+            )}
+          </div>
+          {selectedCoverage.length > 0 && (
+            <div className="sched-cov-chips">
+              {selectedCoverage.map((c) => (
+                <span key={c.id} className="sched-cov-chip">
+                  <DesignIcon name={c.file ? fileIconName(c.file) : 'link'} size={13} />
+                  <span className="ellipsis">{c.title}</span>
+                  <button
+                    type="button"
+                    className="sched-cov-remove"
+                    aria-label={`Remove ${c.title}`}
+                    onClick={() => toggleCoverage(c.id)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {availableCoverage.length === 0 ? (
+            <p className="small muted" style={{ margin: 0 }}>
+              {courseId
+                ? 'No files or links in Contents for this course yet.'
+                : 'No files or links in Contents yet.'}
+            </p>
+          ) : (
+            <button
+              type="button"
+              className="btn outline block"
+              disabled={busy}
+              onClick={() => {
+                setCoverageSearch('');
+                setPickingCoverage(true);
+              }}
+            >
+              <DesignIcon name="book" size={16} />
+              <span>
+                {selectedCoverage.length === 0
+                  ? `Choose files from Contents (${availableCoverage.length})`
+                  : `Edit coverage materials (${selectedCoverage.length} selected)`}
+              </span>
+            </button>
+          )}
+          <div className="small muted">
+            Shown as quick study shortcuts on the Home countdown and in this item's details.
+          </div>
+        </div>
+      )}
       {canUpload && (
         <div className="stack upload-box">
           <span className="small semibold muted">Attachments (optional)</span>
@@ -1122,14 +1257,78 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
           }
         >
           <div className="scroll-list">
-            <button type="button" className="list-row" onClick={() => (setCourseId(''), setPickingCourse(false))}>
+            <button type="button" className="list-row" onClick={() => pickCourse('')}>
               Whole class (no course)
             </button>
             {state.courses.map((c) => (
-              <button key={c.id} type="button" className="list-row" onClick={() => (setCourseId(c.id), setPickingCourse(false))}>
+              <button key={c.id} type="button" className="list-row" onClick={() => pickCourse(c.id)}>
                 {c.name}
               </button>
             ))}
+          </div>
+        </Dialog>
+      )}
+
+      {pickingCoverage && (
+        <Dialog
+          title="Coverage materials"
+          onClose={() => setPickingCoverage(false)}
+          actions={
+            <button type="button" className="btn solid" onClick={() => setPickingCoverage(false)}>
+              Done ({selectedCoverage.length})
+            </button>
+          }
+        >
+          <div className="stack" style={{ gap: 10 }}>
+            {availableCoverage.length > 6 && (
+              <input
+                className="input"
+                type="search"
+                aria-label="Search materials"
+                placeholder="Search course files or links"
+                value={coverageSearch}
+                onChange={(e) => setCoverageSearch(e.target.value)}
+              />
+            )}
+            <div className="scroll-list">
+              {filteredCoverage.length === 0 ? (
+                <p className="empty" style={{ padding: 16, margin: 0 }}>No matching files or links.</p>
+              ) : (
+                filteredCoverage.map((c) => {
+                  const picked = contentIds.includes(c.id);
+                  const format = ContentRules.formatOf(c);
+                  const cCourse = !courseId ? state.courses.find((x) => x.id === c.courseId) : undefined;
+                  const meta = [
+                    cCourse?.name,
+                    format.label,
+                    c.file ? sizeText(c.file.sizeBytes) : ContentRules.sourceOf(c.url),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={picked}
+                      className={'list-row sched-cov-pick-row' + (picked ? ' picked' : '')}
+                      onClick={() => toggleCoverage(c.id)}
+                    >
+                      <span className={'done-check' + (picked ? ' on' : '')} aria-hidden>
+                        {picked && '✓'}
+                      </span>
+                      <span className="grow ellipsis-box">
+                        <span className="title ellipsis">{c.title}</span>
+                        <span className="sub ellipsis">
+                          {cCourse && <CourseDot color={cCourse.color || 'var(--accent)'} />}
+                          {meta}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
         </Dialog>
       )}

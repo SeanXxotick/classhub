@@ -78,6 +78,30 @@ describe('ScheduleLogic', () => {
     expect(ScheduleView.isOverdue(due5pm, at5pm)).toBe(true);
     expect(ScheduleView.isOverdue(due1159, at5pm)).toBe(false);
   });
+
+  it('filters upcoming assessments and formats countdown readouts', () => {
+    const day0 = at(2026, 10, 18); // same day as now (8 PM)
+    const day1 = at(2026, 10, 19);
+    const day4 = at(2026, 10, 22);
+    const list = [
+      newScheduleItem({ id: 'hw', title: 'HW', kind: 'DEADLINE', dueMillis: day1 }),
+      newScheduleItem({ id: 'pastQuiz', title: 'Past Quiz', kind: 'QUIZ', dueMillis: day0, dueTimeMinutes: 900 }), // 3 PM (past 8 PM)
+      newScheduleItem({ id: 'tonightQuiz', title: 'Tonight Quiz', kind: 'QUIZ', dueMillis: day0, dueTimeMinutes: 1350 }), // 10:30 PM (2h 30m left)
+      newScheduleItem({ id: 'tmrwExam', title: 'Midterm', kind: 'EXAM', dueMillis: day1 }),
+      newScheduleItem({ id: 'doneRec', title: 'Recitation', kind: 'RECITATION', dueMillis: day1 }),
+      newScheduleItem({ id: 'laterRec', title: 'Oral Rec', kind: 'RECITATION', dueMillis: day4 }),
+      newScheduleItem({ id: 'cancelExam', title: 'Cancelled', kind: 'EXAM', dueMillis: day1, status: 'CANCELLED' }),
+    ];
+    const upcoming = ScheduleLogic.upcomingAssessments(list, now, new Set(['doneRec']));
+    expect(upcoming.map((i) => i.id)).toEqual(['tonightQuiz', 'tmrwExam', 'laterRec']);
+    expect(ScheduleLogic.countdownReadout(upcoming[0], now)).toEqual({ value: '2h 30m', unit: 'left today' });
+    expect(ScheduleLogic.countdownReadout(upcoming[1], now)).toEqual({ value: '1', unit: 'day left' });
+    expect(ScheduleLogic.countdownReadout(upcoming[2], now)).toEqual({ value: '4', unit: 'days left' });
+    expect(ScheduleLogic.countdownReadout(newScheduleItem({ id: 't', title: 'T', kind: 'QUIZ', dueMillis: day0 }), now)).toEqual({
+      value: 'Today',
+      unit: 'due today',
+    });
+  });
 });
 
 describe('ScheduleView', () => {

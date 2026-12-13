@@ -326,8 +326,16 @@ export function ContentsTab({
 }) {
   useSettingsVersion();
   const { actions } = useClass();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCourse = searchParams.get('course');
   const [query, setQuery] = useState('');
-  const [courseFilter, setCourseFilter] = useState(ALL);
+  const [courseFilter, setCourseFilter] = useState(() => (urlCourse !== null ? urlCourse : ALL));
+  useEffect(() => {
+    if (urlCourse !== null) {
+      setCourseFilter(urlCourse);
+      setSearchParams({ tab: 'CONTENTS' }, { replace: true });
+    }
+  }, [urlCourse, setSearchParams]);
   const [sort, setSort] = useState<ContentSort>('NEWEST');
   const [typeFilter, setTypeFilter] = useState<string>(ALL);
   const [groupByCourse, setGroupByCourse] = useState(true);

@@ -3689,3 +3689,205 @@ button.list-row:hover {
   padding: 9px 0;
   gap: 14px;
 }
+
+/* ---------------- Home Assessment Countdown & Coverage Picker ---------------- */
+.home-countdown-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+  border-left: 4px solid var(--cd-color, var(--accent));
+  background: var(--surface);
+}
+.home-countdown-card.urgent {
+  border-color: color-mix(in srgb, var(--cd-color, var(--accent)) 36%, var(--card-border));
+  border-left-color: var(--cd-color, var(--accent));
+  background: color-mix(in srgb, var(--cd-color, var(--accent)) 5%, var(--surface));
+}
+.home-countdown-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.home-countdown-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.home-countdown-tile {
+  flex: none;
+  min-width: 66px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--cd-color, var(--accent)) 13%, var(--surface-variant));
+  color: var(--cd-color, var(--accent));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.1;
+}
+.home-countdown-val {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.home-countdown-unit {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.88;
+}
+.home-countdown-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-countdown-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.home-countdown-kind {
+  font-weight: 700;
+  color: var(--cd-color, var(--accent));
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.home-countdown-course {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+.home-countdown-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--on-surface);
+  line-height: 1.25;
+}
+.home-countdown-date {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.home-countdown-nav {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.home-countdown-shortcuts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--card-border);
+}
+.home-countdown-shortcuts-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  flex: none;
+}
+.home-countdown-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.home-countdown-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.home-countdown-chip:hover {
+  border-color: var(--cd-color, var(--accent));
+  background: color-mix(in srgb, var(--cd-color, var(--accent)) 10%, var(--surface));
+}
+.home-countdown-chip.more {
+  color: var(--muted);
+}
+.sched-cov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sched-cov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--surface-variant);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.sched-cov-remove {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.sched-cov-remove:hover {
+  color: var(--error);
+}
+.sched-cov-pick-row {
+  text-align: left;
+}
+.sched-cov-pick-row.picked {
+  background: color-mix(in srgb, var(--accent, var(--primary)) 8%, transparent);
+}
+@media (max-width: 560px) {
+  .home-countdown-top {
+    flex-wrap: wrap;
+  }
+  .home-countdown-nav {
+    margin-left: auto;
+  }
+  .home-countdown-chip {
+    max-width: 100%;
+  }
+}

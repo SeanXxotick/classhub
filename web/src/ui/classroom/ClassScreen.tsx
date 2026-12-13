@@ -2,7 +2,7 @@ import { FileViewerScreen, ScheduleFileViewerScreen, SubmissionFileViewerScreen 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import type { JoinRequest, Member, Permission, ScheduleItem } from '../../data/models';
+import type { ContentItem, JoinRequest, Member, Permission, ScheduleItem } from '../../data/models';
 import { db } from '../../data/firebase';
 import { useAnnouncements, useClaims, useCommentsSince, useMyComments } from '../../data/features';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
@@ -25,7 +25,7 @@ import { dayOf, monthLong, parseDay, today, weekday, weekdayLong, type DayKey } 
 import { Avatar, ConfirmDialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
 import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
-import { ContentFormScreen, ContentsTab } from '../contents/ContentsUi';
+import { ContentFormScreen, ContentsTab, openLink } from '../contents/ContentsUi';
 import { AddRecordChooser, balanceText, dayHeader as ledgerDayHeader, LedgerTab, signedMoney } from '../ledger/LedgerUi';
 import { ChargeStudentsScreen, RecordRoute } from '../ledger/RecordForms';
 import { kindLabel, longDay, monthDay, ScheduleDetailsDialog, ScheduleFormScreen, ScheduleTab } from '../schedule/ScheduleUi';
@@ -443,6 +443,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
             onSeeLedgerSettings={() => setParams({ tab: 'LEDGER', view: 'statement' }, { replace: true })}
             onSeeSchedule={() => setTab('SCHEDULE')}
             onSeeTimetable={() => setParams({ tab: 'SCHEDULE', view: 'timetable' }, { replace: true })}
+            onSeeCourseContents={(courseId) => setParams({ tab: 'CONTENTS', course: courseId }, { replace: true })}
             onSeeNews={() => setTab('NEWS')}
             onSeePolls={() => setParams({ tab: 'NEWS', polls: '1' }, { replace: true })}
             onToggleDone={onToggleDone}
@@ -562,6 +563,7 @@ function HomeTab({
   onSeeLedgerSettings,
   onSeeSchedule,
   onSeeTimetable,
+  onSeeCourseContents,
   onSeeNews,
   onSeePolls,
   onToggleDone,
@@ -576,6 +578,7 @@ function HomeTab({
   onSeeLedgerSettings: () => void;
   onSeeSchedule: () => void;
   onSeeTimetable: () => void;
+  onSeeCourseContents: (courseId: string) => void;
   onSeeNews: () => void;
   onSeePolls: () => void;
   onToggleDone: (item: ScheduleItem, done: boolean) => void;
@@ -586,6 +589,7 @@ function HomeTab({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [openedScheduleId, setOpenedScheduleId] = useState<string | null>(null);
   const [workTab, setWorkTab] = useState<'todo' | 'done'>('todo');
+  const [countdownIdx, setCountdownIdx] = useState(0);
   const [balanceExpanded, setBalanceExpanded] = useState(false);
   const [permsExpanded, setPermsExpanded] = useState(false);
   const room = state.room!;
@@ -601,6 +605,8 @@ function HomeTab({
   const mySchedule = state.schedule.filter((i) => state.takes(i.courseId));
   const overdueItems = ScheduleView.filter(mySchedule, 'OVERDUE', now, state.myDone);
   const upcomingItems = ScheduleView.filter(mySchedule, 'UPCOMING', now, state.myDone);
+  const upcomingTests = ScheduleLogic.upcomingAssessments(mySchedule, now, state.myDone);
+  const activeTest = upcomingTests.length > 0 ? upcomingTests[Math.min(countdownIdx, upcomingTests.length - 1)] : null;
   const todoItems = [...overdueItems, ...upcomingItems];
   const doneItems = ScheduleView.filter(mySchedule, 'DONE', now, state.myDone);
   const shownWork = (workTab === 'todo' ? todoItems : doneItems).slice(0, 6);
@@ -775,6 +781,133 @@ function HomeTab({
             </div>
           </section>
         )}
+
+        {/* Upcoming Quiz / Exam / Recitation Countdown: above Coming up & Next class on desktop, below Manage on phones */}
+        {room.scheduleEnabled && activeTest && (() => {
+          const readout = ScheduleLogic.countdownReadout(activeTest, now);
+          const testDay = dayOf(activeTest.dueMillis);
+          const testTime = ScheduleLogic.formatDueTime(activeTest.dueTimeMinutes);
+          const testCourse = state.courses.find((c) => c.id === activeTest.courseId);
+          const testColor = testCourse ? testCourse.color || 'var(--accent)' : 'var(--accent)';
+          const linkedContents = (activeTest.contentIds ?? [])
+            .map((id) => state.contents.find((c) => c.id === id))
+            .filter((c): c is ContentItem => !!c);
+          const courseContentCount =
+            room.contentsEnabled !== false && activeTest.courseId
+              ? state.contents.filter((c) => c.courseId === activeTest.courseId).length
+              : 0;
+          const visibleLinks = linkedContents.slice(0, 3);
+          const extraLinks = linkedContents.length - visibleLinks.length;
+          const isUrgent = ScheduleLogic.daysUntil(activeTest.dueMillis, now) <= 1;
+          const idx = Math.min(countdownIdx, upcomingTests.length - 1);
+
+          return (
+            <section
+              className={'home-countdown-card' + (isUrgent ? ' urgent' : '')}
+              style={{ '--cd-color': testColor } as CSSProperties}
+              aria-label={`Upcoming ${kindLabel(activeTest.kind)} countdown`}
+            >
+              <div className="home-countdown-top">
+                <button
+                  type="button"
+                  className="home-countdown-main"
+                  onClick={() => setOpenedScheduleId(activeTest.id)}
+                >
+                  <div className="home-countdown-tile" aria-hidden>
+                    <span className="home-countdown-val">{readout.value}</span>
+                    <span className="home-countdown-unit">{readout.unit}</span>
+                  </div>
+                  <div className="home-countdown-info">
+                    <div className="home-countdown-meta">
+                      <span className="home-countdown-kind">{kindLabel(activeTest.kind)}</span>
+                      {testCourse && (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span className="home-countdown-course">
+                            <span className="home-course-sq" style={{ background: testColor, marginTop: 0 }} aria-hidden />
+                            <span className="ellipsis">{testCourse.name}</span>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="home-countdown-title">{activeTest.title}</div>
+                    <div className="home-countdown-date">
+                      {longDay(testDay)}
+                      {testTime ? ` (${testTime})` : ''}
+                    </div>
+                  </div>
+                </button>
+                {upcomingTests.length > 1 && (
+                  <div className="home-countdown-nav">
+                    <span className="tiny muted">{`${idx + 1}/${upcomingTests.length}`}</span>
+                    <button
+                      type="button"
+                      className="save-png-step-btn"
+                      aria-label="Previous upcoming assessment"
+                      disabled={idx === 0}
+                      onClick={() => setCountdownIdx((v) => Math.max(0, v - 1))}
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      className="save-png-step-btn"
+                      aria-label="Next upcoming assessment"
+                      disabled={idx >= upcomingTests.length - 1}
+                      onClick={() => setCountdownIdx((v) => Math.min(upcomingTests.length - 1, v + 1))}
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {(visibleLinks.length > 0 || (linkedContents.length === 0 && courseContentCount > 0)) && (
+                <div className="home-countdown-shortcuts">
+                  <span className="home-countdown-shortcuts-label">
+                    <DesignIcon name="book" size={13} />
+                    <span>{visibleLinks.length > 0 ? 'Coverage' : 'Study files'}</span>
+                  </span>
+                  <div className="home-countdown-chips">
+                    {visibleLinks.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="home-countdown-chip"
+                        title={c.title}
+                        onClick={() => {
+                          if (c.file) navigate(`${base}/file/${c.id}`);
+                          else openLink(c.url, actions.showNotice);
+                        }}
+                      >
+                        <DesignIcon name={c.file ? 'file' : 'link'} size={13} />
+                        <span className="ellipsis">{c.title}</span>
+                      </button>
+                    ))}
+                    {extraLinks > 0 && (
+                      <button
+                        type="button"
+                        className="home-countdown-chip more"
+                        onClick={() => setOpenedScheduleId(activeTest.id)}
+                      >
+                        {`+${extraLinks} more`}
+                      </button>
+                    )}
+                    {linkedContents.length === 0 && courseContentCount > 0 && (
+                      <button
+                        type="button"
+                        className="home-countdown-chip"
+                        onClick={() => onSeeCourseContents(activeTest.courseId)}
+                      >
+                        <span>{`Open course files (${courseContentCount}) ›`}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* Asymmetric 2-Column Main Area: Work + News on Left, Next Class + Balance on Right */}
         <div className="home-v2-grid">

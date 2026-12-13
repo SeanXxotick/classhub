@@ -1,4 +1,4 @@
-import type { ScheduleItem } from '../data/models';
+import type { ScheduleItem, ScheduleKind } from '../data/models';
 import { dayOf, daysBetween } from './dates';
 
 /**
@@ -74,6 +74,37 @@ export const ScheduleLogic = {
     return items
       .filter((it) => ScheduleLogic.isOpen(it, doneIds) && ScheduleLogic.isPastDue(it, nowMillis))
       .sort(ScheduleLogic.compareDue);
+  },
+
+  /** True for assessments (Quiz, Exam, Recitation) that support study material shortcuts and countdowns. */
+  isAssessmentKind(kind: ScheduleKind): boolean {
+    return kind === 'QUIZ' || kind === 'EXAM' || kind === 'RECITATION';
+  },
+
+  /** Open, non-overdue quizzes, exams, and recitations due today or later, soonest first. */
+  upcomingAssessments(items: ScheduleItem[], nowMillis: number, doneIds: Set<string> = new Set()): ScheduleItem[] {
+    return ScheduleLogic.upcoming(items, nowMillis, doneIds).filter((it) => ScheduleLogic.isAssessmentKind(it.kind));
+  },
+
+  /** Short countdown readout for the Home assessment countdown card. */
+  countdownReadout(item: ScheduleItem, nowMillis: number): { value: string; unit: string } {
+    const days = ScheduleLogic.daysUntil(item.dueMillis, nowMillis);
+    if (days > 1) return { value: String(days), unit: 'days left' };
+    if (days === 1) return { value: '1', unit: 'day left' };
+    const dueMin = ScheduleLogic.normalizeDueTime(item.dueTimeMinutes);
+    if (dueMin !== null) {
+      const nowDate = new Date(nowMillis);
+      const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const diff = Math.max(0, dueMin - nowMin);
+      if (diff >= 60) {
+        const h = Math.floor(diff / 60);
+        const m = diff % 60;
+        return { value: m > 0 ? `${h}h ${m}m` : `${h}h`, unit: 'left today' };
+      }
+      if (diff > 0) return { value: `${diff}m`, unit: 'left today' };
+      return { value: 'Now', unit: 'due now' };
+    }
+    return { value: 'Today', unit: 'due today' };
   },
 
   /** "Today", "Tomorrow", "In 5 days", "3 days ago" */
