@@ -681,6 +681,8 @@ button.list-row:hover {
 .home-hero-identity .class-meta {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   margin-top: 0;
   line-height: 1.2;
 }
@@ -3342,6 +3344,10 @@ button.list-row:hover {
   font-size: 13px;
 }
 .members-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   padding: 11px 16px 10px;
   border-bottom: 1px solid var(--card-border);
 }
@@ -3472,4 +3478,48 @@ button.list-row:hover {
 .manage-danger-card .members-card-head {
   color: var(--ch-danger);
   border-bottom-color: color-mix(in srgb, var(--ch-danger) 20%, var(--card-border));
+}
+
+/* ---------------- Live Online Presence ---------------- */
+.online-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--on-surface-variant);
+}
+.online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #22C55E;
+  flex: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #22C55E 24%, transparent);
+}
+.chip .online-dot {
+  margin-right: 2px;
+  box-shadow: none;
+}
+.avatar-presence-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.avatar-online-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #22C55E;
+  border: 2px solid var(--surface);
+  pointer-events: none;
+}
+@media (min-width: 780px) {
+  .members-grid .list-row .avatar-online-dot {
+    border-color: var(--surface-variant);
+  }
+  .members-grid .list-row:hover .avatar-online-dot {
+    border-color: color-mix(in srgb, var(--on-surface) 4%, var(--surface-variant));
+  }
 }

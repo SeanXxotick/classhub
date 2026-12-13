@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "presence": {
+      "$classId": {
+        ".read": "auth != null",
+        "$uid": {
+          "$sessionId": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "$classId.length <= 64 && $sessionId.length <= 64 && newData.isBoolean() && newData.val() === true"
+          }
+        }
+      }
+    }
+  }
+}

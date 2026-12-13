@@ -710,7 +710,18 @@ function HomeTab({
             <span className="home-hero-class-name">{room.name}</span>
             <ClassWeekBadge state={state} />
             <span className="small semibold muted class-meta">
-              {state.members.length} member{s(state.members.length)} · {state.myRole?.name ?? 'Member'}
+              <span>{state.members.length} member{s(state.members.length)}</span>
+              {state.onlineUids.size > 0 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="online-meta" title={`${state.onlineUids.size} online right now`}>
+                    <span className="online-dot" aria-hidden />
+                    {state.onlineUids.size} online
+                  </span>
+                </>
+              )}
+              <span aria-hidden>·</span>
+              <span>{state.myRole?.name ?? 'Member'}</span>
             </span>
           </div>
           {room.description.trim() && <p className="home-hero-desc muted">{room.description}</p>}
@@ -1364,30 +1375,36 @@ function MembersTab({
 
 function MembersList({ state, canManage, onOpenMember }: { state: ClassState; canManage: boolean; onOpenMember: (id: string) => void }) {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'ONLINE' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>('ALL');
   const [courseFilter, setCourseFilter] = useState('*');
   const canFilterOwes = state.room?.ledgerEnabled !== false && state.seeAll;
   const hasIrregular = canManage && state.members.some((m) => m.irregular);
+  const onlineCount = state.onlineUids.size;
+  const hasOnline = onlineCount > 0;
   const filterableCourses = useMemo(
     () => (state.isIrregular && !canManage ? state.courses.filter((c) => state.takes(c.id)) : state.courses),
     [state, canManage],
   );
   const activeCourse = courseFilter !== '*' && filterableCourses.some((c) => c.id === courseFilter) ? courseFilter : '*';
+  const activeFilter =
+    (filter === 'ONLINE' && !hasOnline) || (filter === 'OWES' && !canFilterOwes) || (filter === 'IRREGULAR' && !hasIrregular)
+      ? 'ALL'
+      : filter;
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = byLastName(state.members).filter((m) => {
     if (activeCourse !== '*' && m.excludedCourseIds.includes(activeCourse)) return false;
-    if (filter === 'OWES' && canFilterOwes && state.balanceOf(m.id) >= 0) return false;
-    if (filter === 'OFFICERS') {
+    if (activeFilter === 'ONLINE' && !state.onlineUids.has(m.id)) return false;
+    if (activeFilter === 'OWES' && canFilterOwes && state.balanceOf(m.id) >= 0) return false;
+    if (activeFilter === 'OFFICERS') {
       const role = state.roleOf(m);
       if (!role || (!role.locked && role.permissions.length === 0)) return false;
     }
-    if (filter === 'IRREGULAR' && !m.irregular) return false;
+    if (activeFilter === 'IRREGULAR' && !m.irregular) return false;
     if (words.length === 0) return true;
     const roleName = state.roleOf(m)?.name ?? '';
     const hay = `${m.name} ${listName(m)} ${roleName}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
-  const activeFilter = (filter === 'OWES' && !canFilterOwes) || (filter === 'IRREGULAR' && !hasIrregular) ? 'ALL' : filter;
   return (
     <div className="stack">
       {state.members.length > 0 && (
@@ -1414,12 +1431,14 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
             {(
               [
                 ['ALL', 'All'],
+                ...(hasOnline ? ([['ONLINE', `Online (${onlineCount})`]] as const) : []),
                 ...(canFilterOwes ? ([['OWES', 'Owes money']] as const) : []),
                 ['OFFICERS', 'Officers'],
                 ...(hasIrregular ? ([['IRREGULAR', 'Outside block']] as const) : []),
               ] as const
             ).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={activeFilter === id} className={'chip' + (activeFilter === id ? ' selected' : '')} onClick={() => setFilter(id)}>
+                {id === 'ONLINE' && <span className="online-dot" aria-hidden />}
                 {label}
               </button>
             ))}
@@ -1428,10 +1447,26 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
       )}
       <div className="card flush">
         <div className="members-card-head small semibold muted">
-          {words.length > 0 || activeFilter !== 'ALL' || activeCourse !== '*'
-            ? `${shown.length} of ${state.members.length} member${s(state.members.length)}`
-            : `${state.members.length} member${s(state.members.length)}`}
-          {canManage ? '  ·  Tap someone to set their role or courses' : ''}
+          <span>
+            {words.length > 0 || activeFilter !== 'ALL' || activeCourse !== '*'
+              ? `${shown.length} of ${state.members.length} member${s(state.members.length)}`
+              : `${state.members.length} member${s(state.members.length)}`}
+          </span>
+          {hasOnline && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="online-meta">
+                <span className="online-dot" aria-hidden />
+                {onlineCount} online
+              </span>
+            </>
+          )}
+          {canManage && (
+            <>
+              <span aria-hidden>·</span>
+              <span>Tap someone to set their role or courses</span>
+            </>
+          )}
         </div>
         {shown.length === 0 ? (
           <p className="empty" style={{ padding: 20 }}>Nothing matches.</p>
@@ -1476,9 +1511,13 @@ function MemberRow({ member, state, isMe, onClick }: { member: Member; state: Cl
         : null;
   const balance = state.balanceOf(member.id);
   const showBalance = state.room?.ledgerEnabled !== false && (state.seeAll || isMe);
+  const online = state.onlineUids.has(member.id);
   const content = (
     <>
-      <Avatar photo={state.avatars.get(member.id)} name={member.name} color={hexColor(role?.colorHex, '#6B768A')} />
+      <span className="avatar-presence-wrap">
+        <Avatar photo={state.avatars.get(member.id)} name={member.name} color={hexColor(role?.colorHex, '#6B768A')} />
+        {online && <span className="avatar-online-dot" title="Online now" aria-label="Online now" />}
+      </span>
       <span className="grow ellipsis-box">
         <span className="title ellipsis">{isMe ? `${listName(member)} (you)` : listName(member)}</span>
         {(showBalance || courseNote) && (

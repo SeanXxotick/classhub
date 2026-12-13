@@ -14,6 +14,7 @@ import { deleteFile } from '../../data/files';
 import { tapHaptic } from '../../data/native';
 import { queueNotice } from '../../data/notify';
 import * as photoRepo from '../../data/photoRepo';
+import { useClassPresence } from '../../data/presence';
 import {
   newClassRoom,
   newContentItem,
@@ -79,6 +80,8 @@ export interface ClassState {
   progress: StudentProgress[];
   avatars: Map<string, string>;
   classPhoto: string | null;
+  /** Current class members who have an active live session right now. */
+  onlineUids: ReadonlySet<string>;
   error: string | null;
   balances: Map<string, number>;
   /** The class is gone, or this user is no longer in it. */
@@ -195,6 +198,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
   const memberIds = useMemo(() => (members.data ?? []).map((m) => m.id), [members.data]);
 
   const avatars = photoRepo.useAvatars(memberIds);
+  const rawOnlineUids = useClassPresence(classId, uid, allowed);
   const settingsVer = useSettingsVersion();
 
   const state = useMemo<ClassState>(() => {
@@ -230,6 +234,11 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       isIrregular ? !!courseId && !skipped.has(courseId) : !courseId || !skipped.has(courseId);
     const allContents = contents.data ?? [];
     const allSchedule = [...(schedule.data ?? [])].sort((a, b) => a.dueMillis - b.dueMillis);
+    const memberIdSet = new Set(memberList.map((m) => m.id));
+    const onlineUids = new Set<string>();
+    for (const id of rawOnlineUids) {
+      if (memberIdSet.has(id)) onlineUids.add(id);
+    }
     return {
       classId,
       myUid: uid,
@@ -255,6 +264,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       progress: progressList,
       avatars,
       classPhoto: classPhoto.data ?? null,
+      onlineUids,
       error,
       balances,
       removed: !loading && !error && (roomValue === null || meValue === null || denied),
@@ -267,7 +277,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       can,
       takes,
     };
-  }, [classId, uid, room, me, roles, members, courses, records, seeAll, summary, charges, joinRequests, pendingOpenings, contents, schedule, progress, avatars, classPhoto, settingsVer]);
+  }, [classId, uid, room, me, roles, members, courses, records, seeAll, summary, charges, joinRequests, pendingOpenings, contents, schedule, progress, avatars, classPhoto, rawOnlineUids, settingsVer]);
 
   const notice = useNotice();
   const [busy, setBusy] = useState(false);
