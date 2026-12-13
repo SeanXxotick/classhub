@@ -32,7 +32,8 @@ export type ThemeId =
   | 'DISCORD'
   | 'SPOTIFY'
   | 'SYNTHWAVE'
-  | 'MINECRAFT';
+  | 'MINECRAFT'
+  | 'CURSED';
 
 export type ThemeMode = 'SYSTEM' | ThemeId;
 
@@ -313,6 +314,19 @@ export const THEMES: readonly ThemeSpec[] = [
     overridesClassColor: true,
     classAccentOverride: '#367c2b',
     flair: 'Blocky',
+  },
+  {
+    id: 'CURSED',
+    palette: 'cursed',
+    name: 'Cursed',
+    tagline: 'Deep-fried 1999 fever dream. Use at your own risk.',
+    dark: false,
+    group: 'pop',
+    barColor: '#d4ff00',
+    swatches: ['#d4ff00', '#fffb38', '#2b0047', '#c80064'],
+    overridesClassColor: true,
+    classAccentOverride: '#c80064',
+    flair: 'DO NOT',
   },
 ];
 

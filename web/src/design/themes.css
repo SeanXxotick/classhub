@@ -783,6 +783,177 @@ h3,
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='12' height='3' fill='%2359b848'/%3E%3Crect x='2' y='0' width='2' height='2' fill='%2372cf5f'/%3E%3Crect x='8' y='1' width='2' height='2' fill='%23439636'/%3E%3Crect x='1' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='5' y='3' width='2' height='1' fill='%23439636'/%3E%3Crect x='9' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='0' y='3' width='1' height='9' fill='%236b4c35'/%3E%3Crect x='1' y='5' width='2' height='7' fill='%237c583d'/%3E%3Crect x='3' y='3' width='2' height='9' fill='%236b4c35'/%3E%3Crect x='5' y='4' width='2' height='8' fill='%237c583d'/%3E%3Crect x='7' y='3' width='2' height='9' fill='%236b4c35'/%3E%3Crect x='9' y='5' width='2' height='7' fill='%237c583d'/%3E%3Crect x='11' y='3' width='1' height='9' fill='%235a3f2b'/%3E%3Crect x='2' y='7' width='2' height='2' fill='%235a3f2b'/%3E%3Crect x='7' y='8' width='2' height='2' fill='%235a3f2b'/%3E%3Crect x='5' y='6' width='1' height='1' fill='%238c674a'/%3E%3C/svg%3E");
 }
 
+/* ---- Cursed (Deep-fried 1999 GeoCities fever dream) ---- */
+@keyframes cursed-wobble {
+  0%, 100% { transform: rotate(-1.6deg) skewX(-4deg); }
+  50% { transform: rotate(1.8deg) skewX(5deg); }
+}
+@keyframes cursed-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+:root[data-palette='cursed'] {
+  --bg: #d4ff00;
+  --surface: #fffb38;
+  --surface-variant: #7cfcff;
+  --surface-elevated: #ff9ef5;
+  --on-surface: #2b0047;
+  --muted: #b0007a;
+  --outline: #ff00cc;
+  --card-border: #ff00cc;
+  --shadow: 5px 5px 0 #00e5ff, -3px -3px 0 #ff00aa;
+  --inner-sheen: inset 0 0 0 2px #00ff66;
+  --auth-panel-bg: #ff66ea;
+  --auth-grid-dot: #00ff22;
+  --snackbar-bg: #2b0047;
+
+  --ch-bg: #d4ff00;
+  --ch-surface: #fffb38;
+  --ch-surface-2: #7cfcff;
+  --ch-text: #2b0047;
+  --ch-text-muted: #b0007a;
+  --ch-border: #ff00cc;
+  --ch-border-strong: #0000ff;
+  --ch-card-border: #ff00cc;
+  --ch-font: 'Comic Sans MS', 'Papyrus', 'Chalkboard SE', 'Brush Script MT', cursive;
+  --ch-font-display: 'Papyrus', 'Comic Sans MS', 'Brush Script MT', fantasy;
+  --radius: 26px 4px 22px 6px;
+}
+
+:root[data-palette='cursed'] body {
+  background-image: repeating-linear-gradient(
+    -37deg,
+    #d4ff00 0 18px,
+    #b7ff00 18px 26px,
+    #ff8cf4 26px 31px,
+    #82fffa 31px 38px
+  );
+  letter-spacing: 0.09em;
+  word-spacing: 0.22em;
+  text-shadow: 1.5px 0.8px 0 rgba(255, 0, 220, 0.72), -1.5px -0.8px 0 rgba(0, 240, 255, 0.82);
+}
+
+:root[data-palette='cursed'] .sidebar {
+  background: repeating-linear-gradient(180deg, #ff99f8 0 44px, #7cfcff 44px 88px, #fffb38 88px 132px);
+  border-right: 4px dashed #0000ff;
+}
+
+:root[data-palette='cursed'] .sidebar .brand::after {
+  content: '👁';
+  margin-left: auto;
+  font-size: 16px;
+  display: inline-block;
+  animation: cursed-spin 4s linear infinite;
+}
+
+:root[data-palette='cursed'] h1,
+:root[data-palette='cursed'] h2,
+:root[data-palette='cursed'] h3,
+:root[data-palette='cursed'] .topbar-title,
+:root[data-palette='cursed'] .home-hero-date,
+:root[data-palette='cursed'] .sidebar .brand {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  text-shadow: 3px 2px 0 #ff00cc, -2px -2px 0 #00f7ff, 0 0 8px #ffea00;
+  animation: cursed-wobble 2.8s ease-in-out infinite;
+  transform-origin: left center;
+}
+
+:root[data-palette='cursed'] .card,
+:root[data-palette='cursed'] .ch-card {
+  border: 3px dashed #ff00cc;
+  border-radius: 24px 3px 20px 5px / 6px 22px 4px 19px;
+  box-shadow: 5px 5px 0 #00e5ff, -3px -3px 0 #ff00aa;
+}
+
+:root[data-palette='cursed'] .stack > .card:nth-child(odd),
+:root[data-palette='cursed'] .grid-2 > *:nth-child(odd) {
+  transform: rotate(-1.1deg);
+}
+
+:root[data-palette='cursed'] .stack > .card:nth-child(even),
+:root[data-palette='cursed'] .grid-2 > *:nth-child(even) {
+  transform: rotate(1.15deg);
+}
+
+/* Keep the Appearance card & dropdown upright enough to escape back to sanity */
+:root[data-palette='cursed'] .card:has(.theme-picker) {
+  transform: none !important;
+}
+
+:root[data-palette='cursed'] .theme-menu {
+  background: #fffdf0;
+  border: 3px solid #2b0047;
+  text-shadow: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+:root[data-palette='cursed'] .theme-override-note {
+  background: #2b0047;
+  color: #fffb38;
+  text-shadow: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+:root[data-palette='cursed'] .btn.solid,
+:root[data-palette='cursed'] .btn.outline,
+:root[data-palette='cursed'] .chip {
+  border-radius: 22px 2px 18px 3px / 4px 20px 2px 16px;
+  border: 2px dotted #0000ff;
+  font-style: italic;
+}
+
+:root[data-palette='cursed'] .btn:hover {
+  transform: rotate(-3deg) scale(1.04);
+}
+
+:root[data-palette='cursed'] .avatar {
+  transform: rotate(7deg);
+  border: 2px solid #ff00cc;
+}
+
+:root[data-palette='cursed'] .home-hero {
+  position: relative;
+  overflow: hidden;
+  border-top: 6px dotted #ff00cc;
+  background: linear-gradient(125deg, #fffb38 0%, #82fffa 48%, #ff9ef5 100%);
+}
+
+:root[data-palette='cursed'] .home-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Giant MS-Paint googly-eyed cursed smiley in the hero corner */
+:root[data-palette='cursed'] .home-hero::after {
+  content: '';
+  position: absolute;
+  right: 18px;
+  bottom: 6px;
+  width: 78px;
+  height: 78px;
+  pointer-events: none;
+  opacity: 0.55;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23fffb00' stroke='%23ff00cc' stroke-width='4' stroke-dasharray='6 3'/%3E%3Ccircle cx='21' cy='24' r='9' fill='%23ffffff' stroke='%230000ff' stroke-width='3'/%3E%3Ccircle cx='24' cy='27' r='4' fill='%23000000'/%3E%3Ccircle cx='44' cy='21' r='6' fill='%23ffffff' stroke='%230000ff' stroke-width='3'/%3E%3Ccircle cx='42' cy='19' r='2.5' fill='%23000000'/%3E%3Cpath d='M16 42 Q24 56 33 44 Q42 57 50 39' fill='none' stroke='%23c80064' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-palette='cursed'] h1,
+  :root[data-palette='cursed'] h2,
+  :root[data-palette='cursed'] h3,
+  :root[data-palette='cursed'] .topbar-title,
+  :root[data-palette='cursed'] .home-hero-date,
+  :root[data-palette='cursed'] .sidebar .brand,
+  :root[data-palette='cursed'] .sidebar .brand::after {
+    animation: none;
+  }
+}
+
 /* ==========================================================================
    4. APPEARANCE THEME PICKER DROPDOWN
    ========================================================================== */

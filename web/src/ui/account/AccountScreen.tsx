@@ -550,7 +550,9 @@ function AppearanceCard({ notice }: { notice: (m: string) => void }) {
   function pick(next: ThemeMode, spec?: ThemeSpec) {
     setThemeMode(next);
     setOpen(false);
-    if (spec?.overridesClassColor) {
+    if (next === 'CURSED') {
+      notice('Cursed mode enabled. Good luck reading anything. (Switch back here anytime)');
+    } else if (spec?.overridesClassColor) {
       notice(`${spec.name} enabled. This theme overrides custom class colors on this device.`);
     }
   }
