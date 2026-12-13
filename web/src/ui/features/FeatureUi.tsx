@@ -1967,20 +1967,45 @@ export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeT
 const HOUR_PX = 64;
 const DAY_MS = 86_400_000;
 
-/** The mark that cancels this meeting the next time it happens (today counts), if any. */
-function nextCancelled(meeting: Meeting, meetings: Meeting[], marks: NoClassMark[], now: number, skippedWeeks?: readonly string[] | null): NoClassMark | null {
-  if (isOneTimeMeeting(meeting) && meeting.dateKey) {
-    return marks.find((k) => k.dateKey === meeting.dateKey && (!k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId))) ?? null;
+/** The mark that cancels this meeting on a specific calendar date (YYYY-MM-DD), if any. */
+function cancelledOnDate(meeting: Meeting, dateKey: string, marks: NoClassMark[], skippedWeeks?: readonly string[] | null): NoClassMark | null {
+  if (!dateKey) return null;
+  if (!isOneTimeMeeting(meeting) && isSkippedWeekDate(dateKey, skippedWeeks)) {
+    return { id: 'break', dateKey, courseId: '', reason: 'Break week', createdByUid: '' };
   }
-  const ahead = (meeting.dayOfWeek - manilaDay(now).dayOfWeek + 7) % 7;
-  return meetingsOn(meetings, marks, now + ahead * DAY_MS, skippedWeeks).find((x) => x.meeting.id === meeting.id)?.cancelled ?? null;
+  return marks.find((k) => k.dateKey === dateKey && (!k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId))) ?? null;
 }
 
-/** The whole week as a grid: a column per day that has meetings, time down the side, a block per meeting in its course colour. */
-function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meetings: Meeting[]; marks: NoClassMark[]; onOpen: (m: Meeting) => void }) {
-  const week = useMemo(() => layoutWeek(meetings), [meetings]);
-  const now = Date.now();
-  const today = manilaDay(now).dayOfWeek;
+/** The selected week as a grid: a column per day that has meetings, time down the side, a block per meeting in its course colour. */
+function WeekGrid({
+  state,
+  meetings,
+  marks,
+  weekMonday,
+  todayKey,
+  onOpen,
+}: {
+  state: ClassState;
+  meetings: Meeting[];
+  marks: NoClassMark[];
+  weekMonday: string;
+  todayKey: string;
+  onOpen: (m: Meeting, cancelled: NoClassMark | null) => void;
+}) {
+  const sunday = addDaysKey(weekMonday, 6) ?? weekMonday;
+  const dateForDow = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (let i = 0; i < 7; i++) {
+      const dk = addDaysKey(weekMonday, i);
+      if (dk) map[(i + 1) % 7] = dk;
+    }
+    return map;
+  }, [weekMonday]);
+  const weekMeetings = useMemo(
+    () => meetings.filter((m) => !isOneTimeMeeting(m) || ((m.dateKey ?? '') >= weekMonday && (m.dateKey ?? '') <= sunday)),
+    [meetings, weekMonday, sunday],
+  );
+  const week = useMemo(() => layoutWeek(weekMeetings), [weekMeetings]);
   const course = (id: string) => state.courses.find((c) => c.id === id);
   const hours: number[] = [];
   for (let t = week.fromMinutes; t <= week.toMinutes; t += 60) hours.push(t);
@@ -1988,15 +2013,27 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
   const hourLabel = (minutes: number) => clockText(minutes).replace(':00', '');
   const shortMonthDay = (dateKey: string) =>
     new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  if (week.days.length === 0) {
+    return (
+      <p className="empty" style={{ padding: '24px 16px', margin: 0 }}>
+        No meetings scheduled for this week.
+      </p>
+    );
+  }
   return (
     <div className="ch-week">
       <div className="ch-week-grid" style={{ gridTemplateColumns: `42px repeat(${week.days.length}, minmax(136px, 1fr))` }}>
         <span className="ch-week-corner" aria-hidden />
-        {week.days.map((d) => (
-          <span key={d} className={'ch-week-head' + (d === today ? ' today' : '')}>
-            {DAYS[d].slice(0, 3)}
-          </span>
-        ))}
+        {week.days.map((d) => {
+          const dk = dateForDow[d];
+          const isToday = dk === todayKey;
+          return (
+            <span key={d} className={'ch-week-head' + (isToday ? ' today' : '')}>
+              <span>{DAYS[d].slice(0, 3)}</span>
+              {dk && <span className="ch-week-head-date">{shortMonthDay(dk)}</span>}
+            </span>
+          );
+        })}
         <div className="ch-week-times" style={{ height }} aria-hidden>
           {hours.map((t) => (
             <span key={t} className="ch-week-time" style={{ top: ((t - week.fromMinutes) / 60) * HOUR_PX }}>
@@ -2004,8 +2041,11 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
             </span>
           ))}
         </div>
-        {week.days.map((d) => (
-          <div key={d} className={'ch-week-col' + (d === today ? ' today' : '')} style={{ height, backgroundSize: `100% ${HOUR_PX}px` }} role="group" aria-label={DAYS[d]}>
+        {week.days.map((d) => {
+          const dk = dateForDow[d];
+          const isToday = dk === todayKey;
+          return (
+          <div key={d} className={'ch-week-col' + (isToday ? ' today' : '')} style={{ height, backgroundSize: `100% ${HOUR_PX}px` }} role="group" aria-label={dk ? `${DAYS[d]}, ${niceDate(dk)}` : DAYS[d]}>
             {week.byDay[d].map((b) => {
               const m = b.item;
               const oneTime = isOneTimeMeeting(m);
@@ -2014,20 +2054,21 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
                 ? (m.title?.trim() ? `${courseName ?? 'Course'} · ${m.title.trim()}` : courseName ?? 'Course')
                 : m.title?.trim() || 'One-time meeting';
               const shortLabel = courseName ? courseShortName(courseName) : courseShortName(name);
-              const cancelled = nextCancelled(m, meetings, marks, now, state.room?.skippedWeeks);
+              const meetingDateKey = oneTime ? m.dateKey ?? '' : dk ?? '';
+              const cancelled = cancelledOnDate(m, meetingDateKey, marks, state.room?.skippedWeeks);
               const other = !state.takes(m.courseId);
               const dateTag = oneTime && m.dateKey ? shortMonthDay(m.dateKey) : '';
               // A long course name wraps over the lines left after the badge, time, room and instructor, so those are never pushed out.
               const blockHeight = ((b.endMinutes - b.startMinutes) / 60) * HOUR_PX - 2;
-              const badgeHeight = oneTime ? 17 : 0;
+              const badgeHeight = cancelled || oneTime ? 17 : 0;
               const nameLines = Math.max(1, Math.floor((blockHeight - 6 - badgeHeight - (1 + (m.room ? 1 : 0) + (m.instructor ? 1 : 0)) * 13.5) / 14.5));
               const label = [
                 oneTime && m.dateKey ? `One-time meeting (${niceDate(m.dateKey)})` : '',
-                `${name}, ${oneTime && m.dateKey ? niceDate(m.dateKey) : DAYS[d]} ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                `${name}, ${meetingDateKey ? niceDate(meetingDateKey) : DAYS[d]} ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
                 m.room,
                 m.instructor,
                 other ? 'Not your course' : '',
-                cancelled ? `No classes on ${niceDate(cancelled.dateKey)}${cancelled.reason ? `: ${cancelled.reason}` : ''}` : '',
+                cancelled ? `${cancelled.id === 'break' ? 'Break week' : 'No classes'} on ${niceDate(cancelled.dateKey)}${cancelled.reason && cancelled.id !== 'break' ? `: ${cancelled.reason}` : ''}` : '',
               ]
                 .filter(Boolean)
                 .join(' · ');
@@ -2038,7 +2079,7 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
                   className={'ch-week-block' + (oneTime ? ' onetime' : '') + (cancelled ? ' cancelled' : '') + (other ? ' other' : '')}
                   title={label}
                   aria-label={label}
-                  onClick={() => onOpen(m)}
+                  onClick={() => onOpen(m, cancelled)}
                   style={
                     {
                       top: ((b.startMinutes - week.fromMinutes) / 60) * HOUR_PX + 1,
@@ -2049,18 +2090,17 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
                     } as CSSProperties
                   }
                 >
-                  {oneTime && (
-                    <span className="ch-week-once">
-                      <span className="full">{dateTag ? `One-time · ${dateTag}` : 'One-time'}</span>
-                      <span className="short">{dateTag || 'Once'}</span>
-                    </span>
-                  )}
-                  {!oneTime && cancelled && (
+                  {cancelled ? (
                     <span className="ch-week-once ch-week-cancelled-pill">
                       <span className="full">{cancelled.id === 'break' ? 'Break week' : 'No classes'}</span>
                       <span className="short">{cancelled.id === 'break' ? 'Break' : 'NC'}</span>
                     </span>
-                  )}
+                  ) : oneTime ? (
+                    <span className="ch-week-once">
+                      <span className="full">{dateTag ? `One-time · ${dateTag}` : 'One-time'}</span>
+                      <span className="short">{dateTag || 'Once'}</span>
+                    </span>
+                  ) : null}
                   <span className="ch-week-name" style={{ WebkitLineClamp: nameLines }}>
                     <span className="full">{name}</span>
                     <span className="short">{shortLabel}</span>
@@ -2079,7 +2119,8 @@ function WeekGrid({ state, meetings, marks, onOpen }: { state: ClassState; meeti
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -2362,7 +2403,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const [taking, setTaking] = useState(false);
   const [fullWeek, setFullWeek] = useState(() => (typeof window !== 'undefined' ? window.matchMedia('(min-width: 900px)').matches : false));
   const [moreDays, setMoreDays] = useState(false);
-  const [viewing, setViewing] = useState<Meeting | null>(null);
+  const [viewing, setViewing] = useState<{ meeting: Meeting; cancelled: NoClassMark | null } | null>(null);
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const meetingTitle = (m: Meeting) =>
     m.courseId ? (m.title?.trim() ? `${courseName(m.courseId)} · ${m.title.trim()}` : courseName(m.courseId)) : m.title?.trim() || 'One-time meeting';
@@ -2370,7 +2411,6 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const recurringMeetings = meetings.filter((m) => !isOneTimeMeeting(m));
   const now = useClockTick();
   const todayKey = manilaDay(now).dateKey;
-  const chartMeetings = meetings.filter((m) => !isOneTimeMeeting(m) || (m.dateKey ?? '') >= todayKey);
   // Officers who take attendance see on today's meetings whether it was taken.
   const attends = state.can('ATTENDANCE_MANAGE');
   const sheets = useAttendance(db, state.classId, attends).data;
@@ -2403,13 +2443,42 @@ export function TimetableCard({ state }: { state: ClassState }) {
       ),
   );
   const [removing, setRemoving] = useState<NoClassMark[] | null>(null);
-  const viewingCancelled = viewing ? nextCancelled(viewing, meetings, marks, now, state.room?.skippedWeeks) : null;
   const { actions } = useClass();
   const [saving, setSaving] = useState(false);
   const [choosingPng, setChoosingPng] = useState(false);
+  const defaultGridMonday = defaultPngWeekMonday(todayKey);
+  const [gridWeekMonday, setGridWeekMonday] = useState<string>(() => defaultPngWeekMonday(todayKey));
   const [pngWeekMonday, setPngWeekMonday] = useState<string>(() => defaultPngWeekMonday(todayKey));
   const classWeek = useClassWeek(state);
   const currentMonday = mondayKey(todayKey) ?? todayKey;
+  const gridWeek = useMemo(
+    () => buildThisWeekSchedule(gridWeekMonday, meetings, marks, state.room?.skippedWeeks),
+    [gridWeekMonday, meetings, marks, state.room?.skippedWeeks],
+  );
+  const gridClassWeek = useMemo(
+    () => (classWeek ? classWeekInfo(classWeek.firstDateKey, gridWeekMonday, state.room?.skippedWeeks, state.room?.totalWeeks) : null),
+    [classWeek, gridWeekMonday, state.room?.skippedWeeks, state.room?.totalWeeks],
+  );
+  const gridWeekHeading = gridClassWeek?.onBreak
+    ? `Break week · ${gridWeek.rangeLabel}`
+    : gridClassWeek?.week
+      ? `Week ${gridClassWeek.week} · ${gridWeek.rangeLabel}`
+      : gridWeek.rangeLabel;
+  const gridWeekRel =
+    gridWeekMonday === currentMonday
+      ? 'This week'
+      : gridWeekMonday === addDaysKey(currentMonday, 7)
+        ? 'Next week'
+        : gridWeekMonday === addDaysKey(currentMonday, -7)
+          ? 'Last week'
+          : '';
+  const gridWeekSub = [
+    gridWeekRel,
+    gridWeek.oneTimeCount > 0 ? `${gridWeek.oneTimeCount} one-time` : '',
+    gridWeek.cancelledCount > 0 ? `${gridWeek.cancelledCount} cancelled` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const pickedWeek = useMemo(
     () => buildThisWeekSchedule(pngWeekMonday, meetings, marks, state.room?.skippedWeeks),
     [pngWeekMonday, meetings, marks, state.room?.skippedWeeks],
@@ -2482,9 +2551,9 @@ export function TimetableCard({ state }: { state: ClassState }) {
 
   return (
     <Section title="Timetable" action={<ClassWeekBadge state={state} />}>
-      {(manage || state.can('ATTENDANCE_MANAGE') || chartMeetings.length > 0) && (
+      {(manage || state.can('ATTENDANCE_MANAGE') || meetings.length > 0) && (
         <div className="tt-toolbar">
-          {chartMeetings.length > 0 && (
+          {meetings.length > 0 && (
             <div className="ch-segmented tt-view-toggle" role="tablist" aria-label="Timetable view">
               <button
                 type="button"
@@ -2533,14 +2602,14 @@ export function TimetableCard({ state }: { state: ClassState }) {
                 No classes
               </Button>
             )}
-            {fullWeek && chartMeetings.length > 0 && (
+            {fullWeek && meetings.length > 0 && (
               <Button
                 size="small"
                 variant="outline"
                 icon="download"
                 disabled={saving}
                 onClick={() => {
-                  setPngWeekMonday(defaultPngWeekMonday(todayKey));
+                  setPngWeekMonday(gridWeekMonday);
                   setChoosingPng(true);
                 }}
               >
@@ -2609,7 +2678,51 @@ export function TimetableCard({ state }: { state: ClassState }) {
               })}
             </div>
           )}
-          {fullWeek && <WeekGrid state={state} meetings={chartMeetings} marks={marks} onOpen={setViewing} />}
+          {fullWeek && (
+            <>
+              <div className="tt-week-bar">
+                <button
+                  type="button"
+                  className="save-png-step-btn"
+                  aria-label="Previous week"
+                  title="Previous week"
+                  onClick={() => setGridWeekMonday((cur) => addDaysKey(cur, -7) ?? cur)}
+                >
+                  ‹
+                </button>
+                <div className="tt-week-bar-center">
+                  <span className="tt-week-bar-title">{gridWeekHeading}</span>
+                  {gridWeekSub && <span className="tt-week-bar-sub">{gridWeekSub}</span>}
+                </div>
+                {gridWeekMonday !== defaultGridMonday && (
+                  <button
+                    type="button"
+                    className="tt-week-jump"
+                    onClick={() => setGridWeekMonday(defaultGridMonday)}
+                  >
+                    {defaultGridMonday === currentMonday ? 'This week' : 'Next week'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="save-png-step-btn"
+                  aria-label="Next week"
+                  title="Next week"
+                  onClick={() => setGridWeekMonday((cur) => addDaysKey(cur, 7) ?? cur)}
+                >
+                  ›
+                </button>
+              </div>
+              <WeekGrid
+                state={state}
+                meetings={meetings}
+                marks={marks}
+                weekMonday={gridWeekMonday}
+                todayKey={todayKey}
+                onOpen={(meeting, cancelled) => setViewing({ meeting, cancelled })}
+              />
+            </>
+          )}
           {!fullWeek && (
             <div className="ch-row ch-wrap" style={{ padding: '4px 12px 0' }}>
               <Button size="small" variant="text" icon={moreDays ? 'up' : 'down'} onClick={() => setMoreDays(!moreDays)}>
@@ -2741,11 +2854,11 @@ export function TimetableCard({ state }: { state: ClassState }) {
       {viewing && (
         <MeetingDetailsDialog
           state={state}
-          meeting={viewing}
-          cancelled={viewingCancelled}
+          meeting={viewing.meeting}
+          cancelled={viewing.cancelled}
           canEdit={manage}
           onEdit={() => {
-            const target = viewing;
+            const target = viewing.meeting;
             setViewing(null);
             setEditing(target);
           }}
