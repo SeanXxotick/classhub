@@ -5,12 +5,16 @@ describe('roulette', () => {
   it('always lands on the exact chosen winner at the end of the 2-second loop', () => {
     for (const count of [2, 5, 12, 20, 41]) {
       for (const winner of [0, Math.floor(count / 2), count - 1]) {
-        const steps = buildRouletteSteps(count, winner, 2000);
-        expect(steps.length).toBeGreaterThanOrEqual(19);
+        const steps = buildRouletteSteps(count, winner, 2200);
+        expect(steps.length).toBeGreaterThanOrEqual(21);
         expect(steps[0].index).toBe(0);
         expect(steps[0].atMs).toBe(0);
         expect(steps[steps.length - 1].index).toBe(winner);
-        expect(steps[steps.length - 1].atMs).toBe(2000);
+        expect(steps[steps.length - 1].atMs).toBe(2200);
+        // Decelerates exponentially: the final step interval is much longer than the first.
+        const firstDt = steps[1].atMs - steps[0].atMs;
+        const lastDt = steps[steps.length - 1].atMs - steps[steps.length - 2].atMs;
+        expect(lastDt).toBeGreaterThan(firstDt * 5);
         // Loops sequentially top to bottom (0, 1, 2, ..., count-1, 0, ...)
         for (let i = 1; i < steps.length; i++) {
           expect(steps[i].index).toBe((steps[i - 1].index + 1) % count);

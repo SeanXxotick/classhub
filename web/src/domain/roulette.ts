@@ -29,25 +29,28 @@ export function pickRandomIndex(count: number): number {
 }
 
 /**
- * Builds a top-to-bottom looping highlight schedule over `durationMs` (default 2000ms)
- * that decelerates smoothly and lands exactly on `winnerIndex`.
+ * Builds a top-to-bottom looping highlight schedule over `durationMs` (default 2200ms)
+ * that decelerates exponentially for suspense and lands exactly on `winnerIndex`.
  */
-export function buildRouletteSteps(count: number, winnerIndex: number, durationMs = 2000): RouletteStep[] {
+export function buildRouletteSteps(count: number, winnerIndex: number, durationMs = 2200): RouletteStep[] {
   if (count <= 0) return [];
   const target = ((winnerIndex % count) + count) % count;
   if (count === 1) return [{ index: 0, atMs: 0, progress: 1 }];
 
-  // Aim for ~22 steps so a 2-second spin feels crisp and readable without strobing too fast.
-  const baseSteps = Math.max(18, Math.min(28, count * 2));
+  // Aim for ~24 steps so early ticks zip cleanly (~20-35ms) and the final ticks stretch out exponentially (~200-350ms).
+  const baseSteps = Math.max(20, Math.min(30, count * 2));
   const rem = baseSteps % count;
   const delta = (target - rem + count) % count;
   const totalSteps = baseSteps + delta;
 
+  const k = 4.6;
+  const expDenom = Math.exp(k) - 1;
   const steps: RouletteStep[] = [];
   for (let i = 0; i <= totalSteps; i++) {
     const progress = totalSteps === 0 ? 1 : i / totalSteps;
-    // Ease-out curve: fast early ticks (~45ms), decelerating smoothly into the final stop (~200ms).
-    const atMs = Math.round(durationMs * Math.pow(progress, 2.1));
+    // Blended exponential ease: keeps early frames visible (~20ms+) while building dramatic suspense at the end.
+    const curved = 0.18 * progress + 0.82 * ((Math.exp(k * progress) - 1) / expDenom);
+    const atMs = Math.round(durationMs * curved);
     steps.push({ index: i % count, atMs, progress });
   }
   return steps;

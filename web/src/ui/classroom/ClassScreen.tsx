@@ -1652,7 +1652,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
     setWinner(null);
     const chosenIdx = pickRandomIndex(shown.length);
     const chosenEntry = shown[chosenIdx];
-    const steps = buildRouletteSteps(shown.length, chosenIdx, 2000);
+    const steps = buildRouletteSteps(shown.length, chosenIdx, 2200);
 
     for (const step of steps) {
       const id = window.setTimeout(() => {
@@ -1664,7 +1664,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
       timersRef.current.push(id);
     }
 
-    const revealDelay = (steps[steps.length - 1]?.atMs ?? 0) + 260;
+    const revealDelay = (steps[steps.length - 1]?.atMs ?? 0) + 380;
     const revealId = window.setTimeout(() => {
       setRouletteIdx(null);
       setWinner(chosenEntry);
