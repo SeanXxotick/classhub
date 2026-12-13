@@ -30,7 +30,7 @@ h3,
 }
 
 /* ==========================================================================
-   1. CLASSIC & MINIMAL (Adaptive â€” blends with any class accent color)
+   1. CLASSIC & MINIMAL (Adaptive - blends with any class accent color)
    ========================================================================== */
 
 /* ---- Paper (Warm editorial parchment with serif headings) ---- */
@@ -118,7 +118,7 @@ h3,
 }
 
 /* ==========================================================================
-   2. EDITOR CLASSICS (Adaptive â€” RStudio & VS Code inspirations)
+   2. EDITOR CLASSICS (Adaptive - RStudio & VS Code inspirations)
    ========================================================================== */
 
 /* ---- Catppuccin Latte ---- */
@@ -380,12 +380,12 @@ h3,
   z-index: 1;
 }
 :root[data-palette='claude-code'] .home-hero-date::before {
-  content: 'â€º ';
+  content: '\203A ';
   color: #e58868;
   font-weight: 700;
 }
 :root[data-palette='claude-code'] .sidebar .brand::after {
-  content: 'âœ³';
+  content: '\2733';
   margin-left: auto;
   color: #d97757;
   font-size: 13px;
@@ -930,7 +930,7 @@ h3,
 }
 
 :root[data-palette='cursed'] .sidebar .brand::after {
-  content: 'ðŸ‘';
+  content: '\1F441';
   margin-left: auto;
   font-size: 16px;
   display: inline-block;

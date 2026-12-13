@@ -445,7 +445,7 @@
   animation: cd-kawaii-glow 3.4s ease-in-out infinite;
 }
 :root[data-palette='kawaii-pink'] .home-countdown-kind::after {
-  content: ' ♡';
+  content: ' \2661';
   color: #ec4899;
 }
 
