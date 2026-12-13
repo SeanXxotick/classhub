@@ -67,8 +67,24 @@ export function linkOf(notice, classId, questionId = '') {
   if (notice.kind === 'FORUM_QUESTION' || notice.kind === 'FORUM_ANSWER') {
     return `/class/${classId}?tab=NEWS&forum=${questionId ? encodeURIComponent(questionId) : 'all'}`;
   }
+  if (notice.kind === 'GROUP_JOIN_REQUEST' || notice.kind === 'GROUP_REMINDER') {
+    return `/class/${classId}?tab=MEMBERS&view=groups`;
+  }
   const tab = { ANNOUNCEMENT: 'NEWS', COMMENT: 'NEWS', SCHEDULE_NEW: 'SCHEDULE', DUE_TOMORROW: 'SCHEDULE', NO_CLASS: 'SCHEDULE', CLAIM_SENT: 'LEDGER', CLAIM_DECIDED: 'LEDGER', PAYMENT_DUE: 'LEDGER', JOIN_REQUEST: 'MEMBERS' }[notice.kind];
   return `/class/${classId}${tab ? `?tab=${tab}` : ''}`;
+}
+
+/** UIDs already placed in any group of a stored grouping document (supports both map and legacy shapes). */
+export function seatedUidsOf(groupingDoc) {
+  if (!groupingDoc || typeof groupingDoc !== 'object') return new Set();
+  if ('seats' in groupingDoc && groupingDoc.seats && typeof groupingDoc.seats === 'object') {
+    return new Set(
+      Object.entries(groupingDoc.seats)
+        .filter(([, v]) => v && typeof v.g === 'string' && v.g)
+        .map(([uid]) => uid),
+    );
+  }
+  return new Set((groupingDoc.groups ?? []).flatMap((s) => s?.memberUids ?? []));
 }
 
 /**
@@ -137,6 +153,23 @@ export async function runOnce(cfg) {
     let done = new Set();
     if (notice.kind === 'DUE_TOMORROW' && notice.refId) {
       done = new Set((await list(`classes/${classId}/progress`)).filter((p) => p.done && p.done[notice.refId]).map((p) => p.id));
+    } else if (notice.kind === 'GROUP_REMINDER' && notice.refId) {
+      const path = notice.refShared
+        ? `sharedGroupings/${encodeURIComponent(notice.refId)}`
+        : `classes/${classId}/groupings/${encodeURIComponent(notice.refId)}`;
+      const gRes = await call(`${base}/${path}`);
+      if (!gRes.ok) {
+        await remove(notice.name);
+        summary.dropped++;
+        continue;
+      }
+      const gDoc = docOf(await gRes.json());
+      if (gDoc.locked === true || gDoc.selfJoin === false) {
+        await remove(notice.name);
+        summary.dropped++;
+        continue;
+      }
+      done = seatedUidsOf(gDoc);
     }
     const uids = audienceOf(notice, members, roles, done);
 
@@ -243,6 +276,85 @@ export async function queueDueTomorrow(cfg) {
   return { classes: classes.length, queued };
 }
 
+/**
+ * Once a week (Sunday 6:05 PM Philippine time): one GROUP_REMINDER notice per open self-join grouping
+ * (local and shared). Students who are already in a group are skipped right before sending in runOnce.
+ */
+export async function queueGroupReminders(cfg) {
+  const base = `${cfg.firestore}/v1/projects/${cfg.projectId}/databases/(default)/documents`;
+  const headers = { 'Content-Type': 'application/json', ...cfg.authHeader };
+  let spent = 0;
+  const call = (url, init = {}) => {
+    spent++;
+    return cfg.fetch(url, { ...init, headers: { ...headers, ...(init.headers ?? {}) } });
+  };
+  const weekKey = new Date(cfg.now + 8 * 3_600_000).toISOString().slice(0, 10);
+  const classesRes = await call(`${base}/classes?pageSize=40&mask.fieldPaths=name`);
+  const classes = ((await classesRes.json()).documents ?? []).map(docOf);
+  const sharedCache = new Map();
+  let queued = 0;
+
+  for (const room of classes.slice(0, 40)) {
+    if (spent >= BUDGET - 4) break;
+    const localRes = await call(`${base}/classes/${room.id}/groupings?pageSize=100`);
+    const localDocs = localRes.ok ? ((await localRes.json()).documents ?? []).map(docOf) : [];
+    for (const g of localDocs) {
+      if (spent >= BUDGET - 2) break;
+      if (g.locked === true || g.selfJoin === false || !(g.groups ?? []).length) continue;
+      const notice = {
+        kind: 'GROUP_REMINDER',
+        audience: g.courseId ? 'COURSE' : 'CLASS',
+        audienceId: g.courseId ?? '',
+        title: `Join a group: ${g.title ?? 'Grouping'}`.slice(0, 120),
+        body: `You have not joined a group yet in ${room.name || 'your class'}.`.slice(0, 300),
+        refId: g.id,
+        refShared: false,
+        createdByUid: '',
+        createdAtMillis: cfg.now,
+      };
+      await call(`${base}/classes/${room.id}/outbox?documentId=grp-${g.id}-${weekKey}`, {
+        method: 'POST',
+        body: JSON.stringify({ fields: toFields(notice) }),
+      });
+      queued++;
+    }
+
+    if (spent >= BUDGET - 3) break;
+    const linksRes = await call(`${base}/classes/${room.id}/sharedGroupingLinks?pageSize=50`);
+    const links = linksRes.ok ? ((await linksRes.json()).documents ?? []).map(docOf) : [];
+    for (const link of links) {
+      if (spent >= BUDGET - 2) break;
+      const sharedId = link.sharedId || link.id;
+      if (!sharedId) continue;
+      let sg = sharedCache.get(sharedId);
+      if (sg === undefined) {
+        const sgRes = await call(`${base}/sharedGroupings/${encodeURIComponent(sharedId)}`);
+        sg = sgRes.ok ? docOf(await sgRes.json()) : null;
+        sharedCache.set(sharedId, sg);
+      }
+      if (!sg || sg.locked === true || sg.selfJoin === false || !(sg.groups ?? []).length) continue;
+      const cid = sg.linkedClasses?.[room.id]?.courseId ?? link.courseId ?? '';
+      const notice = {
+        kind: 'GROUP_REMINDER',
+        audience: cid ? 'COURSE' : 'CLASS',
+        audienceId: cid,
+        title: `Join a group: ${sg.title ?? 'Grouping'}`.slice(0, 120),
+        body: `You have not joined a group yet in ${room.name || 'your class'}.`.slice(0, 300),
+        refId: sg.id,
+        refShared: true,
+        createdByUid: '',
+        createdAtMillis: cfg.now,
+      };
+      await call(`${base}/classes/${room.id}/outbox?documentId=grp-s-${sg.id}-${weekKey}`, {
+        method: 'POST',
+        body: JSON.stringify({ fields: toFields(notice) }),
+      });
+      queued++;
+    }
+  }
+  return { classes: classes.length, queued, requests: spent };
+}
+
 // ---------------------------------------------------------------- Signing in to Google
 
 let cached = { token: '', expires: 0 };
@@ -292,8 +404,13 @@ export default {
       appUrl: env.APP_URL,
       now,
     };
-    // 10:00 UTC is 6 in the evening in the Philippines (the second cron in wrangler.toml).
-    const work = event.cron === '0 10 * * *' ? queueDueTomorrow(cfg) : runOnce(cfg);
+    // 10:00 UTC daily (6 PM PHT): due tomorrow; 10:05 UTC Sunday (6:05 PM PHT): weekly ungrouped reminder.
+    const work =
+      event.cron === '0 10 * * *'
+        ? queueDueTomorrow(cfg)
+        : event.cron === '5 10 * * 0'
+          ? queueGroupReminders(cfg)
+          : runOnce(cfg);
     ctx.waitUntil(work.then((summary) => console.log(JSON.stringify(summary)), (e) => console.error(String(e?.message ?? e))));
   },
 };

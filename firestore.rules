@@ -1095,6 +1095,8 @@ service cloud.firestore {
           || (d.kind == 'JOIN_APPROVED' && d.audience == 'USER' && can(c, 'MEMBERS_MANAGE'))
           || (d.kind == 'COMMENT' && d.audience == 'USER' && isMember(c))
           || (d.kind == 'PAYMENT_DUE' && d.audience == 'USER' && can(c, 'RECORDS_MANAGE'))
+          || (d.kind == 'GROUP_JOIN_REQUEST' && d.audience == 'USER' && isMember(c))
+          || (d.kind == 'GROUP_JOIN_REQUEST' && d.audience == 'USER' && isTrustedPartner(c, d.get('fromClassId', '')) && isMember(d.get('fromClassId', '')))
         );
     }
 

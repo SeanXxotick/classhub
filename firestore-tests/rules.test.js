@@ -651,6 +651,10 @@ async function main() {
     await assertSucceeds(notice('student', { kind: 'CLAIM_SENT', audience: 'PERMISSION', audienceId: 'RECORDS_MANAGE' }));
     await assertSucceeds(notice('mayor', { kind: 'CLAIM_DECIDED', audience: 'USER', audienceId: 'student' }));
     await assertSucceeds(notice('mayor', { kind: 'PAYMENT_DUE', audience: 'USER', audienceId: 'student' }));
+    await assertSucceeds(notice('student', { kind: 'GROUP_JOIN_REQUEST', audience: 'USER', audienceId: 'mayor' }));
+    await assertFails(notice('student', { kind: 'GROUP_JOIN_REQUEST', audience: 'CLASS' }));
+    await assertFails(notice('outsider', { kind: 'GROUP_JOIN_REQUEST', audience: 'USER', audienceId: 'mayor' }));
+    await assertFails(notice('mayor', { kind: 'GROUP_REMINDER', audience: 'CLASS' }));
     await assertFails(notice('student', { kind: 'PAYMENT_DUE', audience: 'USER', audienceId: 'mayor' }));
     await assertFails(notice('mayor', { kind: 'PAYMENT_DUE', audience: 'CLASS' }));
     await assertFails(notice('student', { kind: 'ANNOUNCEMENT' }));

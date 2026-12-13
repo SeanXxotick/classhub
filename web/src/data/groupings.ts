@@ -56,6 +56,7 @@ import { newId, nowMillis } from './dataEnv';
 import { UserError } from './errors';
 import { commitLogged } from './history';
 import { fromDoc, useQueryList } from './live';
+import { queueNotice } from './notify';
 import { partnerRef, savePartnerClass } from './partners';
 import { explainRefusal } from './paths';
 
@@ -846,7 +847,9 @@ export async function requestJoinGroup(
   tag: string,
   shared?: boolean,
 ): Promise<void> {
+  let notifyTarget: { leaderUid: string; leaderClassId: string; slotName: string; groupingTitle: string } | null = null;
   await mutateGroups(db, classId, groupingId, shared, (g) => {
+    notifyTarget = null;
     if (g.locked || !g.selfJoin) {
       throw new UserError('NO_PERMISSION', 'This grouping is locked.');
     }
@@ -861,14 +864,38 @@ export async function requestJoinGroup(
         shared ? { name, classId, tag } : undefined,
       );
     }
-    return requestToJoinGroup(g.groups, targetGroupId, {
+    const next = requestToJoinGroup(g.groups, targetGroupId, {
       uid,
       name,
       classId,
       tag: shared ? tag : '',
       requestedAtMillis: nowMillis(),
     });
+    if (target) {
+      const leaderUid = effectiveLeaderUid(target, true);
+      if (leaderUid && leaderUid !== uid) {
+        const leaderClassId = shared ? target.memberMeta?.[leaderUid]?.classId || classId : classId;
+        notifyTarget = {
+          leaderUid,
+          leaderClassId,
+          slotName: target.name,
+          groupingTitle: g.title,
+        };
+      }
+    }
+    return next;
   }, uid);
+  const target = notifyTarget as { leaderUid: string; leaderClassId: string; slotName: string; groupingTitle: string } | null;
+  if (target) {
+    void queueNotice(db, uid, target.leaderClassId, {
+      kind: 'GROUP_JOIN_REQUEST',
+      audience: 'USER',
+      audienceId: target.leaderUid,
+      title: `${name} requested to join ${target.slotName}`,
+      body: target.groupingTitle,
+      ...(target.leaderClassId !== classId ? { fromClassId: classId } : {}),
+    });
+  }
 }
 
 /** Cancels the signed-in student's own pending join request. */
