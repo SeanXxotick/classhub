@@ -825,7 +825,7 @@ function HomeTab({
                       const files = item.files ?? [];
                       const openOnlyFile = () => navigate(`${base}/schedule-file/${item.id}/${files[0].key}`);
 
-                      const dueToday = !done && !cancelled && dueDay === todayKey;
+                      const dueToday = !done && !cancelled && !overdue && dueDay === todayKey;
                       return (
                         <div
                           key={item.id}

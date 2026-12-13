@@ -650,6 +650,7 @@ export function ScheduleDetailsDialog({
   const [renamingFile, setRenamingFile] = useState<ContentFile | null>(null);
   const due = dayOf(item.dueMillis);
   const dueParts = parseDay(due);
+  const dueTimeText = ScheduleLogic.formatDueTime(item.dueTimeMinutes);
   // Only the students who take the course are expected to finish it (untagged block items skip irregular students).
   const takers = item.courseId
     ? state.members.filter((m) => !m.excludedCourseIds.includes(item.courseId))
@@ -679,7 +680,11 @@ export function ScheduleDetailsDialog({
         </div>
         <DetailLine label="Type" value={kindLabel(item.kind)} width={76} />
         <DetailLine label="Course" value={course ?? 'Whole class'} width={76} />
-        <DetailLine label="Due" value={`${weekdayLong(weekday(due))}, ${monthLong(dueParts.month)} ${dueParts.day}, ${dueParts.year}`} width={76} />
+        <DetailLine
+          label="Due"
+          value={`${weekdayLong(weekday(due))}, ${monthLong(dueParts.month)} ${dueParts.day}, ${dueParts.year}${dueTimeText ? ` (${dueTimeText})` : ''}`}
+          width={76}
+        />
         {item.note.trim() && (
           <div className="sched-note-box">
             <div className="small bold sched-note-head">
@@ -841,6 +846,29 @@ export function ScheduleFormScreen() {
   );
 }
 
+function minutesToTimeInput(minutes: number | null): string {
+  if (minutes === null) return '';
+  const h = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const m = String(minutes % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function timeInputToMinutes(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+const QUICK_DUE_TIMES: readonly [number, string][] = [
+  [480, '8:00 AM'],
+  [720, '12:00 PM'],
+  [1020, '5:00 PM'],
+  [1439, '11:59 PM'],
+];
+
 function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem | undefined; defaultDay: DayKey | null; busy: boolean }) {
   const { state, actions } = useClass();
   const back = useBack(`/class/${state.classId}?tab=SCHEDULE`);
@@ -848,6 +876,7 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
   const [title, setTitle] = useState(existing?.title ?? '');
   const [courseId, setCourseId] = useState(existing?.courseId ?? '');
   const [dueMillis, setDueMillis] = useState(() => existing?.dueMillis ?? noonMillis(defaultDay ?? today()));
+  const [dueTimeMinutes, setDueTimeMinutes] = useState<number | null>(() => ScheduleLogic.normalizeDueTime(existing?.dueTimeMinutes));
   const [cancelled, setCancelled] = useState(existing ? ScheduleLogic.isCancelled(existing) : false);
   const [note, setNote] = useState(existing?.note ?? '');
   const [files, setFiles] = useState<ContentFile[]>(existing?.files ?? []);
@@ -943,6 +972,7 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
         title,
         kind,
         dueMillis,
+        dueTimeMinutes,
         status: cancelled ? 'CANCELLED' : 'PENDING',
         note,
         files,
@@ -977,6 +1007,35 @@ function ScheduleForm({ existing, defaultDay, busy }: { existing: ScheduleItem |
       </Field>
       <PickerField label="Course" value={courseName} onClick={() => setPickingCourse(true)} />
       <DateField label="Due date" dayOnly millis={dueMillis} onChange={setDueMillis} />
+      <div className="stack" style={{ gap: 6 }}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="small semibold muted">Due time (optional)</span>
+          {dueTimeMinutes !== null && (
+            <button type="button" className="btn text small" onClick={() => setDueTimeMinutes(null)}>
+              Clear time
+            </button>
+          )}
+        </div>
+        <input
+          type="time"
+          className="input"
+          aria-label="Due time (optional)"
+          value={minutesToTimeInput(dueTimeMinutes)}
+          onChange={(e) => setDueTimeMinutes(timeInputToMinutes(e.target.value))}
+        />
+        <div className="chips" aria-label="Quick due times">
+          {QUICK_DUE_TIMES.map(([mins, label]) => (
+            <button
+              key={mins}
+              type="button"
+              className={'chip' + (dueTimeMinutes === mins ? ' selected' : '')}
+              onClick={() => setDueTimeMinutes(dueTimeMinutes === mins ? null : mins)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       {existing && (
         <>
           <span className="small semibold muted">For the whole class</span>

@@ -45,6 +45,39 @@ describe('ScheduleLogic', () => {
   it('relative labels', () => {
     expect([0, 1, 5, -1, -3].map(ScheduleLogic.relativeLabel)).toEqual(['Today', 'Tomorrow', 'In 5 days', 'Yesterday', '3 days ago']);
   });
+
+  it('formats and sorts optional due times earliest first, with date-only items last on the same day', () => {
+    expect(ScheduleLogic.formatDueTime(null)).toBe('');
+    expect(ScheduleLogic.formatDueTime(0)).toBe('12:00 AM');
+    expect(ScheduleLogic.formatDueTime(480)).toBe('8:00 AM');
+    expect(ScheduleLogic.formatDueTime(720)).toBe('12:00 PM');
+    expect(ScheduleLogic.formatDueTime(1439)).toBe('11:59 PM');
+
+    const day = at(2026, 10, 22);
+    const sameDay = [
+      newScheduleItem({ id: 'noTime', title: 'No time', dueMillis: day, dueTimeMinutes: null }),
+      newScheduleItem({ id: 'late', title: 'Late', dueMillis: day, dueTimeMinutes: 1439 }),
+      newScheduleItem({ id: 'morning', title: 'Morning', dueMillis: day, dueTimeMinutes: 480 }),
+      newScheduleItem({ id: 'afternoon', title: 'Afternoon', dueMillis: day, dueTimeMinutes: 900 }),
+    ];
+    expect(ScheduleLogic.upcoming(sameDay, now).map((i) => i.id)).toEqual(['morning', 'afternoon', 'late', 'noTime']);
+  });
+
+  it('marks same-day timed items overdue once their exact time passes', () => {
+    const at5pm = new Date(2026, 9, 18, 17, 1, 0, 0).getTime(); // Oct 18, 5:01 PM
+    const day = at(2026, 10, 18);
+    const due5pm = newScheduleItem({ id: 'due5pm', title: 'Due 5 PM', dueMillis: day, dueTimeMinutes: 1020 });
+    const due1159 = newScheduleItem({ id: 'due1159', title: 'Due 11:59 PM', dueMillis: day, dueTimeMinutes: 1439 });
+    const untimed = newScheduleItem({ id: 'untimed', title: 'Untimed', dueMillis: day, dueTimeMinutes: null });
+
+    expect(ScheduleLogic.isPastDue(due5pm, at5pm)).toBe(true);
+    expect(ScheduleLogic.isPastDue(due1159, at5pm)).toBe(false);
+    expect(ScheduleLogic.isPastDue(untimed, at5pm)).toBe(false);
+    expect(ScheduleView.dueLabel(due5pm, at5pm)).toBe('Overdue');
+    expect(ScheduleView.dueLabel(due1159, at5pm)).toBe('Today');
+    expect(ScheduleView.isOverdue(due5pm, at5pm)).toBe(true);
+    expect(ScheduleView.isOverdue(due1159, at5pm)).toBe(false);
+  });
 });
 
 describe('ScheduleView', () => {

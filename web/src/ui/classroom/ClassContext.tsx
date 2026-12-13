@@ -233,7 +233,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
     const takes = (courseId: string | null | undefined) =>
       isIrregular ? !!courseId && !skipped.has(courseId) : !courseId || !skipped.has(courseId);
     const allContents = contents.data ?? [];
-    const allSchedule = [...(schedule.data ?? [])].sort((a, b) => a.dueMillis - b.dueMillis);
+    const allSchedule = [...(schedule.data ?? [])].sort(ScheduleLogic.compareDue);
     const memberIdSet = new Set(memberList.map((m) => m.id));
     const onlineUids = new Set<string>();
     for (const id of rawOnlineUids) {
@@ -551,20 +551,28 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         if (!st().can('SCHEDULE_MANAGE')) return deny('You do not have permission to manage the schedule.');
         const problem = ScheduleForms.check(item.title);
         if (problem) return deny(problem);
-        const clean = { ...item, title: item.title.trim(), note: item.note.trim(), files: (item.files ?? []).slice(0, 5) };
+        const dueTimeMinutes = ScheduleLogic.normalizeDueTime(item.dueTimeMinutes);
+        const clean = { ...item, title: item.title.trim(), note: item.note.trim(), dueTimeMinutes, files: (item.files ?? []).slice(0, 5) };
         if (!clean.id) {
           runAction(`Added "${clean.title}".`, onDone, async () => {
             await dataRepo.addScheduleItem(classId, { ...clean, createdByUid: uid });
             const due = new Date(clean.dueMillis).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-            void queueNotice(db, uid, classId, { kind: 'SCHEDULE_NEW', audience: clean.courseId ? 'COURSE' : 'CLASS', audienceId: clean.courseId, title: `New on the schedule: ${clean.title}`, body: `Due ${due}` });
+            const timeSuffix = clean.dueTimeMinutes != null ? ` (${ScheduleLogic.formatDueTime(clean.dueTimeMinutes)})` : '';
+            void queueNotice(db, uid, classId, { kind: 'SCHEDULE_NEW', audience: clean.courseId ? 'COURSE' : 'CLASS', audienceId: clean.courseId, title: `New on the schedule: ${clean.title}`, body: `Due ${due}${timeSuffix}` });
           });
         }
         else {
           const before = st().schedule.find((x) => x.id === clean.id);
           const day = (millis: number) => new Date(millis).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+          const dueText = (millis: number, mins?: number | null) => {
+            const t = ScheduleLogic.formatDueTime(mins);
+            return t ? `${day(millis)} (${t})` : day(millis);
+          };
           const diffs: string[] = [];
           if (before && before.title !== clean.title) diffs.push(`renamed to "${clean.title}"`);
-          if (before && day(before.dueMillis) !== day(clean.dueMillis)) diffs.push(`due ${day(before.dueMillis)} → ${day(clean.dueMillis)}`);
+          if (before && dueText(before.dueMillis, before.dueTimeMinutes) !== dueText(clean.dueMillis, clean.dueTimeMinutes)) {
+            diffs.push(`due ${dueText(before.dueMillis, before.dueTimeMinutes)} → ${dueText(clean.dueMillis, clean.dueTimeMinutes)}`);
+          }
           if (before && before.kind !== clean.kind) diffs.push(`type ${before.kind.toLowerCase()} → ${clean.kind.toLowerCase()}`);
           if (before && before.courseId !== clean.courseId) diffs.push('updated course');
           if (before && before.note.trim() !== clean.note) diffs.push('updated note');

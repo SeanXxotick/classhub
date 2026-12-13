@@ -22,7 +22,7 @@ export interface CompletionSummary {
 
 const TEST_KINDS = new Set<ScheduleKind>(['QUIZ', 'EXAM', 'RECITATION']);
 const DELIVERABLE_KINDS = new Set<ScheduleKind>(['DEADLINE', 'FCO']);
-const soonestFirst = (list: ScheduleItem[]) => [...list].sort((a, b) => a.dueMillis - b.dueMillis);
+const soonestFirst = (list: ScheduleItem[]) => [...list].sort(ScheduleLogic.compareDue);
 
 export const ScheduleView = {
   /**
@@ -40,7 +40,7 @@ export const ScheduleView = {
       case 'DELIVERABLES':
         return soonestFirst(items.filter((it) => DELIVERABLE_KINDS.has(it.kind)));
       case 'DONE':
-        return items.filter((it) => !ScheduleLogic.isOpen(it, doneIds)).sort((a, b) => b.dueMillis - a.dueMillis);
+        return items.filter((it) => !ScheduleLogic.isOpen(it, doneIds)).sort((a, b) => ScheduleLogic.compareDue(b, a));
       case 'ALL':
         return soonestFirst(items);
     }
@@ -102,12 +102,12 @@ export const ScheduleView = {
   dueLabel(item: ScheduleItem, nowMillis: number, done = false): string {
     if (ScheduleLogic.isCancelled(item)) return 'Cancelled';
     if (done) return 'Done';
-    const days = ScheduleLogic.daysUntil(item.dueMillis, nowMillis);
-    return days < 0 ? 'Overdue' : ScheduleLogic.relativeLabel(days);
+    if (ScheduleLogic.isPastDue(item, nowMillis)) return 'Overdue';
+    return ScheduleLogic.relativeLabel(ScheduleLogic.daysUntil(item.dueMillis, nowMillis));
   },
 
   isOverdue(item: ScheduleItem, nowMillis: number, done = false): boolean {
-    return !done && !ScheduleLogic.isCancelled(item) && ScheduleLogic.daysUntil(item.dueMillis, nowMillis) < 0;
+    return !done && !ScheduleLogic.isCancelled(item) && ScheduleLogic.isPastDue(item, nowMillis);
   },
 
   /** Splits the class into who marked the item done and who has not, each sorted by name. */

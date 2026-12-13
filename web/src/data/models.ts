@@ -310,6 +310,8 @@ export interface ScheduleItem {
   title: string;
   kind: ScheduleKind;
   dueMillis: number;
+  /** Optional due time of day in minutes from midnight (0..1439), null when date-only. */
+  dueTimeMinutes?: number | null;
   status: ScheduleStatus;
   note: string;
   createdByUid: string;
@@ -342,7 +344,7 @@ export const newRole = (r: Partial<Role>): Role => ({
 });
 
 export const newScheduleItem = (s: Partial<ScheduleItem>): ScheduleItem => ({
-  id: '', courseId: '', title: '', kind: 'DEADLINE', dueMillis: 0, status: 'PENDING', note: '', createdByUid: '', createdAtMillis: 0, files: [], ...s,
+  id: '', courseId: '', title: '', kind: 'DEADLINE', dueMillis: 0, dueTimeMinutes: null, status: 'PENDING', note: '', createdByUid: '', createdAtMillis: 0, files: [], ...s,
 });
 
 export const newContentItem = (c: Partial<ContentItem>): ContentItem => ({

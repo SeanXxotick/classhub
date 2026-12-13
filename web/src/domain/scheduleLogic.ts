@@ -12,6 +12,47 @@ export const ScheduleLogic = {
     return daysBetween(dayOf(nowMillis), dayOf(dueMillis));
   },
 
+  /** Valid minutes from midnight (0..1439), or null when no due time is set. */
+  normalizeDueTime(minutes: unknown): number | null {
+    if (typeof minutes !== 'number' || !Number.isFinite(minutes)) return null;
+    const rounded = Math.trunc(minutes);
+    return rounded >= 0 && rounded <= 1439 ? rounded : null;
+  },
+
+  /** "8:00 AM", "11:59 PM", or "" when no time is set. */
+  formatDueTime(minutes: number | null | undefined): string {
+    const m = ScheduleLogic.normalizeDueTime(minutes);
+    if (m === null) return '';
+    const h24 = Math.floor(m / 60);
+    const min = m % 60;
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const suffix = h24 < 12 ? 'AM' : 'PM';
+    return `${h12}:${String(min).padStart(2, '0')} ${suffix}`;
+  },
+
+  /** Chronological comparator: earliest due date first, then earliest due time on the same day (date-only items last). */
+  compareDue(a: ScheduleItem, b: ScheduleItem): number {
+    const da = dayOf(a.dueMillis);
+    const db = dayOf(b.dueMillis);
+    if (da !== db) return da < db ? -1 : 1;
+    const ta = ScheduleLogic.normalizeDueTime(a.dueTimeMinutes) ?? 1440;
+    const tb = ScheduleLogic.normalizeDueTime(b.dueTimeMinutes) ?? 1440;
+    if (ta !== tb) return ta - tb;
+    return (a.createdAtMillis - b.createdAtMillis) || a.title.localeCompare(b.title);
+  },
+
+  /** True when the due date has passed, or when it is due today and its exact due time has already passed. */
+  isPastDue(item: ScheduleItem, nowMillis: number): boolean {
+    const days = ScheduleLogic.daysUntil(item.dueMillis, nowMillis);
+    if (days < 0) return true;
+    if (days > 0) return false;
+    const dueMin = ScheduleLogic.normalizeDueTime(item.dueTimeMinutes);
+    if (dueMin === null) return false;
+    const nowDate = new Date(nowMillis);
+    const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+    return nowMin > dueMin;
+  },
+
   isCancelled(item: ScheduleItem): boolean {
     return item.status === 'CANCELLED';
   },
@@ -21,18 +62,18 @@ export const ScheduleLogic = {
     return !ScheduleLogic.isCancelled(item) && !doneIds.has(item.id);
   },
 
-  /** Open items due today or later, soonest first. */
+  /** Open items due today (not yet past time) or later, soonest first. */
   upcoming(items: ScheduleItem[], nowMillis: number, doneIds: Set<string> = new Set()): ScheduleItem[] {
     return items
-      .filter((it) => ScheduleLogic.isOpen(it, doneIds) && ScheduleLogic.daysUntil(it.dueMillis, nowMillis) >= 0)
-      .sort((a, b) => a.dueMillis - b.dueMillis);
+      .filter((it) => ScheduleLogic.isOpen(it, doneIds) && !ScheduleLogic.isPastDue(it, nowMillis))
+      .sort(ScheduleLogic.compareDue);
   },
 
-  /** Open items whose date has already passed. */
+  /** Open items whose due date (or due time today) has already passed. */
   overdue(items: ScheduleItem[], nowMillis: number, doneIds: Set<string> = new Set()): ScheduleItem[] {
     return items
-      .filter((it) => ScheduleLogic.isOpen(it, doneIds) && ScheduleLogic.daysUntil(it.dueMillis, nowMillis) < 0)
-      .sort((a, b) => a.dueMillis - b.dueMillis);
+      .filter((it) => ScheduleLogic.isOpen(it, doneIds) && ScheduleLogic.isPastDue(it, nowMillis))
+      .sort(ScheduleLogic.compareDue);
   },
 
   /** "Today", "Tomorrow", "In 5 days", "3 days ago" */
