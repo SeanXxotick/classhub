@@ -6,7 +6,7 @@ import { ContentIcons, IconLibrary, ScheduleIcons } from '../../domain/iconStyle
 import { Ledger } from '../../domain/ledger';
 import { LedgerView } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
-import { RoleRules } from '../../domain/permissions';
+import { RoleRules, leaderRoleNameOf } from '../../domain/permissions';
 import {
   ACCENT_CHOICES,
   COURSE_COLORS,
@@ -209,7 +209,7 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
         <div className="members-card-head small semibold muted">Role</div>
         <div style={{ padding: '10px 16px 14px' }}>
           {!canChangeRole ? (
-            <p className="muted" style={{ margin: 0 }}>{member.id === ownerUid ? "The Mayor's role cannot be changed." : 'You cannot change your own role.'}</p>
+            <p className="muted" style={{ margin: 0 }}>{member.id === ownerUid ? `The ${leaderRoleNameOf(state.roles)}'s role cannot be changed.` : 'You cannot change your own role.'}</p>
           ) : member.irregular ? (
             <p className="muted" style={{ margin: 0 }}>Turn off Irregular student below before assigning a different role.</p>
           ) : (
@@ -427,7 +427,7 @@ export function RoleEditorScreen() {
       ) : existing && !RoleRules.canEdit(existing) ? (
         <NoAccess what={`edit the ${existing.name} role`} />
       ) : existing && existing.id === state.members.find((m) => m.id === state.myUid)?.roleId ? (
-        <p className="empty">{`You hold the ${existing.name} role, so you cannot edit it. Ask the Mayor.`}</p>
+        <p className="empty">{`You hold the ${existing.name} role, so you cannot edit it. Ask the ${leaderRoleNameOf(state.roles)}.`}</p>
       ) : (
         <RoleEditorContent key={existing?.id ?? 'new'} existing={existing} />
       )}

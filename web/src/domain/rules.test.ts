@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS, ROLE_MAYOR, ROLE_MEMBER, ROLE_SECRETARY, ROLE_TREASURER, newMember, newRole, newContentItem, type ContentKind } from '../data/models';
-import { DefaultRoles, RoleRules, can } from './permissions';
+import { DefaultRoles, LEADER_ROLE_PRESETS, RoleRules, can, leaderRoleNameOf } from './permissions';
 import { ClassRules, CourseRules, MemberRules } from './classRules';
 import { NameRules, initialsOf, personInitials, personName } from './nameRules';
 import { byLastName, listName } from '../data/models';
@@ -47,6 +47,17 @@ describe('Permissions', () => {
     expect(RoleRules.isNameValid('Treasurer', existing, ROLE_TREASURER)).toBe(true);
     expect(RoleRules.isNameValid('Secretary', existing, ROLE_TREASURER)).toBe(false);
     expect(RoleRules.sanitize(['RECORDS_MANAGE', 'FLY_THE_PLANE', 'RECORDS_MANAGE', 'ROLES_MANAGE'])).toEqual(['RECORDS_MANAGE', 'ROLES_MANAGE']);
+    expect(LEADER_ROLE_PRESETS).toEqual(['Mayor', 'President']);
+    expect(RoleRules.checkLeaderName('  ')).not.toBeNull();
+    expect(RoleRules.checkLeaderName('x'.repeat(25))).not.toBeNull();
+    expect(RoleRules.checkLeaderName('treasurer')).not.toBeNull();
+    expect(RoleRules.checkLeaderName('Member')).not.toBeNull();
+    expect(RoleRules.checkLeaderName('President')).toBeNull();
+    expect(RoleRules.checkLeaderName('Beadle')).toBeNull();
+    const presRoles = DefaultRoles.all('President');
+    expect(leaderRoleNameOf(presRoles)).toBe('President');
+    expect(presRoles.find((r) => r.id === ROLE_MAYOR)?.locked).toBe(true);
+    expect(leaderRoleNameOf([])).toBe('Mayor');
   });
 });
 

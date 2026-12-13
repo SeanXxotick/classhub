@@ -9,9 +9,9 @@ import { useAvatar, useClassAccents, useClassPhotos } from '../../data/photoRepo
 import { friendlyMessage } from '../../data/errors';
 import type { AppUser, ClassMembership, JoinRequest } from '../../data/models';
 import { Icon as DesignIcon } from '../../design';
-import { ClassRules } from '../../domain/classRules';
+import { ClassRules, compareStrings } from '../../domain/classRules';
 import { InviteCode } from '../../domain/inviteCode';
-import { compareStrings } from '../../domain/classRules';
+import { LEADER_ROLE_PRESETS, RoleRules } from '../../domain/permissions';
 import { myAccent, pinnedClasses, useSettingsVersion } from '../settings';
 import { InfoButton } from './AboutDialog';
 
@@ -193,11 +193,11 @@ export function AddClassDialog({ onClose, onPick }: { onClose: () => void; onPic
     >
       <button className="card list-row" style={{ display: 'block', padding: 16 }} onClick={() => onPick('/create')}>
         <span className="bold" style={{ display: 'block' }}>Create a class</span>
-        <span className="small muted">For class officers. You become the Class Mayor.</span>
+        <span className="small muted">For class officers. Set up the class and name your role (e.g. Mayor or President).</span>
       </button>
       <button className="card list-row" style={{ display: 'block', padding: 16 }} onClick={() => onPick('/join')}>
         <span className="bold" style={{ display: 'block' }}>Join with a code</span>
-        <span className="small muted">For students. Ask your Mayor for the invite code.</span>
+        <span className="small muted">For students. Ask a class officer for the invite code.</span>
       </button>
     </Dialog>
   );
@@ -206,6 +206,7 @@ export function AddClassDialog({ onClose, onPick }: { onClose: () => void; onPic
 export function CreateClassScreen({ user }: { user: AppUser }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [leaderRole, setLeaderRole] = useState<string>('Mayor');
   const [accent, setAccent] = useState(ACCENT_CHOICES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -215,11 +216,15 @@ export function CreateClassScreen({ user }: { user: AppUser }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const problem = ClassRules.checkName(name);
+    const problem = ClassRules.checkName(name) ?? RoleRules.checkLeaderName(leaderRole);
     if (problem) return setError(problem);
     setBusy(true);
     try {
-      const { classId } = await createClass(db, { uid: user.uid, name: user.displayName }, { name: name.trim(), description, accentColor: accent });
+      const { classId } = await createClass(
+        db,
+        { uid: user.uid, name: user.displayName },
+        { name: name.trim(), description, accentColor: accent, leaderRoleName: leaderRole.trim() },
+      );
       navigate(`/class/${classId}`, { replace: true });
     } catch (err) {
       setError(friendlyMessage(err));
@@ -238,6 +243,32 @@ export function CreateClassScreen({ user }: { user: AppUser }) {
           <Field label="Description (optional)">
             <input value={description} placeholder="e.g. 1st Semester, AY 2026-2027" maxLength={ClassRules.MAX_DESCRIPTION} onChange={(e) => setDescription(e.target.value)} />
           </Field>
+          <div className="stack" style={{ gap: 8 }}>
+            <Field label="Your role" help="You hold every permission for this class. Pick a recommendation or type your own.">
+              <input
+                value={leaderRole}
+                placeholder="e.g. Mayor, President, Beadle"
+                maxLength={24}
+                onChange={(e) => (setLeaderRole(e.target.value), setError(null))}
+              />
+            </Field>
+            <div className="chips" role="group" aria-label="Recommended role names">
+              {LEADER_ROLE_PRESETS.map((preset) => {
+                const chosen = leaderRole.trim().toLowerCase() === preset.toLowerCase();
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={chosen}
+                    className={'chip' + (chosen ? ' selected' : '')}
+                    onClick={() => (setLeaderRole(preset), setError(null))}
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <span className="small semibold muted">Accent color</span>
           <ColorPicker label="Accent color" choices={ACCENT_CHOICES} selected={accent} onSelect={setAccent} custom />
           {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
@@ -293,7 +324,7 @@ export function JoinClassScreen({ user }: { user: AppUser }) {
       <TopBar title="Join a class" back={busy ? undefined : back} backLabel="Cancel" />
       <div className="page narrow">
         <form className="card stack" onSubmit={submit} noValidate>
-          <p className="muted" style={{ margin: 0 }}>Ask your Class Mayor for the {InviteCode.LENGTH}-character invite code.</p>
+          <p className="muted" style={{ margin: 0 }}>Ask a class officer for the {InviteCode.LENGTH}-character invite code.</p>
           <Field label="Invite code">
             <input
               value={code}
@@ -311,7 +342,7 @@ export function JoinClassScreen({ user }: { user: AppUser }) {
               <div style={{ fontSize: 22, fontWeight: 800 }}>{className}</div>
             </div>
           ) : (
-            noMatch && <p className="error-text" style={{ margin: 0 }}>That code does not match any class. Check it with your Class Mayor.</p>
+            noMatch && <p className="error-text" style={{ margin: 0 }}>That code does not match any class. Check it with a class officer.</p>
           )}
           {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
           <button className="btn solid big block" type="submit" disabled={busy || code.length !== InviteCode.LENGTH}>

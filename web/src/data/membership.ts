@@ -244,12 +244,13 @@ export async function leaveClass(db: Firestore, uid: string, classId: string, lo
  * The Mayor hands the class to another member and leaves, in one batch (the only ownership transfer the
  * rules allow: the old owner must be gone after the batch).
  */
-export async function handOverAndLeave(db: Firestore, uid: string, classId: string, newMayorUid: string): Promise<void> {
+export async function handOverAndLeave(db: Firestore, uid: string, classId: string, newMayorUid: string, leaderRoleName = 'Mayor'): Promise<void> {
   const batch = writeBatch(db);
   batch.delete(memberRef(db, classId, uid));
   batch.update(classRef(db, classId), { ownerUid: newMayorUid });
   batch.update(memberRef(db, classId, newMayorUid), { roleId: ROLE_MAYOR });
-  await logToBatch(batch, db, classId, uid, 'MAYOR_HANDOVER', `Handed the Mayor role to ${await memberName(db, classId, newMayorUid)} and left the class`);
+  const roleLabel = leaderRoleName.trim() || 'Mayor';
+  await logToBatch(batch, db, classId, uid, 'MAYOR_HANDOVER', `Handed the ${roleLabel} role to ${await memberName(db, classId, newMayorUid)} and left the class`);
   await explainRefusal(db, classId, () => batch.commit());
 }
 

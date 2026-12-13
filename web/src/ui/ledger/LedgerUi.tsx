@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { BALANCE_VISIBILITIES, byLastName, listName, type BalanceVisibility, type LedgerRecord, type Member, type RecordType } from '../../data/models';
 import { Ledger } from '../../domain/ledger';
+import { leaderRoleNameOf } from '../../domain/permissions';
 import { LEDGER_FILTERS, LedgerView, type ChargeBatch, type LedgerEntry, type LedgerFilter } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
 import { dayOf, monthShort, parseDay, plusDays, today, weekday, weekdayShort } from '../../domain/dates';
@@ -388,7 +389,7 @@ export function LedgerSettingsCard({ state, onSave }: { state: ClassState; onSav
           }
         >
           <div className="stack">
-            <Field label="Who can see every balance" help="The Mayor and treasurers always see everything.">
+            <Field label="Who can see every balance" help={`The ${leaderRoleNameOf(state.roles)} and treasurers always see everything.`}>
               <select value={visibility} onChange={(e) => setVisibility(e.target.value as BalanceVisibility)}>
                 {BALANCE_VISIBILITIES.map((v) => (
                   <option key={v} value={v}>

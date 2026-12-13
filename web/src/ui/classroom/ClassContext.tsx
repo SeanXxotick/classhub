@@ -37,7 +37,7 @@ import {
   type StudentProgress,
 } from '../../data/models';
 import { Ledger } from '../../domain/ledger';
-import { can as roleCan, RoleRules } from '../../domain/permissions';
+import { can as roleCan, leaderRoleNameOf, RoleRules } from '../../domain/permissions';
 import { ClassRules, CourseRules, MemberRules, compareStrings, sortByName } from '../../domain/classRules';
 import { LedgerForms } from '../../domain/ledgerForms';
 import { type ChargePreview } from '../../domain/chargePlanner';
@@ -384,16 +384,18 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
 
       leaveClass(newMayorUid, onDone) {
         const c = st();
+        const leaderName = leaderRoleNameOf(c.roles);
         const handOver = MemberRules.mustHandOver(uid, c.room?.ownerUid ?? '');
         if (!handOver) return runAction(null, onDone, () => membership.leaveClass(db, uid, classId, 'Left the class'));
-        if (!newMayorUid) return deny('Choose the new Mayor before you leave.');
+        if (!newMayorUid) return deny(`Choose the new ${leaderName} before you leave.`);
         if (!MemberRules.mayorCandidates(uid, c.members).some((m) => m.id === newMayorUid)) return deny('Choose someone who is still in the class.');
-        runAction(null, onDone, () => membership.handOverAndLeave(db, uid, classId, newMayorUid));
+        runAction(null, onDone, () => membership.handOverAndLeave(db, uid, classId, newMayorUid, leaderName));
       },
 
       deleteClass(onDone) {
         const c = st();
-        if (!c.room || c.room.ownerUid !== uid) return deny('Only the Mayor can delete the class.');
+        const leaderName = leaderRoleNameOf(c.roles);
+        if (!c.room || c.room.ownerUid !== uid) return deny(`Only the ${leaderName} can delete the class.`);
         if (!c.seeAll || !Ledger.canCloseBooks(c.records)) return deny('Everyone must be settled and the class fund must be empty before the class can be deleted.');
         runAction(`${c.room.name} was deleted.`, onDone, () => classes.deleteClass(db, uid, classId));
       },

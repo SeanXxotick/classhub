@@ -7,6 +7,7 @@ import { setHideFromBoard } from '../../data/forum';
 import type { ClassRoom, Member } from '../../data/models';
 import { MemberRules } from '../../domain/classRules';
 import { formatMoney } from '../../domain/money';
+import { leaderRoleNameOf } from '../../domain/permissions';
 import { Card, FilterChips, ListRow, SegmentedControl, TypeIcon, type IconName } from '../../design';
 import { ACCENT_CHOICES, Avatar, ColorPicker, CourseDot, Dialog, RoleChip, Switch, hexColor } from '../common';
 import {
@@ -249,6 +250,7 @@ function LeaveDialog({ room, onDismiss, onLeave }: { room: ClassRoom; onDismiss:
     return (
       <HandOverDialog
         className={room.name}
+        leaderName={leaderRoleNameOf(state.roles)}
         candidates={MemberRules.mayorCandidates(state.myUid, state.members)}
         onConfirm={(m) => onLeave(m.id)}
         onDismiss={onDismiss}
@@ -291,7 +293,19 @@ function LeaveDialog({ room, onDismiss, onLeave }: { room: ClassRoom; onDismiss:
  * The Mayor picks who takes over, then confirms. Both happen in one step with leaving,
  * so the class is never without a Mayor.
  */
-function HandOverDialog({ className, candidates, onConfirm, onDismiss }: { className: string; candidates: Member[]; onConfirm: (m: Member) => void; onDismiss: () => void }) {
+function HandOverDialog({
+  className,
+  leaderName,
+  candidates,
+  onConfirm,
+  onDismiss,
+}: {
+  className: string;
+  leaderName: string;
+  candidates: Member[];
+  onConfirm: (m: Member) => void;
+  onDismiss: () => void;
+}) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const chosen = candidates.find((m) => m.id === chosenId);
@@ -307,14 +321,14 @@ function HandOverDialog({ className, candidates, onConfirm, onDismiss }: { class
           </button>
         }
       >
-        <p style={{ margin: 0 }}>You are the only member of {className}. Invite someone and make them the Mayor before you leave, or delete the class in Class settings.</p>
+        <p style={{ margin: 0 }}>You are the only member of {className}. Invite someone and make them the {leaderName} before you leave, or delete the class in Class settings.</p>
       </Dialog>
     );
   }
   if (confirming && chosen) {
     return (
       <Dialog
-        title={`Make ${chosen.name} the Mayor and leave?`}
+        title={`Make ${chosen.name} the ${leaderName} and leave?`}
         onClose={onDismiss}
         actions={
           <>
@@ -322,20 +336,20 @@ function HandOverDialog({ className, candidates, onConfirm, onDismiss }: { class
               Back
             </button>
             <button className="btn text danger" onClick={() => onConfirm(chosen)}>
-              Make Mayor and leave
+              Make {leaderName} and leave
             </button>
           </>
         }
       >
         <p style={{ margin: 0 }}>
-          {chosen.name} becomes the Mayor of {className}, with every permission. You then leave the class. Only the new Mayor can undo this by inviting you back.
+          {chosen.name} becomes the {leaderName} of {className}, with every permission. You then leave the class. Only the new {leaderName} can undo this by inviting you back.
         </p>
       </Dialog>
     );
   }
   return (
     <Dialog
-      title="Choose the new Mayor"
+      title={`Choose the new ${leaderName}`}
       onClose={onDismiss}
       actions={
         <>
@@ -348,8 +362,8 @@ function HandOverDialog({ className, candidates, onConfirm, onDismiss }: { class
         </>
       }
     >
-      <p className="small muted" style={{ margin: 0 }}>You are the Mayor, so someone has to take over before you leave.</p>
-      <div className="scroll-list" role="radiogroup" aria-label="New Mayor">
+      <p className="small muted" style={{ margin: 0 }}>You are the {leaderName}, so someone has to take over before you leave.</p>
+      <div className="scroll-list" role="radiogroup" aria-label={`New ${leaderName}`}>
         {candidates.map((m) => (
           <label key={m.id} className="radio-row">
             <input type="radio" name="new-mayor" checked={m.id === chosenId} onChange={() => setChosenId(m.id)} />

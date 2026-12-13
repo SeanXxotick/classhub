@@ -16,7 +16,7 @@ import {
   type BalanceVisibility,
   type ClassRoom,
 } from './models';
-import { DefaultRoles } from '../domain/permissions';
+import { DefaultRoles, RoleRules } from '../domain/permissions';
 import { ClassRules } from '../domain/classRules';
 import { Ledger } from '../domain/ledger';
 import { UserError } from './errors';
@@ -76,10 +76,11 @@ export interface NewClassInput {
   name: string;
   description?: string;
   accentColor?: string;
+  leaderRoleName?: string;
 }
 
 /**
- * Creates a class: the class document with every v2 field, the four default roles, the creator's Mayor entry
+ * Creates a class: the class document with every v2 field, the four default roles, the creator's leader entry
  * and the invite, in one batch (the rules check the creator's entry with getAfter, so they must go together).
  * The empty fund summary follows in a second batch: its rule asks whether the writer is already a member, and
  * the rules read the state before a batch, so it cannot be in the first one. Both are queued in order, so this
@@ -88,6 +89,9 @@ export interface NewClassInput {
 export async function createClass(db: Firestore, actor: Actor, input: NewClassInput): Promise<{ classId: string; inviteCode: string }> {
   const nameProblem = ClassRules.checkName(input.name);
   if (nameProblem) throw new UserError('CLASS_NAME_MISSING', nameProblem);
+  const leaderName = (input.leaderRoleName ?? 'Mayor').trim();
+  const leaderProblem = RoleRules.checkLeaderName(leaderName);
+  if (leaderProblem) throw new UserError('ROLE_NAME', leaderProblem);
   const ownerName = checkMemberName(actor.name);
   const code = await unusedInviteCode(db);
   const classId = newId();
@@ -106,7 +110,7 @@ export async function createClass(db: Firestore, actor: Actor, input: NewClassIn
 
   const first = writeBatch(db);
   first.set(classRef(db, classId), withoutId(room));
-  for (const role of DefaultRoles.all()) first.set(roleRef(db, classId, role.id), withoutId(role));
+  for (const role of DefaultRoles.all(leaderName)) first.set(roleRef(db, classId, role.id), withoutId(role));
   first.set(memberRef(db, classId, actor.uid), withoutId(newMember({ uid: actor.uid, name: ownerName, roleId: ROLE_MAYOR, joinedAtMillis: now })));
   first.set(inviteRef(db, code), { classId, className: room.name });
 
