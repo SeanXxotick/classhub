@@ -3,6 +3,7 @@
  * a best answer picked by the asker or a News officer, and the month's top helpers.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
 import {
@@ -99,6 +100,92 @@ export function TagSelect({ state, value, onChange, label, all, allLabel = 'All 
   );
 }
 
+/** Hoverable / tappable amber "?" dot that reveals an anonymous poster's real name to News officers. */
+function OfficerAuthorHint({ realName }: { realName: string }) {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number; below: boolean } | null>(null);
+  const open = hovered || pinned;
+
+  const measure = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = r.top < 72;
+    const maxW = Math.min(280, window.innerWidth - 24);
+    const centerX = r.left + r.width / 2;
+    const clampedLeft = Math.max(12 + maxW / 2, Math.min(window.innerWidth - 12 - maxW / 2, centerX));
+    setPos({ top: below ? r.bottom + 8 : r.top - 8, left: clampedLeft, below });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    measure();
+    const close = () => {
+      setPinned(false);
+      setHovered(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (btnRef.current?.contains(e.target as Node)) return;
+      close();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', measure);
+    };
+  }, [open]);
+
+  const text = `Posted by ${realName}. Only officers see this.`;
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className={'forum-real-dot' + (open ? ' open' : '')}
+        aria-label={text}
+        aria-expanded={open}
+        onMouseEnter={() => {
+          measure();
+          setHovered(true);
+        }}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => {
+          measure();
+          setHovered(true);
+        }}
+        onBlur={() => setHovered(false)}
+        onClick={(e) => {
+          e.stopPropagation();
+          measure();
+          setPinned((v) => !v);
+        }}
+      >
+        ?
+      </button>
+      {open && pos &&
+        createPortal(
+          <div
+            role="tooltip"
+            className={'forum-real-tip' + (pos.below ? ' below' : '')}
+            style={{ top: pos.top, left: pos.left }}
+          >
+            Posted by <b>{realName}</b>. Only officers see this.
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 /** A name with photo and role, or the anonymous classmate (with the real name for News officers). */
 function Who({ state, uid, name, anonymous, realUid, when, asker, size = 28 }: {
   state: ClassState; uid: string; name: string; anonymous: boolean; realUid: string; when: number; asker?: boolean; size?: number;
@@ -114,8 +201,8 @@ function Who({ state, uid, name, anonymous, realUid, when, asker, size = 28 }: {
             {asker ? 'The asker' : 'Anonymous classmate'}
             {realUid === state.myUid ? ' (you)' : ''}
           </span>
+          {manage && real && realUid !== state.myUid && <OfficerAuthorHint realName={real} />}
           <span className="ch-small ch-muted">{shortDateTime(when)}</span>
-          {manage && real && realUid !== state.myUid && <span className="forum-real">{`Posted by ${real}. Only officers see this.`}</span>}
         </div>
       </div>
     );

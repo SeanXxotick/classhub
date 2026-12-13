@@ -2704,7 +2704,48 @@ select.ch-input {
 .forum-card:hover { background: color-mix(in srgb, var(--ch-text) 4%, var(--ch-surface)); }
 .forum-title { font-weight: 600; overflow-wrap: anywhere; }
 .forum-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--ch-text-muted); min-width: 0; overflow-wrap: anywhere; }
-.forum-real { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--ch-warning); }
+.forum-real-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ch-warning) 55%, transparent);
+  background: color-mix(in srgb, var(--ch-warning) 16%, transparent);
+  color: var(--ch-warning);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.forum-real-dot:hover,
+.forum-real-dot.open {
+  background: color-mix(in srgb, var(--ch-warning) 28%, transparent);
+  border-color: var(--ch-warning);
+}
+.forum-real-tip {
+  position: fixed;
+  z-index: 1200;
+  transform: translate(-50%, -100%);
+  max-width: min(280px, calc(100vw - 24px));
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ch-warning) 45%, var(--card-border, var(--ch-border)));
+  background: var(--surface, var(--ch-surface));
+  color: var(--on-surface, var(--ch-text));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.forum-real-tip.below {
+  transform: translate(-50%, 0);
+}
 .forum-asker { color: var(--ch-primary-text); background: var(--ch-primary-soft); }
 .comment.forum-best { border: 2px solid var(--ch-success); background: var(--ch-success-soft); border-radius: var(--ch-radius-sm); padding: 10px 12px; }
 .forum-best-tag { font-size: 12px; font-weight: 700; color: var(--ch-success); }
