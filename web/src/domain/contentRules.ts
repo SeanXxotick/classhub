@@ -34,24 +34,26 @@ const GOOGLE_FORMATS: Record<string, ContentFormat> = {
 /** OneDrive and SharePoint share links start with a letter for the file type, as in "/:v:/" for a video. */
 const SHAREPOINT_FORMATS: Record<string, ContentFormat> = { v: VIDEO, f: FOLDER, p: SLIDES, w: DOCUMENT, x: SPREADSHEET, b: PDF };
 
-/** File name endings, as found in titles such as "Unit 1 Module 1.pdf". */
+/** File name endings, as found in uploaded files or titles such as "Unit 1 Module 1.pdf". */
 const EXTENSION_FORMATS: Record<string, ContentFormat> = {
   pdf: PDF,
-  ppt: SLIDES,
-  pptx: SLIDES,
-  doc: DOCUMENT,
-  docx: DOCUMENT,
-  xls: SPREADSHEET,
-  xlsx: SPREADSHEET,
-  csv: SPREADSHEET,
+  ppt: { label: 'PPT', icon: 'presentation' },
+  pptx: { label: 'PPTX', icon: 'presentation' },
+  doc: { label: 'DOC', icon: null },
+  docx: { label: 'DOCX', icon: null },
+  xls: { label: 'XLS', icon: null },
+  xlsx: { label: 'XLSX', icon: null },
+  csv: { label: 'CSV', icon: null },
   ipynb: { label: 'Notebook', icon: 'code' },
   tex: { label: 'LaTeX', icon: 'code' },
   zip: { label: 'ZIP', icon: 'folder' },
-  png: { label: 'Image', icon: 'image' },
-  jpg: { label: 'Image', icon: 'image' },
-  jpeg: { label: 'Image', icon: 'image' },
-  mp4: VIDEO,
-  mov: VIDEO,
+  png: { label: 'PNG', icon: 'image' },
+  jpg: { label: 'JPG', icon: 'image' },
+  jpeg: { label: 'JPEG', icon: 'image' },
+  webp: { label: 'WEBP', icon: 'image' },
+  gif: { label: 'GIF', icon: 'image' },
+  mp4: { label: 'MP4', icon: 'play' },
+  mov: { label: 'MOV', icon: 'play' },
 };
 
 const KIND_FORMATS: Record<ContentKind, ContentFormat> = {
@@ -134,9 +136,10 @@ export const ContentRules = {
    * first file name ending in the title or the link, otherwise the item's kind.
    */
   formatOf(item: Pick<ContentItem, 'title' | 'url' | 'kind'> & { file?: ContentItem['file'] }): ContentFormat {
-    // An uploaded file says what it is by its own name.
+    // An uploaded file says what it is by its own extension ("PDF", "PPTX", "DOCX"...).
     const ext = item.file?.name.toLowerCase().match(/\.([a-z0-9]{2,5})$/)?.[1];
     if (ext && EXTENSION_FORMATS[ext]) return EXTENSION_FORMATS[ext];
+    if (ext) return { label: ext.toUpperCase(), icon: null };
     if (item.file) return KIND_FORMATS.FILE;
     const host = (hostOf(item.url) ?? '').toLowerCase();
     const path = item.url.split(/[?#]/)[0].toLowerCase();

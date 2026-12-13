@@ -20,6 +20,9 @@ export function FileViewerScreen() {
   const [renaming, setRenaming] = useState(false);
   const item = state.contents.find((c) => c.id === contentId);
   const canManage = state.can('CONTENTS_MANAGE');
+  const sharedBy = item?.submittedByUid
+    ? state.members.find((m) => m.id === item.submittedByUid)?.name || item.submittedByName || ''
+    : '';
   if (!state.loading && (!item || !item.file)) {
     return (
       <SubPage title="File">
@@ -34,6 +37,7 @@ export function FileViewerScreen() {
           key={item.file.key}
           classId={state.classId}
           file={item.file}
+          credit={sharedBy ? `Shared by ${sharedBy}` : undefined}
           onRename={canManage ? () => setRenaming(true) : undefined}
         />
       )}
@@ -55,6 +59,35 @@ export function FileViewerScreen() {
               () => setRenaming(false),
             );
           }}
+        />
+      )}
+    </SubPage>
+  );
+}
+
+/** /class/:classId/submission-file/:submissionId: preview a student-submitted file before approval. */
+export function SubmissionFileViewerScreen() {
+  const { submissionId = '' } = useParams();
+  const { state } = useClass();
+  const sub = state.contentSubmissions.find((s) => s.id === submissionId);
+  const submitter = sub
+    ? state.members.find((m) => m.id === sub.submittedByUid)?.name || sub.submittedByName || ''
+    : '';
+  if (!state.loading && (!sub || !sub.file)) {
+    return (
+      <SubPage title="Submitted file">
+        <p className="empty">This submission is no longer pending.</p>
+      </SubPage>
+    );
+  }
+  return (
+    <SubPage title={sub?.title ?? 'Submitted file'} wide>
+      {sub?.file && (
+        <FileBody
+          key={sub.file.key}
+          classId={state.classId}
+          file={sub.file}
+          credit={submitter ? `Submitted by ${submitter} · Pending approval` : 'Pending approval'}
         />
       )}
     </SubPage>
@@ -101,7 +134,7 @@ export function ScheduleFileViewerScreen() {
   );
 }
 
-function FileBody({ classId, file, onRename }: { classId: string; file: ContentFile; onRename?: () => void }) {
+function FileBody({ classId, file, credit, onRename }: { classId: string; file: ContentFile; credit?: string; onRename?: () => void }) {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -172,7 +205,9 @@ function FileBody({ classId, file, onRename }: { classId: string; file: ContentF
   return (
     <div className="stack file-view">
       <div className="row file-view-bar">
-        <span className="grow small muted file-view-name">{`${file.name} · ${sizeText(file.sizeBytes)}`}</span>
+        <span className="grow small muted file-view-name">
+          {`${file.name} · ${sizeText(file.sizeBytes)}${credit ? ` · ${credit}` : ''}`}
+        </span>
         {onRename && (
           <button type="button" className="btn outline small" onClick={onRename}>
             Rename

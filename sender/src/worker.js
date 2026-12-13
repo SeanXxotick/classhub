@@ -70,7 +70,7 @@ export function linkOf(notice, classId, questionId = '') {
   if (notice.kind === 'GROUP_JOIN_REQUEST' || notice.kind === 'GROUP_REMINDER') {
     return `/class/${classId}?tab=MEMBERS&view=groups`;
   }
-  const tab = { ANNOUNCEMENT: 'NEWS', COMMENT: 'NEWS', SCHEDULE_NEW: 'SCHEDULE', DUE_TOMORROW: 'SCHEDULE', NO_CLASS: 'SCHEDULE', CLAIM_SENT: 'LEDGER', CLAIM_DECIDED: 'LEDGER', PAYMENT_DUE: 'LEDGER', JOIN_REQUEST: 'MEMBERS' }[notice.kind];
+  const tab = { ANNOUNCEMENT: 'NEWS', COMMENT: 'NEWS', SCHEDULE_NEW: 'SCHEDULE', DUE_TOMORROW: 'SCHEDULE', NO_CLASS: 'SCHEDULE', CLAIM_SENT: 'LEDGER', CLAIM_DECIDED: 'LEDGER', PAYMENT_DUE: 'LEDGER', JOIN_REQUEST: 'MEMBERS', CONTENT_SUBMITTED: 'CONTENTS', CONTENT_DECIDED: 'CONTENTS' }[notice.kind];
   return `/class/${classId}${tab ? `?tab=${tab}` : ''}`;
 }
 

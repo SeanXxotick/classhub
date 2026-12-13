@@ -297,6 +297,11 @@ describe('ContentRules', () => {
     expect(format('Notes', 'https://example.com/files/notes.PDF?dl=1').label).toBe('PDF');
     expect(format('Module 2.1', 'https://drive.google.com/file/d/abc/view')).toEqual({ label: 'File', icon: null });
     expect(format('Desmos', 'https://www.desmos.com/calculator', 'WEBSITE').label).toBe('Website');
+    // Uploaded files use uppercase file extensions ("PPTX", "DOCX", "PNG"...) rather than generic words like "Slides".
+    expect(ContentRules.formatOf({ title: 'Chapter 1', url: '', kind: 'FILE', file: { key: 'a'.repeat(20), name: 'Chapter 1.pptx', sizeBytes: 100, mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' } })).toEqual({ label: 'PPTX', icon: 'presentation' });
+    expect(ContentRules.formatOf({ title: 'Notes', url: '', kind: 'FILE', file: { key: 'a'.repeat(20), name: 'Notes.docx', sizeBytes: 100, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } })).toEqual({ label: 'DOCX', icon: null });
+    expect(ContentRules.formatOf({ title: 'Board', url: '', kind: 'FILE', file: { key: 'a'.repeat(20), name: 'board.png', sizeBytes: 100, mimeType: 'image/png' } })).toEqual({ label: 'PNG', icon: 'image' });
+    expect(ContentRules.formatOf({ title: 'Grades', url: '', kind: 'FILE', file: { key: 'a'.repeat(20), name: 'Grades.xlsx', sizeBytes: 100, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } })).toEqual({ label: 'XLSX', icon: null });
     expect(ContentRules.sourceOf('https://docs.google.com/document/d/abc')).toBe('Google Drive');
     expect(ContentRules.sourceOf('https://bulsumain-my.sharepoint.com/:v:/g/personal/abc')).toBe('OneDrive');
     expect(ContentRules.sourceOf('https://bulsumain.sharepoint.com/:v:/s/Adcal/abc')).toBe('SharePoint');

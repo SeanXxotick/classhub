@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, type Usage } from '../../data/files';
-import { CONTENT_KINDS, newContentItem, type ClassRoom, type ContentFile, type ContentItem, type ContentKind, type Course } from '../../data/models';
+import { CONTENT_KINDS, newContentItem, type ClassRoom, type ContentFile, type ContentItem, type ContentKind, type ContentSubmission, type Course } from '../../data/models';
 import { CONTENT_SORTS, ContentRules, type ContentFormat, type ContentSort } from '../../domain/contentRules';
 import { ContentIcons, IconLibrary } from '../../domain/iconStyles';
 import { SearchInput } from '../../design';
 import { IconStylePicker } from '../classroom/ManageScreens';
-import { ConfirmDialog, CourseDot, NEUTRAL_ICON, Dialog, Field, PickerField, Spinner, StyledIcon, useBack } from '../common';
+import { ConfirmDialog, CourseDot, NEUTRAL_ICON, Dialog, Field, PickerField, Spinner, StyledIcon, shortDateTime, useBack } from '../common';
 import { setShowContentIcons, showContentIcons, useSettingsVersion } from '../settings';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { NoAccess, SubPage } from '../classroom/SubPage';
@@ -239,8 +239,18 @@ function ContentRow({
   onNotice: (message: string) => void;
 }) {
   const format = ContentRules.formatOf(item);
-  const source = item.file ? `Uploaded, ${sizeText(item.file.sizeBytes)}` : ContentRules.sourceOf(item.url);
-  const subtitle = [showCourse ? state.courses.find((c) => c.id === item.courseId)?.name ?? 'General' : '', state.takes(item.courseId) ? '' : 'Not your course', format.label, source, item.note]
+  const source = item.file ? sizeText(item.file.sizeBytes) : ContentRules.sourceOf(item.url);
+  const sharedBy = item.submittedByUid
+    ? state.members.find((m) => m.id === item.submittedByUid)?.name || item.submittedByName || ''
+    : '';
+  const subtitle = [
+    showCourse ? state.courses.find((c) => c.id === item.courseId)?.name ?? 'General' : '',
+    state.takes(item.courseId) ? '' : 'Not your course',
+    format.label,
+    source,
+    sharedBy ? `Shared by ${sharedBy}` : '',
+    item.note,
+  ]
     .filter((x) => x.trim())
     .join('  ·  ');
   const valid = ContentRules.isValidUrl(item.url);
@@ -301,7 +311,19 @@ const WEEK_MILLIS = 7 * 24 * 3600 * 1000;
 /** "New this week" repeats links that are also in their course, so it only shows once the list is long enough to need it. */
 const NEW_SECTION_MIN_ITEMS = 10;
 
-export function ContentsTab({ state, onAdd, onEdit, onNotice }: { state: ClassState; onAdd?: () => void; onEdit: (id: string) => void; onNotice: (message: string) => void }) {
+export function ContentsTab({
+  state,
+  onAdd,
+  onSubmit,
+  onEdit,
+  onNotice,
+}: {
+  state: ClassState;
+  onAdd?: () => void;
+  onSubmit?: () => void;
+  onEdit: (id: string) => void;
+  onNotice: (message: string) => void;
+}) {
   useSettingsVersion();
   const { actions } = useClass();
   const [query, setQuery] = useState('');
@@ -310,6 +332,8 @@ export function ContentsTab({ state, onAdd, onEdit, onNotice }: { state: ClassSt
   const [typeFilter, setTypeFilter] = useState<string>(ALL);
   const [groupByCourse, setGroupByCourse] = useState(true);
   const [renaming, setRenaming] = useState<ContentItem | null>(null);
+  const [declining, setDeclining] = useState<ContentSubmission | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
   const showIcons = showContentIcons();
   // Sections opened with "Show all".
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -428,12 +452,145 @@ export function ContentsTab({ state, onAdd, onEdit, onNotice }: { state: ClassSt
             </button>
           </div>
         </div>
-        {canManage && onAdd && (
+        {canManage && onAdd ? (
           <button type="button" className="btn solid small" onClick={onAdd}>
             + Add content
           </button>
-        )}
+        ) : !canManage && onSubmit ? (
+          <button type="button" className="btn solid small" onClick={onSubmit}>
+            + Submit content
+          </button>
+        ) : null}
       </div>
+
+      {canManage && state.contentSubmissions.length > 0 && (
+        <div className="card flush members-pending-card">
+          <div className="members-card-head small semibold">
+            <span>{`Pending approval (${state.contentSubmissions.length})`}</span>
+          </div>
+          {state.contentSubmissions.map((sub) => {
+            const format = ContentRules.formatOf(sub);
+            const courseDoc = state.courses.find((c) => c.id === sub.courseId);
+            const submitter = state.members.find((m) => m.id === sub.submittedByUid)?.name || sub.submittedByName || 'A classmate';
+            const source = sub.file ? sizeText(sub.file.sizeBytes) : ContentRules.sourceOf(sub.url);
+            const meta = [courseDoc?.name ?? 'General', format.label, source, `Submitted by ${submitter}`, shortDateTime(sub.submittedAtMillis)]
+              .filter(Boolean)
+              .join('  ·  ');
+            const preview = (
+              <span className="grow ellipsis-box">
+                <span className="title clamp-2">{sub.title}</span>
+                <span className="sub ellipsis">
+                  {courseDoc && <CourseDot color={courseDoc.color || 'var(--accent)'} />}
+                  {meta}
+                </span>
+                {sub.note.trim() && <span className="small muted">{sub.note.trim()}</span>}
+              </span>
+            );
+            return (
+              <div key={sub.id} className="list-row content-sub-row">
+                {sub.file ? (
+                  <Link className="row grow link-reset" to={`/class/${state.classId}/submission-file/${sub.id}`}>
+                    {preview}
+                  </Link>
+                ) : (
+                  <a
+                    className="row grow link-reset"
+                    href={ContentRules.isValidUrl(sub.url) ? sub.url : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (!ContentRules.isValidUrl(sub.url)) {
+                        e.preventDefault();
+                        onNotice('That link cannot be opened.');
+                      }
+                    }}
+                  >
+                    {preview}
+                  </a>
+                )}
+                <div className="content-sub-actions">
+                  <button
+                    type="button"
+                    className="btn text small"
+                    disabled={actions.busy}
+                    onClick={() => {
+                      setDeclining(sub);
+                      setDeclineReason('');
+                    }}
+                  >
+                    Decline
+                  </button>
+                  <button
+                    type="button"
+                    className="btn solid small"
+                    disabled={actions.busy}
+                    onClick={() => actions.approveContentSubmission(sub)}
+                  >
+                    Approve
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!canManage && state.contentSubmissions.length > 0 && (
+        <div className="card flush content-my-subs-card">
+          <div className="members-card-head small semibold muted">
+            <span>{`Your submissions (${state.contentSubmissions.length})`}</span>
+          </div>
+          {state.contentSubmissions.map((sub) => {
+            const format = ContentRules.formatOf(sub);
+            const courseDoc = state.courses.find((c) => c.id === sub.courseId);
+            const source = sub.file ? sizeText(sub.file.sizeBytes) : ContentRules.sourceOf(sub.url);
+            const meta = [courseDoc?.name ?? 'General', format.label, source].filter(Boolean).join('  ·  ');
+            const isDeclined = sub.status === 'DECLINED';
+            const preview = (
+              <span className="grow ellipsis-box">
+                <span className="content-sub-title-row">
+                  <span className="title clamp-2">{sub.title}</span>
+                  <span className={'pill content-sub-badge ' + (isDeclined ? 'declined' : 'pending')}>
+                    {isDeclined ? 'Declined' : 'Pending approval'}
+                  </span>
+                </span>
+                <span className="sub ellipsis">
+                  {courseDoc && <CourseDot color={courseDoc.color || 'var(--accent)'} />}
+                  {meta}
+                </span>
+                {isDeclined && sub.declineReason.trim() && (
+                  <span className="small content-sub-reason">{`Reason: ${sub.declineReason.trim()}`}</span>
+                )}
+              </span>
+            );
+            return (
+              <div key={sub.id} className="list-row content-sub-row">
+                {!isDeclined && sub.file ? (
+                  <Link className="row grow link-reset" to={`/class/${state.classId}/submission-file/${sub.id}`}>
+                    {preview}
+                  </Link>
+                ) : !isDeclined && sub.url && ContentRules.isValidUrl(sub.url) ? (
+                  <a className="row grow link-reset" href={sub.url} target="_blank" rel="noopener noreferrer">
+                    {preview}
+                  </a>
+                ) : (
+                  <div className="row grow">{preview}</div>
+                )}
+                <div className="content-sub-actions">
+                  <button
+                    type="button"
+                    className="btn text small"
+                    disabled={actions.busy}
+                    onClick={() => actions.deleteContentSubmission(sub)}
+                  >
+                    {isDeclined ? 'Dismiss' : 'Withdraw'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {groups.length === 0 && (
         <div className="card">
@@ -475,28 +632,65 @@ export function ContentsTab({ state, onAdd, onEdit, onNotice }: { state: ClassSt
           }}
         />
       )}
+      {declining && (
+        <Dialog
+          title={`Decline "${declining.title}"?`}
+          onClose={() => setDeclining(null)}
+          actions={
+            <>
+              <button type="button" className="btn text" disabled={actions.busy} onClick={() => setDeclining(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn solid danger"
+                disabled={actions.busy}
+                onClick={() => actions.declineContentSubmission(declining, declineReason, () => setDeclining(null))}
+              >
+                {actions.busy ? <Spinner small /> : 'Decline'}
+              </button>
+            </>
+          }
+        >
+          <div className="stack" style={{ gap: 10 }}>
+            <p className="small muted" style={{ margin: 0 }}>
+              {declining.file
+                ? 'The uploaded file will be deleted and the student will be notified.'
+                : 'The submission will not be added to Contents and the student will be notified.'}
+            </p>
+            <Field label="Reason (optional)">
+              <input
+                value={declineReason}
+                placeholder="e.g. Already uploaded, or wrong file"
+                onChange={(e) => setDeclineReason(e.target.value.slice(0, 200))}
+              />
+            </Field>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- Add / edit form
 
-/** /class/:classId/content/:contentId ("new" when adding). */
+/** /class/:classId/content/:contentId ("new" for officers adding, "submit" for members submitting for approval). */
 export function ContentFormScreen() {
   const { contentId = 'new' } = useParams();
   const { state } = useClass();
+  const isSubmit = contentId === 'submit';
   const isNew = contentId === 'new';
-  const existing = isNew ? undefined : state.contents.find((c) => c.id === contentId);
-  const title = existing ? 'Edit content' : 'Add content';
+  const existing = isNew || isSubmit ? undefined : state.contents.find((c) => c.id === contentId);
+  const title = isSubmit ? 'Submit content' : existing ? 'Edit content' : 'Add content';
 
-  if (!state.loading && !state.can('CONTENTS_MANAGE')) {
+  if (!state.loading && !isSubmit && !state.can('CONTENTS_MANAGE')) {
     return (
       <SubPage title={title}>
         <NoAccess what="manage class contents" />
       </SubPage>
     );
   }
-  if (!state.loading && !isNew && !existing) {
+  if (!state.loading && !isNew && !isSubmit && !existing) {
     return (
       <SubPage title={title}>
         <p className="empty">This item was deleted.</p>
@@ -505,20 +699,22 @@ export function ContentFormScreen() {
   }
   return (
     <SubPage title={title}>
-      <ContentForm key={existing?.id ?? 'new'} existing={existing} />
+      <ContentForm key={existing?.id ?? contentId} existing={existing} submitMode={isSubmit} />
     </SubPage>
   );
 }
 
-function ContentForm({ existing }: { existing: ContentItem | undefined }) {
+function ContentForm({ existing, submitMode = false }: { existing: ContentItem | undefined; submitMode?: boolean }) {
   const { state, actions } = useClass();
   const back = useBack(`/class/${state.classId}?tab=CONTENTS`);
   // A link shared to ClassHub arrives in the address (see ShareScreen).
   const [shared] = useSearchParams();
+  const pickableCourses = submitMode && state.isIrregular ? state.courses.filter((c) => state.takes(c.id)) : state.courses;
+  const allowGeneral = !(submitMode && state.isIrregular && pickableCourses.length > 0);
   const [title, setTitle] = useState(existing?.title ?? shared.get('title') ?? '');
   const [url, setUrl] = useState(existing?.url ?? shared.get('url') ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
-  const [courseId, setCourseId] = useState(existing?.courseId ?? '');
+  const [courseId, setCourseId] = useState(() => existing?.courseId ?? (allowGeneral ? '' : pickableCourses[0]?.id ?? ''));
   const [kind, setKind] = useState<ContentKind>(existing?.kind ?? 'WEBSITE');
   // Until the user picks a kind themselves, it follows the link.
   const [kindChosen, setKindChosen] = useState(!!existing);
@@ -606,6 +802,30 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
       }
       nextFile = { ...file, name: renamed };
     }
+    const finish = () => {
+      // Saved: drop the uploads this item no longer uses (an unsaved one, or the file it replaced).
+      const kept = asFile ? file?.key : undefined;
+      if (unsaved.current !== kept) discard(unsaved.current);
+      if (existing?.file && existing.file.key !== kept) discard(existing.file.key);
+      unsaved.current = null;
+      back();
+    };
+    if (submitMode) {
+      actions.submitContent(
+        {
+          courseId,
+          title,
+          url: asFile ? '' : url,
+          file: asFile ? nextFile : null,
+          kind: asFile ? 'FILE' : kind,
+          note,
+          icon: '',
+          color: '',
+        },
+        finish,
+      );
+      return;
+    }
     actions.saveContent(
       newContentItem({
         id: existing?.id ?? '',
@@ -619,15 +839,10 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
         color,
         createdByUid: existing?.createdByUid ?? '',
         createdAtMillis: existing?.createdAtMillis ?? 0,
+        submittedByUid: existing?.submittedByUid ?? '',
+        submittedByName: existing?.submittedByName ?? '',
       }),
-      () => {
-        // Saved: drop the uploads this item no longer uses (an unsaved one, or the file it replaced).
-        const kept = asFile ? file?.key : undefined;
-        if (unsaved.current !== kept) discard(unsaved.current);
-        if (existing?.file && existing.file.key !== kept) discard(existing.file.key);
-        unsaved.current = null;
-        back();
-      },
+      finish,
     );
   }
 
@@ -649,6 +864,11 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
         />
       )}
     <form className="card stack" onSubmit={submit} noValidate>
+      {submitMode && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Your submission will appear in Contents once an officer approves it.
+        </p>
+      )}
       {canUpload && (
         <div className="chips" role="radiogroup" aria-label="Content is">
           {(['LINK', 'FILE'] as const).map((s) => (
@@ -728,26 +948,30 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
           </div>
         </>
       )}
-      <span className="small semibold muted">Icon</span>
-      <div className="row" style={{ gap: 12 }}>
-        <StyledIcon icon={icon || typeIcon} color={color || typeColor} box={40} tint />
-        <span className="grow small muted">{icon || color ? 'Its own icon' : `Same as other ${pluralLabel(shownKind).toLowerCase()}`}</span>
-        {(icon || color) && (
-          <button type="button" className="btn text" onClick={() => (setIcon(''), setColor(''))}>
-            Reset
-          </button>
-        )}
-        <button type="button" className="btn outline small" onClick={() => setPickingIcon(true)}>
-          Change icon
-        </button>
-      </div>
+      {!submitMode && (
+        <>
+          <span className="small semibold muted">Icon</span>
+          <div className="row" style={{ gap: 12 }}>
+            <StyledIcon icon={icon || typeIcon} color={color || typeColor} box={40} tint />
+            <span className="grow small muted">{icon || color ? 'Its own icon' : `Same as other ${pluralLabel(shownKind).toLowerCase()}`}</span>
+            {(icon || color) && (
+              <button type="button" className="btn text" onClick={() => (setIcon(''), setColor(''))}>
+                Reset
+              </button>
+            )}
+            <button type="button" className="btn outline small" onClick={() => setPickingIcon(true)}>
+              Change icon
+            </button>
+          </div>
+        </>
+      )}
       <PickerField label="Course" value={courseName} onClick={() => setPickingCourse(true)} />
       <Field label="Note (optional)">
         <textarea value={note} placeholder="e.g. Covers Theorems 4 and 5" onChange={(e) => setNote(e.target.value.slice(0, 120))} />
       </Field>
       {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
       <button className="btn solid big block" type="submit" disabled={actions.busy || progress !== null}>
-        {actions.busy ? <Spinner small /> : existing ? 'Save changes' : 'Add content'}
+        {actions.busy ? <Spinner small /> : submitMode ? 'Submit for approval' : existing ? 'Save changes' : 'Add content'}
       </button>
       {source === 'LINK' && (
         <button
@@ -779,10 +1003,12 @@ function ContentForm({ existing }: { existing: ContentItem | undefined }) {
           }
         >
           <div className="scroll-list">
-            <button type="button" className="list-row" onClick={() => (setCourseId(GENERAL), setPickingCourse(false))}>
-              General (no course)
-            </button>
-            {state.courses.map((c) => (
+            {allowGeneral && (
+              <button type="button" className="list-row" onClick={() => (setCourseId(GENERAL), setPickingCourse(false))}>
+                General (no course)
+              </button>
+            )}
+            {pickableCourses.map((c) => (
               <button key={c.id} type="button" className="list-row" onClick={() => (setCourseId(c.id), setPickingCourse(false))}>
                 {c.name}
               </button>

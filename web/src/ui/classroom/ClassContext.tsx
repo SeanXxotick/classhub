@@ -10,6 +10,7 @@ import * as ledgerStore from '../../data/ledgerStore';
 import * as openings from '../../data/openingBalances';
 import { useCharges, useFundSummary, useJoinRequests, useLedgerUpkeep, usePendingOpeningBalances, useVisibleRecords } from '../../data/hooks';
 import * as dataRepo from '../../data/classDataRepo';
+import * as contentSubs from '../../data/contentSubmissions';
 import { deleteFile } from '../../data/files';
 import { tapHaptic } from '../../data/native';
 import { queueNotice } from '../../data/notify';
@@ -26,6 +27,7 @@ import {
   type Charge,
   type ClassRoom,
   type ContentItem,
+  type ContentSubmission,
   type JoinRequest,
   type PendingOpeningBalance,
   type StoredFundSummary,
@@ -73,6 +75,8 @@ export interface ClassState {
   /** Opening balances waiting for a student to join (records managers only). */
   pendingOpenings: PendingOpeningBalance[];
   contents: ContentItem[];
+  /** Pending submissions (for CONTENTS_MANAGE officers) or this member's own submissions (pending/declined). */
+  contentSubmissions: ContentSubmission[];
   schedule: ScheduleItem[];
   /** Schedule items the signed-in student marked done. */
   myDone: Set<string>;
@@ -139,6 +143,10 @@ export interface ClassActions {
   deleteScheduleItem: (item: ScheduleItem, onDone?: Done) => void;
   saveContent: (item: ContentItem, onDone?: Done) => void;
   deleteContent: (item: ContentItem, onDone?: Done) => void;
+  submitContent: (draft: Pick<ContentSubmission, 'courseId' | 'title' | 'url' | 'kind' | 'note' | 'icon' | 'color' | 'file'>, onDone?: Done) => void;
+  approveContentSubmission: (submission: ContentSubmission, onDone?: Done) => void;
+  declineContentSubmission: (submission: ContentSubmission, reason: string, onDone?: Done) => void;
+  deleteContentSubmission: (submission: ContentSubmission, onDone?: Done) => void;
   forgetClass: () => void;
 }
 
@@ -182,12 +190,14 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
   const seeAll = visible.data?.scope === 'ALL';
   const myRoleEarly = roles.data?.find((r) => r.id === me.data?.roleId) ?? null;
   const manageRecords = allowed && roleCan(myRoleEarly, 'RECORDS_MANAGE');
+  const manageContents = allowed && roleCan(myRoleEarly, 'CONTENTS_MANAGE');
   const summary = useFundSummary(db, classId, allowed);
   const charges = useCharges(db, classId, allowed);
   const joinRequests = useJoinRequests(db, classId, allowed && roleCan(myRoleEarly, 'MEMBERS_MANAGE'));
   const pendingOpenings = usePendingOpeningBalances(db, classId, manageRecords);
   useLedgerUpkeep(db, classId, uid, manageRecords);
   const contents = useQueryList(`contents/${classId}/${allowed}`, allowed ? dataRepo.contentsOf(classId) : null, (d) => fromDoc(newContentItem({}), d));
+  const contentSubmissions = contentSubs.useContentSubmissions(db, classId, uid, allowed, manageContents);
   const schedule = useQueryList(`schedule/${classId}/${allowed}`, allowed ? dataRepo.scheduleOf(classId) : null, (d) => fromDoc(newScheduleItem({}), d));
   const progress = useQueryList(`progress/${classId}/${allowed}`, allowed ? dataRepo.progressOf(classId) : null, (d) =>
     fromDoc<StudentProgress>({ id: '', done: {} }, d),
@@ -259,6 +269,9 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       joinRequests: can('MEMBERS_MANAGE') ? joinRequests.data ?? [] : [],
       pendingOpenings: can('RECORDS_MANAGE') ? pendingOpenings.data ?? [] : [],
       contents: can('CONTENTS_MANAGE') ? allContents : allContents.filter((i) => takes(i.courseId)),
+      contentSubmissions: [...(contentSubmissions.data ?? [])]
+        .filter((sub) => (can('CONTENTS_MANAGE') ? sub.status === 'PENDING' : sub.submittedByUid === uid))
+        .sort((a, b) => b.submittedAtMillis - a.submittedAtMillis),
       schedule: can('SCHEDULE_MANAGE') ? allSchedule : allSchedule.filter((i) => takes(i.courseId)),
       myDone: new Set(Object.keys(mine?.done ?? {})),
       progress: progressList,
@@ -277,7 +290,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       can,
       takes,
     };
-  }, [classId, uid, room, me, roles, members, courses, records, seeAll, summary, charges, joinRequests, pendingOpenings, contents, schedule, progress, avatars, classPhoto, rawOnlineUids, settingsVer]);
+  }, [classId, uid, room, me, roles, members, courses, records, seeAll, summary, charges, joinRequests, pendingOpenings, contents, contentSubmissions, schedule, progress, avatars, classPhoto, rawOnlineUids, settingsVer]);
 
   const notice = useNotice();
   const [busy, setBusy] = useState(false);
@@ -640,6 +653,45 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
           // The file goes too; if this fails (offline), the files Worker's daily clean-up removes it.
           if (item.file) void deleteFile(classId, item.file.key).catch(() => undefined);
         });
+      },
+
+      submitContent(draft, onDone) {
+        const c = st();
+        if (!c.me) return deny('You must be in this class to submit content.');
+        const problem = ContentRules.check(draft.title, draft.url, !!draft.file);
+        if (problem) return deny(problem);
+        const clean = {
+          ...draft,
+          title: draft.title.trim(),
+          url: draft.file ? '' : ContentRules.normalizeUrl(draft.url),
+          note: draft.note.trim(),
+          kind: draft.file ? ('FILE' as const) : draft.kind,
+        };
+        runAction(`Submitted "${clean.title}" for approval.`, onDone, () =>
+          contentSubs.submitContent(db, classId, uid, c.me?.name ?? 'A classmate', clean),
+        );
+      },
+
+      approveContentSubmission(submission, onDone) {
+        if (!st().can('CONTENTS_MANAGE')) return deny('You do not have permission to approve content.');
+        runAction(`Approved "${submission.title}". It is now in Contents.`, onDone, () =>
+          contentSubs.approveContentSubmission(db, uid, classId, submission),
+        );
+      },
+
+      declineContentSubmission(submission, reason, onDone) {
+        if (!st().can('CONTENTS_MANAGE')) return deny('You do not have permission to decline content.');
+        runAction(`Declined "${submission.title}".`, onDone, () =>
+          contentSubs.declineContentSubmission(db, uid, classId, submission, reason),
+        );
+      },
+
+      deleteContentSubmission(submission, onDone) {
+        const c = st();
+        const isOwn = submission.submittedByUid === uid;
+        if (!isOwn && !c.can('CONTENTS_MANAGE')) return deny('You cannot remove this submission.');
+        const msg = submission.status === 'PENDING' ? `Withdrew "${submission.title}".` : 'Dismissed.';
+        runAction(msg, onDone, () => contentSubs.deleteContentSubmission(db, classId, submission));
       },
 
       forgetClass() {

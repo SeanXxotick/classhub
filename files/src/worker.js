@@ -105,7 +105,7 @@ async function route(request, env) {
   }
   if (parts[2] !== 'files') throw new HttpError(404, 'NOT_FOUND', 'Not found.');
   if (parts.length === 3 && request.method === 'POST') {
-    if (!access.manage) throw new HttpError(403, 'NOT_ALLOWED', 'Your role cannot upload files.');
+    if (!access.manage && !access.contentsEnabled) throw new HttpError(403, 'NOT_ALLOWED', 'Your role cannot upload files.');
     if (!access.open) throw new HttpError(403, 'CLASS_CLOSING', 'This class is being deleted.');
     return upload(request, env, classId, user.uid);
   }
@@ -134,7 +134,16 @@ async function route(request, env) {
     });
   }
   if (request.method === 'DELETE') {
-    if (!access.manage) throw new HttpError(403, 'NOT_ALLOWED', 'Your role cannot delete files.');
+    if (!access.manage) {
+      const head = await env.FILES.head(key);
+      if (!head) return json({ deleted: fileId });
+      if (head.customMetadata?.uploaderUid !== user.uid) {
+        throw new HttpError(403, 'NOT_ALLOWED', 'Your role cannot delete this file.');
+      }
+      if (await isPublishedContentFile(env, token, classId, fileId)) {
+        throw new HttpError(403, 'NOT_ALLOWED', 'Approved class files can only be removed by an officer.');
+      }
+    }
     await env.FILES.delete(key);
     return json({ deleted: fileId });
   }
@@ -332,13 +341,37 @@ async function classAccess(env, token, uid, classId) {
     return (await res.json()).fields ?? {};
   };
   const member = await read(`classes/${classId}/members/${uid}`);
-  if (!member) return { member: false, manage: false, open: false };
+  if (!member) return { member: false, manage: false, open: false, contentsEnabled: false };
   const roleId = member.roleId?.stringValue ?? '';
   const [role, room] = await Promise.all([ID.test(roleId) ? read(`classes/${classId}/roles/${roleId}`) : null, read(`classes/${classId}`)]);
   const permissions = (role?.permissions?.arrayValue?.values ?? []).map((v) => v.stringValue);
   const locked = role?.locked?.booleanValue === true;
   const deleting = Number(room?.deletingAtMillis?.integerValue ?? 0);
-  return { member: true, manage: locked || permissions.includes('CONTENTS_MANAGE') || permissions.includes('SCHEDULE_MANAGE'), open: !!room && deleting === 0 };
+  const contentsEnabled = room?.contentsEnabled?.booleanValue !== false;
+  return {
+    member: true,
+    manage: locked || permissions.includes('CONTENTS_MANAGE') || permissions.includes('SCHEDULE_MANAGE'),
+    open: !!room && deleting === 0,
+    contentsEnabled,
+  };
+}
+
+/** True when any published Contents item in the class currently points at this fileId. */
+async function isPublishedContentFile(env, token, classId, fileId) {
+  const base = firestoreBase(env);
+  let pageToken = '';
+  do {
+    const res = await fetch(`${base}/classes/${classId}/contents?pageSize=300${pageToken ? `&pageToken=${pageToken}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return true; // Fail closed so a published file is never deleted on error.
+    const page = await res.json();
+    for (const d of page.documents ?? []) {
+      if (d.fields?.file?.mapValue?.fields?.key?.stringValue === fileId) return true;
+    }
+    pageToken = page.nextPageToken ?? '';
+  } while (pageToken);
+  return false;
 }
 
 // ---------------------------------------------------------------- Daily clean-up
@@ -405,6 +438,17 @@ async function sweep(env) {
       do {
         const res = await fetch(`${base}/classes/${classId}/contents?pageSize=300${token ? `&pageToken=${token}` : ''}`, { headers });
         if (!res.ok) throw new Error(`contents of ${classId}: ${res.status}`);
+        const page = await res.json();
+        for (const d of page.documents ?? []) {
+          const key = d.fields?.file?.mapValue?.fields?.key?.stringValue;
+          if (key) keep.add(key);
+        }
+        token = page.nextPageToken ?? '';
+      } while (token);
+      token = '';
+      do {
+        const res = await fetch(`${base}/classes/${classId}/contentSubmissions?pageSize=300${token ? `&pageToken=${token}` : ''}`, { headers });
+        if (!res.ok) throw new Error(`contentSubmissions of ${classId}: ${res.status}`);
         const page = await res.json();
         for (const d of page.documents ?? []) {
           const key = d.fields?.file?.mapValue?.fields?.key?.stringValue;

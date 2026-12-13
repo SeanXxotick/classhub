@@ -290,6 +290,31 @@ export interface ContentItem {
   color: string;
   /** An uploaded file (Nov 16) instead of a link; then `url` is empty. Null for a link. */
   file: ContentFile | null;
+  /** Set when submitted by a regular member and approved by an officer, for uploader credit. */
+  submittedByUid?: string;
+  submittedByName?: string;
+}
+
+export type ContentSubmissionStatus = 'PENDING' | 'DECLINED';
+
+/** Firestore: classes/{classId}/contentSubmissions/{id}. Student-submitted content awaiting officer approval. */
+export interface ContentSubmission {
+  id: string;
+  courseId: string;
+  title: string;
+  url: string;
+  kind: ContentKind;
+  note: string;
+  icon: string;
+  color: string;
+  file: ContentFile | null;
+  submittedByUid: string;
+  submittedByName: string;
+  submittedAtMillis: number;
+  status: ContentSubmissionStatus;
+  decidedByUid: string;
+  decidedAtMillis: number;
+  declineReason: string;
 }
 
 /** A file kept by the files Worker (files/src/worker.js) under classes/{classId}/{key}. */
@@ -348,7 +373,13 @@ export const newScheduleItem = (s: Partial<ScheduleItem>): ScheduleItem => ({
 });
 
 export const newContentItem = (c: Partial<ContentItem>): ContentItem => ({
-  id: '', courseId: '', title: '', url: '', kind: 'WEBSITE', note: '', createdByUid: '', createdAtMillis: 0, icon: '', color: '', file: null, ...c,
+  id: '', courseId: '', title: '', url: '', kind: 'WEBSITE', note: '', createdByUid: '', createdAtMillis: 0, icon: '', color: '', file: null, submittedByUid: '', submittedByName: '', ...c,
+});
+
+export const newContentSubmission = (s: Partial<ContentSubmission>): ContentSubmission => ({
+  id: '', courseId: '', title: '', url: '', kind: 'WEBSITE', note: '', icon: '', color: '', file: null,
+  submittedByUid: '', submittedByName: '', submittedAtMillis: 0, status: 'PENDING', decidedByUid: '', decidedAtMillis: 0, declineReason: '',
+  ...s,
 });
 
 export const newClassRoom = (c: Partial<ClassRoom>): ClassRoom => ({

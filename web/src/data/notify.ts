@@ -23,8 +23,10 @@ export const NOTICE_KINDS = [
   'PAYMENT_DUE',
   'GROUP_JOIN_REQUEST',
   'GROUP_REMINDER',
+  'CONTENT_DECIDED',
   'CLAIM_SENT',
   'JOIN_REQUEST',
+  'CONTENT_SUBMITTED',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -42,8 +44,10 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
   PAYMENT_DUE: 'Reminders to pay what I owe the class fund',
   GROUP_JOIN_REQUEST: 'Someone requested to join my group',
   GROUP_REMINDER: 'Weekly reminder when I have not joined a group yet',
+  CONTENT_DECIDED: 'My submitted content was approved or declined',
   CLAIM_SENT: 'A student sent a payment claim (officers)',
   JOIN_REQUEST: 'Someone asked to join (officers)',
+  CONTENT_SUBMITTED: 'A student submitted content for approval (officers)',
 };
 
 export interface Notice {

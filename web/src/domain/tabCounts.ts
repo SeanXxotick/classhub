@@ -69,6 +69,8 @@ export interface CountInput {
   myCommentIds: ReadonlySet<string>;
   /** Join requests waiting (0 unless this user approves joins). */
   joinRequests: number;
+  /** Student content submissions waiting for approval (0 unless this user manages contents). */
+  pendingSubmissions?: number;
   /** Grouping items needing attention (pending requests to approve + open unassigned groupings). */
   groupActions?: number;
   /** True for irregular students who only see items tagged with a course they take (never shared/untagged). */
@@ -80,14 +82,15 @@ export interface CountInput {
 export type TabCounts = Record<SeenTab | 'MEMBERS', number>;
 
 export function unseenCounts(i: CountInput): TabCounts {
-  const counts: TabCounts = { LEDGER: 0, SCHEDULE: 0, CONTENTS: 0, NEWS: 0, MEMBERS: i.joinRequests + (i.groupActions ?? 0) };
+  const pendingSubs = i.pendingSubmissions ?? 0;
+  const counts: TabCounts = { LEDGER: 0, SCHEDULE: 0, CONTENTS: pendingSubs, NEWS: 0, MEMBERS: i.joinRequests + (i.groupActions ?? 0) };
   const seen = i.seen;
   if (!seen) return counts;
   const fresh = (tab: SeenTab, at: number, by: string) => at > seen[tab] && by !== i.myUid;
 
   counts.LEDGER = i.records.filter((r) => r.memberId === i.myUid && r.voidedAtMillis === 0 && fresh('LEDGER', r.createdAtMillis, r.createdByUid)).length;
   counts.SCHEDULE = i.schedule.filter((s) => s.status !== 'CANCELLED' && i.takes(s.courseId) && fresh('SCHEDULE', s.createdAtMillis, s.createdByUid)).length;
-  counts.CONTENTS = i.contents.filter((c) => i.takes(c.courseId) && fresh('CONTENTS', c.createdAtMillis, c.createdByUid)).length;
+  counts.CONTENTS = pendingSubs + i.contents.filter((c) => i.takes(c.courseId) && fresh('CONTENTS', c.createdAtMillis, c.createdByUid)).length;
 
   const myPosts = new Set(i.posts.filter((p) => p.createdByUid === i.myUid).map((p) => p.id));
   const newPosts = i.posts.filter((p) => i.takes(p.courseId ?? '') && fresh('NEWS', p.createdAtMillis, p.createdByUid)).length;

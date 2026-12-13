@@ -57,6 +57,8 @@ const LOOK: Record<HistoryKind, [IconName, Tone]> = {
   COURSE_DELETED: ['trash', 'danger'],
   CONTENT_EDITED: ['contents', 'neutral'],
   CONTENT_DELETED: ['trash', 'danger'],
+  CONTENT_APPROVED: ['check', 'success'],
+  CONTENT_DECLINED: ['x', 'danger'],
   POLL_CREATED: ['list', 'primary'],
   POLL_UPDATED: ['edit', 'neutral'],
   POLL_CLOSED: ['lock', 'warning'],

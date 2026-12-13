@@ -3587,3 +3587,34 @@ button.list-row:hover {
     border-color: color-mix(in srgb, var(--on-surface) 4%, var(--surface-variant));
   }
 }
+
+/* ---------------- Content Submissions ---------------- */
+.content-sub-row {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.content-sub-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+.content-sub-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.content-sub-badge.pending {
+  color: var(--ch-warning);
+  background: color-mix(in srgb, var(--ch-warning) 14%, transparent);
+}
+.content-sub-badge.declined {
+  color: var(--ch-danger);
+  background: color-mix(in srgb, var(--ch-danger) 14%, transparent);
+}
+.content-sub-reason {
+  color: var(--ch-danger);
+  margin-top: 2px;
+}

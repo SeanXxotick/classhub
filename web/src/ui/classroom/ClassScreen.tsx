@@ -1,4 +1,4 @@
-import { FileViewerScreen, ScheduleFileViewerScreen } from '../contents/FileViewer';
+import { FileViewerScreen, ScheduleFileViewerScreen, SubmissionFileViewerScreen } from '../contents/FileViewer';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -155,6 +155,7 @@ function ClassFrame() {
         <Route path="charge" element={<ChargeStudentsScreen />} />
         <Route path="content/:contentId" element={<ContentFormScreen />} />
         <Route path="file/:contentId" element={<FileViewerScreen />} />
+        <Route path="submission-file/:submissionId" element={<SubmissionFileViewerScreen />} />
         <Route path="schedule-file/:itemId/:fileKey" element={<ScheduleFileViewerScreen />} />
         <Route path="schedule/:itemId" element={<ScheduleFormScreen />} />
         <Route path="*" element={<ClassScreen onCountsChange={setNavCounts} />} />
@@ -350,6 +351,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
     comments: newComments,
     myCommentIds: new Set(myComments.map((c) => c.id)),
     joinRequests: state.can('MEMBERS_MANAGE') ? state.joinRequests.length : 0,
+    pendingSubmissions: state.can('CONTENTS_MANAGE') ? state.contentSubmissions.length : 0,
     groupActions,
     isIrregular: state.isIrregular,
     takes: state.takes,
@@ -510,7 +512,13 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
             )}
           </div>
         ) : (
-          <ContentsTab state={state} onAdd={() => navigate(`${base}/content/new`)} onEdit={(id) => navigate(`${base}/content/${id}`)} onNotice={actions.showNotice} />
+          <ContentsTab
+            state={state}
+            onAdd={() => navigate(`${base}/content/new`)}
+            onSubmit={() => navigate(`${base}/content/submit`)}
+            onEdit={(id) => navigate(`${base}/content/${id}`)}
+            onNotice={actions.showNotice}
+          />
         )}
       </div>
 

@@ -1053,7 +1053,7 @@ service cloud.firestore {
           || (d.kind in ['NO_CLASS_MARKED', 'NO_CLASS_REMOVED', 'MEETING_ADDED', 'MEETING_EDITED', 'MEETING_DELETED',
                          'SCHEDULE_EDITED', 'SCHEDULE_DELETED']
             && (officer || 'SCHEDULE_MANAGE' in role.permissions))
-          || (d.kind in ['CONTENT_EDITED', 'CONTENT_DELETED']
+          || (d.kind in ['CONTENT_EDITED', 'CONTENT_DELETED', 'CONTENT_APPROVED', 'CONTENT_DECLINED']
             && (officer || 'CONTENTS_MANAGE' in role.permissions))
           || (d.kind in ['COURSE_ADDED', 'COURSE_EDITED', 'COURSE_DELETED']
             && (officer || 'CLASS_SETTINGS' in role.permissions))
@@ -1091,6 +1091,8 @@ service cloud.firestore {
           || (d.kind in ['NO_CLASS', 'SCHEDULE_NEW'] && d.audience in ['CLASS', 'COURSE'] && can(c, 'SCHEDULE_MANAGE'))
           || (d.kind == 'CLAIM_SENT' && d.audience == 'PERMISSION' && d.audienceId == 'RECORDS_MANAGE' && isMember(c))
           || (d.kind == 'CLAIM_DECIDED' && d.audience == 'USER' && can(c, 'RECORDS_MANAGE'))
+          || (d.kind == 'CONTENT_SUBMITTED' && d.audience == 'PERMISSION' && d.audienceId == 'CONTENTS_MANAGE' && isMember(c))
+          || (d.kind == 'CONTENT_DECIDED' && d.audience == 'USER' && can(c, 'CONTENTS_MANAGE'))
           || (d.kind == 'JOIN_REQUEST' && d.audience == 'PERMISSION' && d.audienceId == 'MEMBERS_MANAGE' && exists(requestPath(c, uid())))
           || (d.kind == 'JOIN_APPROVED' && d.audience == 'USER' && can(c, 'MEMBERS_MANAGE'))
           || (d.kind == 'COMMENT' && d.audience == 'USER' && isMember(c))
@@ -1098,6 +1100,47 @@ service cloud.firestore {
           || (d.kind == 'GROUP_JOIN_REQUEST' && d.audience == 'USER' && isMember(c))
           || (d.kind == 'GROUP_JOIN_REQUEST' && d.audience == 'USER' && isTrustedPartner(c, d.get('fromClassId', '')) && isMember(d.get('fromClassId', '')))
         );
+    }
+
+    // ---- Content submissions (student uploads waiting for a CONTENTS_MANAGE officer)
+
+    function isNewContentSubmission(c) {
+      let d = request.resource.data;
+      return isMember(c)
+        && isOpen(c)
+        && hasFields(d, [
+          'courseId', 'title', 'url', 'kind', 'note', 'icon', 'color', 'file',
+          'submittedByUid', 'submittedByName', 'submittedAtMillis',
+          'status', 'decidedByUid', 'decidedAtMillis', 'declineReason'
+        ])
+        && d.submittedByUid == uid()
+        && isFilled(d.submittedByName, 90)
+        && isRecentMillis(d.submittedAtMillis)
+        && isFilled(d.title, 80)
+        && isText(d.note, 120)
+        && isText(d.courseId, 128)
+        && d.kind in ['FILE', 'VIDEO', 'WEBSITE']
+        && isText(d.icon, 40)
+        && isText(d.color, 16)
+        && isContentFile(d.file)
+        && ((d.file != null && d.url == '' && d.kind == 'FILE') || (d.file == null && isFilled(d.url, 500)))
+        && d.status == 'PENDING'
+        && d.decidedByUid == ''
+        && d.decidedAtMillis == 0
+        && d.declineReason == '';
+    }
+
+    function isDecliningContentSubmission(c) {
+      let d = request.resource.data;
+      return can(c, 'CONTENTS_MANAGE')
+        && isOpen(c)
+        && resource.data.status == 'PENDING'
+        && changesOnly(['status', 'decidedByUid', 'decidedAtMillis', 'declineReason', 'file'])
+        && d.status == 'DECLINED'
+        && d.decidedByUid == uid()
+        && isRecentMillis(d.decidedAtMillis)
+        && isText(d.declineReason, 200)
+        && d.file == null;
     }
 
     // ---- Join requests
@@ -2104,6 +2147,17 @@ service cloud.firestore {
         allow read: if isMember(classId);
         allow create, update: if can(classId, 'CONTENTS_MANAGE') && isContentFile(request.resource.data.get('file', null));
         allow delete: if can(classId, 'CONTENTS_MANAGE');
+      }
+
+      // Member-submitted files or links waiting for approval by a CONTENTS_MANAGE officer.
+      // Only the submitting student and CONTENTS_MANAGE officers may read them until approved.
+      match /contentSubmissions/{submissionId} {
+        allow read: if isMember(classId) && (resource.data.submittedByUid == uid() || can(classId, 'CONTENTS_MANAGE'));
+        allow create: if isNewContentSubmission(classId);
+        allow update: if isDecliningContentSubmission(classId);
+        allow delete: if (isMember(classId) && resource.data.submittedByUid == uid())
+          || can(classId, 'CONTENTS_MANAGE')
+          || isOwnerClosing(classId);
       }
 
       // Each student's own done marks. Only they write it; every class member may read everyone's.
