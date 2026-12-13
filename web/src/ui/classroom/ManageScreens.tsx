@@ -318,7 +318,7 @@ export function RolesScreen() {
       title="Roles"
       actions={
         canManage && (
-          <button className="btn text" onClick={() => navigate(`/class/${state.classId}/roles/new`)}>
+          <button className="btn solid small" onClick={() => navigate(`/class/${state.classId}/roles/new`)}>
             + New role
           </button>
         )
@@ -328,6 +328,9 @@ export function RolesScreen() {
         <NoAccess what="manage roles" />
       ) : (
         <div className="card flush">
+          <div className="members-card-head small semibold muted">
+            {`${state.roles.length} role${s(state.roles.length)} · New members join as ${defaultRoleName}`}
+          </div>
           {state.roles.map((role) => {
             const holders = MemberRules.holders(role, state.members);
             const summary = roleSummary(role);
@@ -367,9 +370,6 @@ export function RolesScreen() {
               </button>
             );
           })}
-          <p className="small muted" style={{ margin: 0, padding: 16 }}>
-            New members join as {defaultRoleName}.
-          </p>
           {coloring && (
             <Dialog
               title={`${coloring.name} tag color`}
@@ -470,25 +470,27 @@ function RoleEditorContent({ existing }: { existing: Role | undefined }) {
           <RoleChip name={name.trim() || 'Role'} color={color} />
         </div>
       </div>
-      <div className="card">
-        <div className="section-label" style={{ padding: '0 0 6px' }}>Can do</div>
-        {PERMISSIONS.map((p) => {
-          const [title, subtitle] = permissionLabel(p);
-          return (
-            <Switch
-              key={p}
-              label={title}
-              sub={subtitle}
-              checked={permissions.has(p)}
-              onChange={(on) => {
-                const next = new Set(permissions);
-                if (on) next.add(p);
-                else next.delete(p);
-                setPermissions(next);
-              }}
-            />
-          );
-        })}
+      <div className="card flush">
+        <div className="members-card-head small semibold muted">Permissions</div>
+        <div style={{ padding: '4px 16px' }}>
+          {PERMISSIONS.map((p) => {
+            const [title, subtitle] = permissionLabel(p);
+            return (
+              <Switch
+                key={p}
+                label={title}
+                sub={subtitle}
+                checked={permissions.has(p)}
+                onChange={(on) => {
+                  const next = new Set(permissions);
+                  if (on) next.add(p);
+                  else next.delete(p);
+                  setPermissions(next);
+                }}
+              />
+            );
+          })}
+        </div>
       </div>
       <button className="btn solid big block" type="submit" disabled={actions.busy || !nameOk}>
         {actions.busy ? <Spinner small /> : existing ? 'Save role' : 'Create role'}
@@ -563,6 +565,9 @@ export function CoursesScreen() {
           </button>
         </form>
         <div className="card flush">
+          <div className="members-card-head small semibold muted">
+            {`${state.courses.length} course${s(state.courses.length)} · Tap a course to rename or pick its color`}
+          </div>
           {state.courses.length === 0 ? (
             <p className="muted" style={{ margin: 0, padding: '16px' }}>
               No courses yet. Add the subjects your class takes, then mark who does not take each one from their member page.
@@ -583,7 +588,7 @@ export function CoursesScreen() {
               ))}
             </div>
           )}
-          <p className="small muted" style={{ margin: 0, padding: '8px 16px 16px' }}>
+          <p className="small muted manage-card-foot">
             A new course includes everyone. Mark the students who do not take it on their member page: charges by course skip them, and they do not see its schedule, contents, meetings or attendance.
           </p>
         </div>
@@ -726,21 +731,21 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
     <div className="stack accented ch-accented" style={{ '--accent': hexColor(accent), '--ch-accent': hexColor(accent) } as CSSProperties}>
       {photoInput}
       <div className="card stack">
-        <div className="hero preview-hero row">
+        <div className="settings-preview-hero row">
           <Avatar photo={state.classPhoto} name={name.trim() || 'Class'} color="var(--accent, #0F766E)" size={56} circle={false} />
-          <span className="grow">
-            <span className="bold" style={{ display: 'block', fontSize: 20 }}>{name.trim() || 'Class name'}</span>
-            {description.trim() && <span className="soft" style={{ display: 'block' }}>{description}</span>}
-            <span className="small" style={{ opacity: 0.7 }}>Preview</span>
+          <span className="grow ellipsis-box">
+            <span className="bold ellipsis" style={{ display: 'block', fontSize: 18 }}>{name.trim() || 'Class name'}</span>
+            {description.trim() && <span className="small muted ellipsis" style={{ display: 'block' }}>{description}</span>}
+            <span className="tiny muted" style={{ marginTop: 2 }}>Live preview</span>
           </span>
         </div>
         <div className="row">
           <span className="small semibold muted grow">Class photo</span>
-          <button type="button" className="btn text" disabled={actions.busy} onClick={pickPhoto}>
+          <button type="button" className="btn outline small" disabled={actions.busy} onClick={pickPhoto}>
             {state.classPhoto ? 'Change photo' : 'Add photo'}
           </button>
           {state.classPhoto && (
-            <button type="button" className="btn text danger" disabled={actions.busy} onClick={actions.removeClassPhoto}>
+            <button type="button" className="btn text small danger" disabled={actions.busy} onClick={actions.removeClassPhoto}>
               Remove
             </button>
           )}
@@ -756,56 +761,62 @@ function ClassSettingsContent({ room }: { room: ClassRoom }) {
         {myAccent(state.classId) && <span className="small muted">You use your own color on this device, set in My settings.</span>}
       </div>
 
-      <div className="card">
-        <div className="section-label" style={{ padding: '0 0 6px' }}>Modules</div>
-        <p className="small muted" style={{ margin: 0 }}>
-          Turning a module off hides its tab. Nothing is deleted.
-        </p>
-        <Switch label="Ledger" sub="Class fund, charges, payments and balances" checked={ledger} onChange={setLedger} />
-        <Switch label="Schedule" sub="Deliverables, quizzes and exams, with the weekly timetable and attendance" checked={schedule} onChange={setSchedule} />
-        <Switch label="Contents" sub="Links to files, videos and websites" checked={contents} onChange={setContents} />
-        <Switch label="News" sub="Announcements from the officers" checked={news} onChange={setNews} />
-        <Switch label="Members" sub="Always on" checked disabled onChange={() => {}} />
+      <div className="card flush">
+        <div className="members-card-head small semibold muted">Modules</div>
+        <div style={{ padding: '6px 16px 8px' }}>
+          <p className="small muted" style={{ margin: '4px 0 4px' }}>
+            Turning a module off hides its tab. Nothing is deleted.
+          </p>
+          <Switch label="Ledger" sub="Class fund, charges, payments and balances" checked={ledger} onChange={setLedger} />
+          <Switch label="Schedule" sub="Deliverables, quizzes and exams, with the weekly timetable and attendance" checked={schedule} onChange={setSchedule} />
+          <Switch label="Contents" sub="Links to files, videos and websites" checked={contents} onChange={setContents} />
+          <Switch label="News" sub="Announcements from the officers" checked={news} onChange={setNews} />
+          <Switch label="Members" sub="Always on" checked disabled onChange={() => {}} />
+        </div>
       </div>
 
-      <div className="card">
-        <div className="section-label" style={{ padding: '0 0 6px' }}>Schedule icons</div>
-        <p className="small muted" style={{ margin: 0 }}>
-          Its color comes from the item's course.
-        </p>
-        {SCHEDULE_KINDS.map((kind) => {
-          const icon = ScheduleIcons.iconFor(kind, scheduleIcons);
-          const color = NEUTRAL_ICON;
-          return (
-            <IconStyleRow
-              key={kind}
-              label={scheduleKindLabel(kind)}
-              icon={icon}
-              color={color}
-              isDefault={icon === ScheduleIcons.DEFAULTS[kind]}
-              onChange={() => setPickingSchedule(kind)}
-            />
-          );
-        })}
+      <div className="card flush">
+        <div className="members-card-head small semibold muted">Schedule icons</div>
+        <div style={{ padding: '6px 16px 10px' }}>
+          <p className="small muted" style={{ margin: '4px 0 6px' }}>
+            Its color comes from the item's course.
+          </p>
+          {SCHEDULE_KINDS.map((kind) => {
+            const icon = ScheduleIcons.iconFor(kind, scheduleIcons);
+            const color = NEUTRAL_ICON;
+            return (
+              <IconStyleRow
+                key={kind}
+                label={scheduleKindLabel(kind)}
+                icon={icon}
+                color={color}
+                isDefault={icon === ScheduleIcons.DEFAULTS[kind]}
+                onChange={() => setPickingSchedule(kind)}
+              />
+            );
+          })}
+        </div>
       </div>
 
-      <div className="card">
-        <div className="section-label" style={{ padding: '0 0 6px' }}>Content icons</div>
-        <p className="small muted" style={{ margin: 0 }}>One link can have its own icon and color from its edit screen.</p>
-        {CONTENT_KINDS.map((kind) => {
-          const icon = ContentIcons.iconFor(kind, contentIcons);
-          const color = NEUTRAL_ICON;
-          return (
-            <IconStyleRow
-              key={kind}
-              label={contentKindLabel(kind)}
-              icon={icon}
-              color={color}
-              isDefault={icon === ContentIcons.DEFAULTS[kind]}
-              onChange={() => setPickingContent(kind)}
-            />
-          );
-        })}
+      <div className="card flush">
+        <div className="members-card-head small semibold muted">Content icons</div>
+        <div style={{ padding: '6px 16px 10px' }}>
+          <p className="small muted" style={{ margin: '4px 0 6px' }}>One link can have its own icon and color from its edit screen.</p>
+          {CONTENT_KINDS.map((kind) => {
+            const icon = ContentIcons.iconFor(kind, contentIcons);
+            const color = NEUTRAL_ICON;
+            return (
+              <IconStyleRow
+                key={kind}
+                label={contentKindLabel(kind)}
+                icon={icon}
+                color={color}
+                isDefault={icon === ContentIcons.DEFAULTS[kind]}
+                onChange={() => setPickingContent(kind)}
+              />
+            );
+          })}
+        </div>
       </div>
 
       <button className="btn solid big block" disabled={actions.busy || !changed || error !== null} onClick={save}>
@@ -868,30 +879,32 @@ function DeleteClassCard({ room }: { room: ClassRoom }) {
   const others = state.members.length - 1;
 
   return (
-    <div className="card stack" style={{ gap: 10 }}>
-      <div className="bold error-text">Delete class</div>
-      <p className="small muted" style={{ margin: 0 }}>
-        Deletes {room.name} for everyone, with its ledger, schedule, timetable, attendance, contents, announcements, courses and roles. This cannot be undone.
-      </p>
-      {!ready && (
-        <div className="small" role="status">
-          <p className="semibold" style={{ margin: 0 }}>You can delete the class once everyone is settled and the class fund is empty.</p>
-          <ul className="plain-list">
-            {unsettled.slice(0, SHOWN_UNSETTLED).map((p) => (
-              <li key={p.memberId}>
-                {p.balanceCentavos < 0 ? `${p.name} owes ${formatMoney(-p.balanceCentavos)}` : `${p.name} has ${formatMoney(p.balanceCentavos)} left`}
-              </li>
-            ))}
-            {unsettled.length > SHOWN_UNSETTLED && <li>and {unsettled.length - SHOWN_UNSETTLED} more</li>}
-            {waiting > 0 && <li>{formatMoney(waiting)} of charges is waiting to be paid out</li>}
-            {/* Balances and charges explain the money in the fund; anything else means the books are off. */}
-            {unsettled.length === 0 && waiting === 0 && cash !== 0 && <li>The class fund still shows {formatMoney(cash)}. A record may be missing.</li>}
-          </ul>
-        </div>
-      )}
-      <button type="button" className="btn outline danger block" disabled={!ready || actions.busy} onClick={() => (setTyped(''), setConfirming(true))}>
-        Delete class
-      </button>
+    <div className="card flush manage-danger-card">
+      <div className="members-card-head small semibold">Delete class</div>
+      <div className="stack" style={{ gap: 10, padding: '12px 16px 16px' }}>
+        <p className="small muted" style={{ margin: 0 }}>
+          Deletes {room.name} for everyone, with its ledger, schedule, timetable, attendance, contents, announcements, courses and roles. This cannot be undone.
+        </p>
+        {!ready && (
+          <div className="small" role="status">
+            <p className="semibold" style={{ margin: 0 }}>You can delete the class once everyone is settled and the class fund is empty.</p>
+            <ul className="plain-list">
+              {unsettled.slice(0, SHOWN_UNSETTLED).map((p) => (
+                <li key={p.memberId}>
+                  {p.balanceCentavos < 0 ? `${p.name} owes ${formatMoney(-p.balanceCentavos)}` : `${p.name} has ${formatMoney(p.balanceCentavos)} left`}
+                </li>
+              ))}
+              {unsettled.length > SHOWN_UNSETTLED && <li>and {unsettled.length - SHOWN_UNSETTLED} more</li>}
+              {waiting > 0 && <li>{formatMoney(waiting)} of charges is waiting to be paid out</li>}
+              {/* Balances and charges explain the money in the fund; anything else means the books are off. */}
+              {unsettled.length === 0 && waiting === 0 && cash !== 0 && <li>The class fund still shows {formatMoney(cash)}. A record may be missing.</li>}
+            </ul>
+          </div>
+        )}
+        <button type="button" className="btn outline danger block" disabled={!ready || actions.busy} onClick={() => (setTyped(''), setConfirming(true))}>
+          Delete class
+        </button>
+      </div>
 
       {confirming && (
         <Dialog

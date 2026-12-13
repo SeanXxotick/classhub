@@ -2872,3 +2872,29 @@ button.list-row:hover {
 .member-bal-list {
   border-top: 1px solid var(--card-border);
 }
+
+/* ---------------- Officer Manage Screens (Courses, Roles, Class Settings) ---------------- */
+.manage-card-foot {
+  margin: 0;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--card-border);
+}
+.settings-preview-hero {
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--brand)) 28%, var(--card-border));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent, var(--brand)) 12%, var(--surface)) 0%,
+    var(--surface-variant) 72%
+  );
+}
+.manage-danger-card {
+  border-color: color-mix(in srgb, var(--ch-danger) 30%, var(--card-border)) !important;
+  background: color-mix(in srgb, var(--ch-danger) 4%, var(--surface)) !important;
+}
+.manage-danger-card .members-card-head {
+  color: var(--ch-danger);
+  border-bottom-color: color-mix(in srgb, var(--ch-danger) 20%, var(--card-border));
+}

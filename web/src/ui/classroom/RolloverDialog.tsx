@@ -17,14 +17,16 @@ import { useClass } from './ClassContext';
 export function RolloverCard({ room }: { room: ClassRoom }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="card stack">
-      <div className="bold">New semester</div>
-      <p className="small muted" style={{ margin: 0 }}>
-        Copy members, roles, and balances into a fresh class. This class stays as an archive.
-      </p>
-      <button type="button" className="btn outline block" onClick={() => setOpen(true)}>
-        Start a new semester
-      </button>
+    <div className="card flush">
+      <div className="members-card-head small semibold muted">New semester</div>
+      <div className="stack" style={{ gap: 10, padding: '12px 16px 16px' }}>
+        <p className="small muted" style={{ margin: 0 }}>
+          Copy members, roles, and balances into a fresh class. This class stays as an archive.
+        </p>
+        <button type="button" className="btn outline block" onClick={() => setOpen(true)}>
+          Start a new semester
+        </button>
+      </div>
       {open && <RolloverDialog room={room} onClose={() => setOpen(false)} />}
     </div>
   );
