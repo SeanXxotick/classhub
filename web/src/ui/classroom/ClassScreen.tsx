@@ -6,7 +6,7 @@ import type { ContentItem, JoinRequest, Member, Permission, ScheduleItem } from 
 import { db } from '../../data/firebase';
 import { useAnnouncements, useClaims, useCommentsSince, useMyComments } from '../../data/features';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
-import { useGroupings } from '../../data/groupings';
+import { useGroupings, type Grouping } from '../../data/groupings';
 import { usePartnerClasses, usePartnerRosters, type PartnerMemberEntry } from '../../data/partners';
 import { useMyBallots, usePolls, usePollVotes, useSharedPolls, type Poll } from '../../data/polls';
 import { matchCourseByName } from '../../domain/courseMatch';
@@ -25,7 +25,7 @@ import { formatMoney } from '../../domain/money';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
 import { ScheduleView } from '../../domain/scheduleView';
 import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
-import { Avatar, ConfirmDialog, Dialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
+import { Avatar, ConfirmDialog, CourseDot, DetailLine, Dialog, Icon, Loading, RoleChip, TopBar, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
 import { myAccent, setPinned, setViewAsMember, startTab, useSettingsVersion } from '../settings';
 import { ContentFormScreen, ContentsTab, openLink } from '../contents/ContentsUi';
@@ -454,7 +454,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
         ) : tab === 'NEWS' ? (
           <NewsTab state={state} />
         ) : tab === 'MEMBERS' ? (
-          <MembersTab state={state} groupActions={groupActions} onApprove={actions.approveRequest} onReject={actions.rejectRequest} onOpenMember={(id) => navigate(`${base}/member/${id}`)} />
+          <MembersTab state={state} groupings={groupings} groupActions={groupActions} onApprove={actions.approveRequest} onReject={actions.rejectRequest} onOpenMember={(id) => navigate(`${base}/member/${id}`)} />
         ) : tab === 'LEDGER' ? (
           <div className="stack" style={{ gap: 16 }}>
             <div className="ch-segmented ch-full news-switch" role="tablist" aria-label="Ledger sections">
@@ -1460,12 +1460,14 @@ function PermissionLine({ label, allowed }: { label: string; allowed: boolean })
 
 function MembersTab({
   state,
+  groupings,
   groupActions,
   onOpenMember,
   onApprove,
   onReject,
 }: {
   state: ClassState;
+  groupings: Grouping[];
   groupActions: number;
   onOpenMember: (id: string) => void;
   onApprove: (request: JoinRequest) => void;
@@ -1516,7 +1518,7 @@ function MembersTab({
               ))}
             </div>
           )}
-          <MembersList state={state} canManage={canManage} onOpenMember={onOpenMember} />
+          <MembersList state={state} groupings={groupings} canManage={canManage} onOpenMember={onOpenMember} />
         </>
       )}
     </div>
@@ -1536,13 +1538,24 @@ type DisplayedMember =
   | { kind: 'own'; key: string; member: Member }
   | { kind: 'partner'; key: string; member: Member; partnerEntry: PartnerMemberEntry };
 
-function MembersList({ state, canManage, onOpenMember }: { state: ClassState; canManage: boolean; onOpenMember: (id: string) => void }) {
+function MembersList({
+  state,
+  groupings,
+  canManage,
+  onOpenMember,
+}: {
+  state: ClassState;
+  groupings: Grouping[];
+  canManage: boolean;
+  onOpenMember: (id: string) => void;
+}) {
   const saved = membersFilterCache.get(state.classId);
   const [search, setSearch] = useState(saved?.search ?? '');
   const [filter, setFilter] = useState<'ALL' | 'OWES' | 'OFFICERS' | 'IRREGULAR'>(saved?.filter ?? 'ALL');
   const [courseFilter, setCourseFilter] = useState(saved?.courseFilter ?? '*');
   const [includePartners, setIncludePartners] = useState(saved?.includePartners ?? false);
   const [muted, setMuted] = useState(saved?.muted ?? false);
+  const [viewingPartner, setViewingPartner] = useState<PartnerMemberEntry | null>(null);
   useEffect(() => {
     membersFilterCache.set(state.classId, { search, filter, courseFilter, includePartners, muted });
   }, [state.classId, search, filter, courseFilter, includePartners, muted]);
@@ -1783,7 +1796,13 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
                 partnerEntry={entry.kind === 'partner' ? entry.partnerEntry : undefined}
                 isMe={entry.member.id === state.myUid}
                 rouletteState={spinning ? (rouletteIdx === idx ? 'active' : 'dim') : 'idle'}
-                onClick={entry.kind === 'own' && !spinning ? () => onOpenMember(entry.member.id) : undefined}
+                onClick={
+                  spinning
+                    ? undefined
+                    : entry.kind === 'own'
+                      ? () => onOpenMember(entry.member.id)
+                      : () => setViewingPartner(entry.partnerEntry)
+                }
               />
             ))}
           </div>
@@ -1830,6 +1849,84 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
           </div>
         )}
       </div>
+
+      {viewingPartner && (() => {
+        const pe = viewingPartner;
+        const roleColor = pe.role?.colorHex ?? '#6B768A';
+        const partnerGroupings = groupings.filter(
+          (g) =>
+            g.shared &&
+            (g.linkedClassIds?.includes(pe.partner.partnerClassId) ||
+              g.groups.some((slot) => slot.memberUids.includes(pe.member.id))),
+        );
+        return (
+          <Dialog
+            title="Partner class member"
+            onClose={() => setViewingPartner(null)}
+            actions={
+              <button type="button" className="btn text" onClick={() => setViewingPartner(null)}>
+                Close
+              </button>
+            }
+          >
+            <div className="stack" style={{ gap: 14 }}>
+              <div className="partner-detail-head">
+                <Avatar photo={partnerAvatars.get(pe.member.id)} name={pe.member.name} color={hexColor(roleColor, '#6B768A')} size={60} />
+                <div className="grow ellipsis-box">
+                  <div className="bold" style={{ fontSize: 17 }}>{pe.member.name}</div>
+                  <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
+                    {pe.member.irregular ? (
+                      <>
+                        <RoleChip name="Outside block" color="#D97706" />
+                        {pe.isOfficer && pe.role && <RoleChip name={pe.role.name} color={pe.role.colorHex} />}
+                      </>
+                    ) : (
+                      <RoleChip name={pe.role?.name ?? 'No role'} color={roleColor} />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="stack" style={{ gap: 6 }}>
+                <DetailLine
+                  label="Class"
+                  value={pe.partner.tag ? `${pe.partner.name} (${pe.partner.tag})` : pe.partner.name}
+                  width={72}
+                />
+              </div>
+
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="small bold muted">PARTNERED IN GROUPINGS</div>
+                {partnerGroupings.length === 0 ? (
+                  <p className="small muted" style={{ margin: 0 }}>
+                    No shared groupings with this partner class yet.
+                  </p>
+                ) : (
+                  <div className="stack" style={{ gap: 6 }}>
+                    {partnerGroupings.map((g) => {
+                      const courseDoc = state.courses.find((c) => c.id === g.courseId);
+                      const slot = g.groups.find((sl) => sl.memberUids.includes(pe.member.id));
+                      const withYou = !!slot && slot.memberUids.includes(state.myUid);
+                      return (
+                        <div key={g.id} className="partner-grouping-row">
+                          <div className="partner-grouping-course">
+                            {courseDoc && <CourseDot color={courseDoc.color || 'var(--accent)'} />}
+                            <span className="semibold">{courseDoc?.name ?? 'General'}</span>
+                          </div>
+                          <div className="small muted">
+                            {g.title}
+                            {slot ? ` · ${slot.name}${withYou ? ' (same group as you)' : ''}` : ' · Not grouped yet'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Dialog>
+        );
+      })()}
 
       {winner && (() => {
         const chip = chipOf(winner);

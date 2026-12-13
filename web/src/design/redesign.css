@@ -3990,3 +3990,23 @@ button.list-row:hover {
   flex-wrap: wrap;
   gap: 6px;
 }
+.partner-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.partner-grouping-row {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-variant);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.partner-grouping-course {
+  display: flex;
+  align-items: center;
+  font-size: 13.5px;
+  color: var(--on-surface);
+}
