@@ -80,6 +80,17 @@ function formatWeekRange(monday: string, sunday: string): { label: string; fileT
 }
 
 /**
+ * Default Monday key when opening the "Save timetable as PNG" week picker:
+ * Monday through Saturday defaults to the current week; Sunday defaults to the upcoming week.
+ */
+export function defaultPngWeekMonday(todayKey: string): string {
+  const mon = mondayKey(todayKey) ?? todayKey;
+  const dow = new Date(`${todayKey}T00:00:00Z`).getUTCDay();
+  if (dow === 0) return addDaysKey(mon, 7) ?? mon;
+  return mon;
+}
+
+/**
  * Builds the Monday-to-Sunday schedule for the week containing `todayKey`:
  * includes recurring meetings (annotated with Break week / No classes marks for their exact date this week)
  * plus any one-time meetings whose date falls inside this Monday-Sunday window.

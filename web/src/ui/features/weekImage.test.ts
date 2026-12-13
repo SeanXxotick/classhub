@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newMeeting, type NoClassMark } from '../../data/features';
-import { buildThisWeekSchedule, resolveMeetingColor, wrapLines } from './weekImage';
+import { buildThisWeekSchedule, defaultPngWeekMonday, resolveMeetingColor, wrapLines } from './weekImage';
 
 // Every character is 1 wide, so widths are lengths.
 const measure = (s: string) => s.length;
@@ -88,5 +88,17 @@ describe('buildThisWeekSchedule', () => {
     expect(res.monday).toBe('2026-12-28');
     expect(res.sunday).toBe('2027-01-03');
     expect(res.rangeLabel).toBe('Dec 28 - Jan 3');
+  });
+});
+
+describe('defaultPngWeekMonday', () => {
+  it('defaults to the upcoming week on Sunday', () => {
+    expect(defaultPngWeekMonday('2026-12-13')).toBe('2026-12-14');
+  });
+
+  it('defaults to the current week from Monday through Saturday', () => {
+    expect(defaultPngWeekMonday('2026-12-14')).toBe('2026-12-14');
+    expect(defaultPngWeekMonday('2026-12-16')).toBe('2026-12-14');
+    expect(defaultPngWeekMonday('2026-12-19')).toBe('2026-12-14');
   });
 });

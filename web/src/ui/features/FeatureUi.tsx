@@ -59,9 +59,11 @@ import {
 import { meetingPhase, overlappingMeetings, type MeetingPhase } from '../../domain/meetingPhase';
 import { formatAttendanceCounts, formatMeetingLog } from '../../domain/historyFormat';
 import {
+  addDaysKey,
   classWeekInfo,
   earliestAttendanceDate,
   isSkippedWeekDate,
+  mondayKey,
   normalizeSkippedWeeks,
   normalizeTotalWeeks,
   schoolWeekEntries,
@@ -71,7 +73,7 @@ import { Ledger } from '../../domain/ledger';
 import { ROLE_MEMBER, byLastName, listName } from '../../data/models';
 import { formatMoney, parsePesos } from '../../domain/money';
 import { courseShortName, layoutWeek } from '../../domain/weekGrid';
-import { buildThisWeekSchedule, weekImage } from './weekImage';
+import { buildThisWeekSchedule, defaultPngWeekMonday, weekImage } from './weekImage';
 import { attendanceExportSheets, untakenMeetings } from '../../domain/attendanceExport';
 import { groupNoClass } from '../../domain/noClassGroups';
 import { REACTIONS, normalizeReaction, sortedActiveReactions, tallyReactions, type ReactionId } from '../../domain/reactions';
@@ -2405,32 +2407,46 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const { actions } = useClass();
   const [saving, setSaving] = useState(false);
   const [choosingPng, setChoosingPng] = useState(false);
+  const [pngWeekMonday, setPngWeekMonday] = useState<string>(() => defaultPngWeekMonday(todayKey));
   const classWeek = useClassWeek(state);
-  const thisWeek = useMemo(
-    () => buildThisWeekSchedule(todayKey, meetings, marks, state.room?.skippedWeeks),
-    [todayKey, meetings, marks, state.room?.skippedWeeks],
+  const currentMonday = mondayKey(todayKey) ?? todayKey;
+  const pickedWeek = useMemo(
+    () => buildThisWeekSchedule(pngWeekMonday, meetings, marks, state.room?.skippedWeeks),
+    [pngWeekMonday, meetings, marks, state.room?.skippedWeeks],
   );
-  const everyThisWeekCount = useMemo(
-    () => buildThisWeekSchedule(todayKey, everyMeeting, marks, state.room?.skippedWeeks).meetings.length,
-    [todayKey, everyMeeting, marks, state.room?.skippedWeeks],
+  const everyPickedWeekCount = useMemo(
+    () => buildThisWeekSchedule(pngWeekMonday, everyMeeting, marks, state.room?.skippedWeeks).meetings.length,
+    [pngWeekMonday, everyMeeting, marks, state.room?.skippedWeeks],
   );
-  const thisWeekHeading = classWeek?.onBreak
-    ? `Break week · ${thisWeek.rangeLabel}`
-    : classWeek?.week
-      ? `Week ${classWeek.week} · ${thisWeek.rangeLabel}`
-      : thisWeek.rangeLabel;
-  const thisWeekSummary = (() => {
-    if (thisWeek.meetings.length === 0) return 'No meetings scheduled for this week.';
+  const pickedClassWeek = useMemo(
+    () => (classWeek ? classWeekInfo(classWeek.firstDateKey, pngWeekMonday, state.room?.skippedWeeks, state.room?.totalWeeks) : null),
+    [classWeek, pngWeekMonday, state.room?.skippedWeeks, state.room?.totalWeeks],
+  );
+  const pickedWeekHeading = pickedClassWeek?.onBreak
+    ? `Break week · ${pickedWeek.rangeLabel}`
+    : pickedClassWeek?.week
+      ? `Week ${pickedClassWeek.week} · ${pickedWeek.rangeLabel}`
+      : pickedWeek.rangeLabel;
+  const pickedWeekRel =
+    pngWeekMonday === currentMonday
+      ? 'This week'
+      : pngWeekMonday === addDaysKey(currentMonday, 7)
+        ? 'Next week'
+        : pngWeekMonday === addDaysKey(currentMonday, -7)
+          ? 'Last week'
+          : 'Specific week';
+  const pickedWeekSummary = (() => {
+    if (pickedWeek.meetings.length === 0) return 'No meetings scheduled for this week.';
     const parts: string[] = [];
-    if (thisWeek.oneTimeCount > 0) parts.push(`${thisWeek.oneTimeCount} one-time meeting${thisWeek.oneTimeCount === 1 ? '' : 's'}`);
-    if (thisWeek.cancelledCount > 0) parts.push(`${thisWeek.cancelledCount} no-classes block${thisWeek.cancelledCount === 1 ? '' : 's'}`);
+    if (pickedWeek.oneTimeCount > 0) parts.push(`${pickedWeek.oneTimeCount} one-time meeting${pickedWeek.oneTimeCount === 1 ? '' : 's'}`);
+    if (pickedWeek.cancelledCount > 0) parts.push(`${pickedWeek.cancelledCount} no-classes block${pickedWeek.cancelledCount === 1 ? '' : 's'}`);
     return parts.length > 0
       ? `Includes ${parts.join(' and ')}.`
-      : 'Includes this week dates and any one-time or no-classes changes.';
+      : 'Includes dates and any one-time or no-classes changes for this week.';
   })();
 
-  // Anyone can save either the evergreen weekly schedule or this week's schedule (with one-time and no-classes blocks).
-  const saveImage = async (mode: 'weekly' | 'thisWeek') => {
+  // Anyone can save either the evergreen weekly schedule or any specific week (with one-time and no-classes blocks).
+  const saveImage = async (mode: 'weekly' | 'week') => {
     setSaving(true);
     try {
       const className = state.room?.name ?? 'Class';
@@ -2445,16 +2461,16 @@ export function TimetableCard({ state }: { state: ClassState }) {
         });
         await saveFile(`${className} weekly schedule.png`, blob, actions.showNotice);
       } else {
-        const filteredSuffix = thisWeek.meetings.length < everyThisWeekCount ? ' · My courses' : '';
+        const filteredSuffix = pickedWeek.meetings.length < everyPickedWeekCount ? ' · My courses' : '';
         const blob = await weekImage({
           title: className,
-          subtitle: `${thisWeekHeading}${filteredSuffix}`,
-          meetings: thisWeek.meetings,
-          dayDates: thisWeek.dayDates,
+          subtitle: `${pickedWeekHeading}${filteredSuffix}`,
+          meetings: pickedWeek.meetings,
+          dayDates: pickedWeek.dayDates,
           course: (id) => state.courses.find((c) => c.id === id),
           accentColor,
         });
-        await saveFile(`${className} ${thisWeek.fileTag}.png`, blob, actions.showNotice);
+        await saveFile(`${className} ${pickedWeek.fileTag}.png`, blob, actions.showNotice);
       }
       setChoosingPng(false);
     } catch (e) {
@@ -2517,8 +2533,17 @@ export function TimetableCard({ state }: { state: ClassState }) {
                 No classes
               </Button>
             )}
-            {fullWeek && (recurringMeetings.length > 0 || thisWeek.meetings.length > 0) && (
-              <Button size="small" variant="outline" icon="download" disabled={saving} onClick={() => setChoosingPng(true)}>
+            {fullWeek && chartMeetings.length > 0 && (
+              <Button
+                size="small"
+                variant="outline"
+                icon="download"
+                disabled={saving}
+                onClick={() => {
+                  setPngWeekMonday(defaultPngWeekMonday(todayKey));
+                  setChoosingPng(true);
+                }}
+              >
                 Save PNG
               </Button>
             )}
@@ -2756,21 +2781,48 @@ export function TimetableCard({ state }: { state: ClassState }) {
               </span>
               <Icon name="chev" size={16} className="muted" />
             </button>
-            <button
-              type="button"
-              className="save-png-option"
-              disabled={saving || thisWeek.meetings.length === 0}
-              onClick={() => saveImage('thisWeek')}
-            >
-              <TypeIcon icon="clock" tone="warning" />
-              <span className="grow">
-                <span className="semibold" style={{ display: 'block' }}>{`This week (${thisWeekHeading})`}</span>
-                <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
-                  {thisWeekSummary}
-                </span>
-              </span>
-              <Icon name="chev" size={16} className="muted" />
-            </button>
+            <div className="save-png-week-card">
+              <div className="save-png-week-top">
+                <TypeIcon icon="clock" tone="warning" />
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="tiny semibold muted" style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {pickedWeekRel}
+                  </div>
+                  <div className="semibold" style={{ marginTop: 1 }}>{pickedWeekHeading}</div>
+                </div>
+                <div className="save-png-stepper">
+                  <button
+                    type="button"
+                    className="save-png-step-btn"
+                    aria-label="Previous week"
+                    title="Previous week"
+                    disabled={saving}
+                    onClick={() => setPngWeekMonday((cur) => addDaysKey(cur, -7) ?? cur)}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    className="save-png-step-btn"
+                    aria-label="Next week"
+                    title="Next week"
+                    disabled={saving}
+                    onClick={() => setPngWeekMonday((cur) => addDaysKey(cur, 7) ?? cur)}
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+              <p className="small muted" style={{ margin: 0 }}>{pickedWeekSummary}</p>
+              <button
+                type="button"
+                className="btn solid small block"
+                disabled={saving || pickedWeek.meetings.length === 0}
+                onClick={() => saveImage('week')}
+              >
+                {saving ? 'Saving...' : `Download ${pickedWeek.rangeLabel} PNG`}
+              </button>
+            </div>
           </div>
         </Dialog>
       )}

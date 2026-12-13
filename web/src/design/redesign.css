@@ -3109,6 +3109,49 @@ button.list-row:hover {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.save-png-week-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-variant);
+}
+.save-png-week-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.save-png-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.save-png-step-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--on-surface);
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.save-png-step-btn:hover:not(:disabled) {
+  border-color: var(--accent, var(--ch-accent, var(--brand)));
+  background: var(--ch-primary-soft);
+  color: var(--ch-primary-text);
+}
+.save-png-step-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .contents-bar {
   display: flex;
   align-items: center;
