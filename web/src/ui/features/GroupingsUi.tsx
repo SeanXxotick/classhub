@@ -62,8 +62,8 @@ import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
 import { TagBadge, TagSelect } from './ForumUi';
 
-const GUEST_TAG_PRESETS_LOCAL = ['', 'Irregular', 'G2'] as const;
-const GUEST_TAG_PRESETS_SHARED = ['', 'Irregular', 'Cross-enroll'] as const;
+const GUEST_TAG_PRESETS_LOCAL = ['', 'Outside block', 'G2'] as const;
+const GUEST_TAG_PRESETS_SHARED = ['', 'Other section', 'Outside block'] as const;
 
 function guessSectionTag(className: string): string {
   const m = className.match(/\b(G\d+|[A-Z]\d+)\b/i);
@@ -122,21 +122,27 @@ export function GroupingsView({ state }: { state: ClassState }) {
     [groupings, manage, state, tag],
   );
 
+  const hasCourseFilter = (groupings ?? []).length > 0 && state.courses.length > 0;
+
   return (
     <div className="stack">
-      {manage && (
-        <div className="ch-row ch-wrap ch-gap-2">
-          <Button icon="plus" onClick={() => setCreating(true)}>
-            New grouping
-          </Button>
-          <Button variant="outline" icon="link" onClick={() => setLinking(true)}>
-            Link with code
-          </Button>
-        </div>
-      )}
-      {(groupings ?? []).length > 0 && state.courses.length > 0 && (
-        <div className="forum-search">
-          <TagSelect state={state} value={tag} onChange={setTag} label="Course" all allLabel="All courses" />
+      {(manage || hasCourseFilter) && (
+        <div className="grp-toolbar">
+          <div className="grp-toolbar-filters">
+            {hasCourseFilter && (
+              <TagSelect state={state} value={tag} onChange={setTag} label="Course" all allLabel="All courses" />
+            )}
+          </div>
+          {manage && (
+            <div className="ch-row ch-wrap ch-gap-2">
+              <Button size="small" variant="outline" icon="link" onClick={() => setLinking(true)}>
+                Link with code
+              </Button>
+              <Button size="small" icon="plus" onClick={() => setCreating(true)}>
+                New grouping
+              </Button>
+            </div>
+          )}
         </div>
       )}
       {groupings && visible.length === 0 && (
@@ -323,7 +329,9 @@ function GroupingCard({
         return sum;
       }, 0)
     : 0;
-  const courseName = grouping.courseId ? state.courses.find((c) => c.id === grouping.courseId)?.name ?? '' : '';
+  const courseObj = grouping.courseId ? state.courses.find((c) => c.id === grouping.courseId) : undefined;
+  const courseName = courseObj?.name ?? '';
+  const courseAccent = courseObj?.color ? hexColor(courseObj.color) : undefined;
   const isHost = !grouping.shared || grouping.hostClassId === state.classId;
   const myName = state.me ? listName(state.me) : 'Member';
 
@@ -380,8 +388,14 @@ function GroupingCard({
       }))
     : [];
 
+  const showUtilityBar = ungroupedEntries.length > 0 || grouping.groups.length > 1;
+  const needsGroupPrompt = !myGroup && !grouping.locked && grouping.selfJoin && state.takes(grouping.courseId);
+
   return (
-    <Card>
+    <Card
+      className="grp-card"
+      style={courseAccent ? ({ '--grp-accent': courseAccent } as CSSProperties) : undefined}
+    >
       <div className="stack" style={{ gap: 12 }}>
         <div className="card-head">
           <button
@@ -390,32 +404,28 @@ function GroupingCard({
             aria-expanded={cardOpen}
             onClick={() => setCardOpen(!cardOpen)}
           >
-            <div className="stack" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+            <div className="stack" style={{ gap: 5, minWidth: 0, flex: 1 }}>
               {grouping.courseId && (
                 <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
                   <TagBadge state={state} courseId={grouping.courseId} />
                 </div>
               )}
-              <div className="bold" style={{ fontSize: 17, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+              <div className="bold" style={{ fontSize: 16.5, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
                 {grouping.title}
               </div>
               {grouping.note && <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{grouping.note}</div>}
-              <div className="ch-small ch-muted">
-                {`${grouping.groups.length} group${grouping.groups.length === 1 ? '' : 's'} · ${totalMembers} member${totalMembers === 1 ? '' : 's'}`}
-                {totalGuests > 0 ? ` · ${totalGuests} guest${totalGuests === 1 ? '' : 's'}` : ''}
-                {myGroup ? ` · ${myGroup.name}` : ''}
-                {grouping.locked ? ' · Locked' : ''}
-                {!myGroup && !grouping.locked && grouping.selfJoin && state.takes(grouping.courseId) && (
-                  <>
-                    {' · '}
-                    <span className="grp-req-pill">{myPendingGroup ? 'No group yet · Pending' : 'No group yet'}</span>
-                  </>
+              <div className="grp-card-meta">
+                <span>
+                  {`${grouping.groups.length} group${grouping.groups.length === 1 ? '' : 's'} · ${totalMembers} member${totalMembers === 1 ? '' : 's'}`}
+                  {totalGuests > 0 ? ` · ${totalGuests} guest${totalGuests === 1 ? '' : 's'}` : ''}
+                  {grouping.locked ? ' · Locked' : ''}
+                </span>
+                {myGroup && <span className="grp-my-pill">{myGroup.name}</span>}
+                {needsGroupPrompt && (
+                  <span className="grp-req-pill">{myPendingGroup ? 'Pending request' : 'No group yet'}</span>
                 )}
                 {pendingForMeCount > 0 && !cardOpen && (
-                  <>
-                    {' · '}
-                    <span className="grp-req-pill">{`${pendingForMeCount} request${pendingForMeCount === 1 ? '' : 's'}`}</span>
-                  </>
+                  <span className="grp-req-pill">{`${pendingForMeCount} request${pendingForMeCount === 1 ? '' : 's'}`}</span>
                 )}
               </div>
             </div>
@@ -448,12 +458,12 @@ function GroupingCard({
 
         {cardOpen && (
           <>
-            {!myGroup && !grouping.locked && grouping.selfJoin && state.takes(grouping.courseId) && (
-              <Notice tone="danger">
+            {needsGroupPrompt && (
+              <div className="grp-status-note">
                 {myPendingGroup
                   ? `You do not have a group yet. Waiting for ${myPendingGroup.name} to approve your request.`
                   : 'You do not have a group yet.'}
-              </Notice>
+              </div>
             )}
             {grouping.shared && (
               <div className="grp-linked-strip">
@@ -477,30 +487,45 @@ function GroupingCard({
               </div>
             )}
 
-            {ungroupedEntries.length > 0 && (
-              <div className="grp-ungrouped">
-                <div className="ch-row ch-wrap ch-gap-2" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    className="btn text small"
-                    style={{ padding: '2px 0', minHeight: 28 }}
-                    onClick={() => setShowUngrouped(!showUngrouped)}
-                  >
-                    {`Ungrouped (${ungroupedEntries.length}) ${showUngrouped ? '▴' : '▾'}`}
-                  </button>
-                  {manage && (
+            {showUtilityBar && (
+              <div className="grp-utility-wrap">
+                <div className="grp-utility-bar">
+                  <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                    {ungroupedEntries.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn text small"
+                        style={{ padding: '2px 0', minHeight: 28 }}
+                        onClick={() => setShowUngrouped(!showUngrouped)}
+                      >
+                        {`Ungrouped (${ungroupedEntries.length}) ${showUngrouped ? '▴' : '▾'}`}
+                      </button>
+                    )}
+                    {manage && ungroupedEntries.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn outline small"
+                        style={{ minHeight: 28, padding: '2px 10px', fontSize: 12 }}
+                        disabled={run.busy}
+                        onClick={() => setConfirmAutoAssign(true)}
+                      >
+                        Auto-assign
+                      </button>
+                    )}
+                  </div>
+                  {grouping.groups.length > 1 && (
                     <button
                       type="button"
-                      className="btn outline small"
-                      disabled={run.busy}
-                      onClick={() => setConfirmAutoAssign(true)}
+                      className="btn text small"
+                      style={{ padding: '2px 4px', minHeight: 26 }}
+                      onClick={() => setAllSlots(!allOpen)}
                     >
-                      Auto-assign
+                      {allOpen ? 'Collapse all' : 'Expand all'}
                     </button>
                   )}
                 </div>
-                {showUngrouped && (
-                  <div className="poll-chips" style={{ marginTop: 6 }}>
+                {showUngrouped && ungroupedEntries.length > 0 && (
+                  <div className="poll-chips" style={{ marginTop: 8 }}>
                     {ungroupedEntries.map((entry) =>
                       manage ? (
                         <button
@@ -538,27 +563,6 @@ function GroupingCard({
                 )}
               </div>
             )}
-
-            <div className="ch-row ch-gap-2" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: -4 }}>
-              <button
-                type="button"
-                className="btn text small"
-                style={{ padding: '2px 4px', minHeight: 24 }}
-                onClick={() => void copyList()}
-              >
-                Copy list
-              </button>
-              {grouping.groups.length > 1 && (
-                <button
-                  type="button"
-                  className="btn text small"
-                  style={{ padding: '2px 4px', minHeight: 24 }}
-                  onClick={() => setAllSlots(!allOpen)}
-                >
-                  {allOpen ? 'Collapse all' : 'Expand all'}
-                </button>
-              )}
-            </div>
 
             <div className="groupings-grid">
               {grouping.groups.map((slot) => (
@@ -822,7 +826,7 @@ function GroupSlotCard({
 }) {
   const [addingGuest, setAddingGuest] = useState(false);
   const [guestName, setGuestName] = useState('');
-  const [guestTag, setGuestTag] = useState(grouping.shared ? 'Irregular' : '');
+  const [guestTag, setGuestTag] = useState(grouping.shared ? 'Other section' : '');
   const [customTag, setCustomTag] = useState(false);
 
   const guestPresets = grouping.shared ? GUEST_TAG_PRESETS_SHARED : GUEST_TAG_PRESETS_LOCAL;
@@ -855,11 +859,22 @@ function GroupSlotCard({
     if (!guestName.trim()) return;
     onAddGuest(guestName, guestTag, () => {
       setGuestName('');
-      setGuestTag(grouping.shared ? 'Irregular' : '');
+      setGuestTag(grouping.shared ? 'Other section' : '');
       setCustomTag(false);
       setAddingGuest(false);
     });
   }
+
+  const slotMenuItems = [
+    manage && { label: 'Edit group', icon: 'edit' as const, onClick: onEditSlot },
+    canPassLeader && { label: amLeader ? 'Pass leader' : 'Set leader', icon: 'shield' as const, onClick: onPassLeader },
+    canManageGuests && (!full || manage) && { label: 'Add guest teammate', icon: 'plus' as const, onClick: () => setAddingGuest(true) },
+  ];
+  const hasSlotMenu = slotMenuItems.some(Boolean);
+  const showJoinArea = canSelfEdit && !isMyGroup && !full;
+  const showLeaveBtn = canSelfEdit && isMyGroup;
+  const showLockedNote = !canSelfEdit && !manage && grouping.locked && isMyGroup;
+  const hasPrimaryActions = showJoinArea || showLeaveBtn || manage || showLockedNote;
 
   return (
     <div className={'grp-slot' + (isMyGroup ? ' mine' : '')}>
@@ -881,16 +896,12 @@ function GroupSlotCard({
             {slot.maxSize > 0 ? `${count}/${slot.maxSize}` : `${count}`}
             {full ? ' · Full' : ''}
           </span>
-          {expanded && manage && (
-            <button
-              type="button"
-              className="btn text small"
-              style={{ padding: '2px 6px', minHeight: 28 }}
-              aria-label={`Edit ${slot.name}`}
-              onClick={onEditSlot}
-            >
-              Edit
-            </button>
+          {expanded && hasSlotMenu && (
+            <MoreMenu
+              label={`More for ${slot.name}`}
+              title={slot.name}
+              items={slotMenuItems}
+            />
           )}
           <button
             type="button"
@@ -906,7 +917,7 @@ function GroupSlotCard({
 
       {expanded && (
         <>
-          <div className="grp-members">
+          <div className="grp-member-list">
             {sortedUids.length === 0 && slot.guests.length === 0 && (
               <span className="small muted">No members yet.</span>
             )}
@@ -916,44 +927,48 @@ function GroupSlotCard({
               const isLeader = !!leaderUid && uid === leaderUid;
               const meta = slot.memberMeta?.[uid];
               return (
-                <span key={uid} className={'grp-chip' + (isMe ? ' me' : '')}>
-                  <span className="grp-chip-name">{isMe ? `${label} (you)` : label}</span>
-                  {isLeader && <span className="grp-leader-tag">★ Leader</span>}
-                  {grouping.shared && meta?.tag && (
-                    <span className="grp-sec-tag" style={tagStyleForClass(state, grouping, meta.classId)}>
-                      {meta.tag}
-                    </span>
-                  )}
-                  {manage && (
+                <div key={uid} className={'grp-member-row' + (isMe ? ' me' : '')}>
+                  <span className="grp-member-name">{isMe ? `${label} (you)` : label}</span>
+                  <span className="grp-member-meta">
+                    {isLeader && <span className="grp-leader-tag">★ Leader</span>}
+                    {grouping.shared && meta?.tag && (
+                      <span className="grp-sec-tag" style={tagStyleForClass(state, grouping, meta.classId)}>
+                        {meta.tag}
+                      </span>
+                    )}
+                    {manage && (
+                      <button
+                        type="button"
+                        className="grp-chip-x"
+                        disabled={busy}
+                        aria-label={`Remove ${label} from ${slot.name}`}
+                        onClick={() => onRemoveMember(uid, label)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+            {slot.guests.map((g) => (
+              <div key={g.id} className="grp-member-row guest">
+                <span className="grp-member-name">{g.name}</span>
+                <span className="grp-member-meta">
+                  <span className="grp-guest-tag">{g.tag || 'Guest'}</span>
+                  {canManageGuests && (
                     <button
                       type="button"
                       className="grp-chip-x"
                       disabled={busy}
-                      aria-label={`Remove ${label} from ${slot.name}`}
-                      onClick={() => onRemoveMember(uid, label)}
+                      aria-label={`Remove guest ${g.name} from ${slot.name}`}
+                      onClick={() => onRemoveGuest(g.id, g.name)}
                     >
                       ×
                     </button>
                   )}
                 </span>
-              );
-            })}
-            {slot.guests.map((g) => (
-              <span key={g.id} className="grp-chip guest">
-                <span className="grp-chip-name">{g.name}</span>
-                {g.tag && <span className="grp-guest-tag">{g.tag}</span>}
-                {canManageGuests && (
-                  <button
-                    type="button"
-                    className="grp-chip-x"
-                    disabled={busy}
-                    aria-label={`Remove guest ${g.name} from ${slot.name}`}
-                    onClick={() => onRemoveGuest(g.id, g.name)}
-                  >
-                    ×
-                  </button>
-                )}
-              </span>
+              </div>
             ))}
           </div>
 
@@ -1060,50 +1075,42 @@ function GroupSlotCard({
             </div>
           )}
 
-          <div className="grp-slot-actions">
-            {canSelfEdit && !isMyGroup && !full && (
-              myPending ? (
-                <button type="button" className="btn outline small" disabled={busy} onClick={onCancelRequest}>
-                  Requested · Cancel
-                </button>
-              ) : needsApproval ? (
-                myPendingGroupName ? (
-                  <span className="tiny muted">{`Request pending in ${myPendingGroupName}`}</span>
+          {hasPrimaryActions && (
+            <div className="grp-slot-actions">
+              {showJoinArea && (
+                myPending ? (
+                  <button type="button" className="btn outline small" disabled={busy} onClick={onCancelRequest}>
+                    Requested · Cancel
+                  </button>
+                ) : needsApproval ? (
+                  myPendingGroupName ? (
+                    <span className="tiny muted">{`Request pending in ${myPendingGroupName}`}</span>
+                  ) : (
+                    <button type="button" className="btn solid small" disabled={busy} onClick={onRequestJoin}>
+                      Request to join
+                    </button>
+                  )
                 ) : (
-                  <button type="button" className="btn solid small" disabled={busy} onClick={onRequestJoin}>
-                    Request to join
+                  <button type="button" className="btn solid small" disabled={busy} onClick={onJoin}>
+                    {hasMyGroup ? 'Switch here' : 'Join'}
                   </button>
                 )
-              ) : (
-                <button type="button" className="btn solid small" disabled={busy} onClick={onJoin}>
-                  {hasMyGroup ? 'Switch here' : 'Join'}
+              )}
+              {showLeaveBtn && (
+                <button type="button" className="btn text small" disabled={busy} onClick={onLeave}>
+                  Leave
                 </button>
-              )
-            )}
-            {canSelfEdit && isMyGroup && (
-              <button type="button" className="btn text small" disabled={busy} onClick={onLeave}>
-                Leave
-              </button>
-            )}
-            {canPassLeader && (
-              <button type="button" className="btn outline small" disabled={busy} onClick={onPassLeader}>
-                {amLeader ? 'Pass leader' : 'Set leader'}
-              </button>
-            )}
-            {canManageGuests && (!full || manage) && !addingGuest && (
-              <button type="button" className="btn outline small" disabled={busy} onClick={() => setAddingGuest(true)}>
-                + Guest
-              </button>
-            )}
-            {manage && (
-              <button type="button" className="btn outline small" disabled={busy} onClick={onAssign}>
-                + Assign
-              </button>
-            )}
-            {!canSelfEdit && !manage && grouping.locked && isMyGroup && (
-              <span className="tiny muted">Locked</span>
-            )}
-          </div>
+              )}
+              {manage && (
+                <button type="button" className="btn outline small" disabled={busy} onClick={onAssign}>
+                  + Assign
+                </button>
+              )}
+              {showLockedNote && (
+                <span className="tiny muted">Locked</span>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>
