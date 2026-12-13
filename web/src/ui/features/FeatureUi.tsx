@@ -2692,17 +2692,21 @@ export function TimetableCard({ state }: { state: ClassState }) {
                 </button>
                 <div className="tt-week-bar-center">
                   <span className="tt-week-bar-title">{gridWeekHeading}</span>
-                  {gridWeekSub && <span className="tt-week-bar-sub">{gridWeekSub}</span>}
+                  {(gridWeekSub || gridWeekMonday !== defaultGridMonday) && (
+                    <div className="tt-week-bar-meta">
+                      {gridWeekSub && <span className="tt-week-bar-sub">{gridWeekSub}</span>}
+                      {gridWeekMonday !== defaultGridMonday && (
+                        <button
+                          type="button"
+                          className="tt-week-jump"
+                          onClick={() => setGridWeekMonday(defaultGridMonday)}
+                        >
+                          {defaultGridMonday === currentMonday ? 'Back to this week' : 'Back to next week'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {gridWeekMonday !== defaultGridMonday && (
-                  <button
-                    type="button"
-                    className="tt-week-jump"
-                    onClick={() => setGridWeekMonday(defaultGridMonday)}
-                  >
-                    {defaultGridMonday === currentMonday ? 'This week' : 'Next week'}
-                  </button>
-                )}
                 <button
                   type="button"
                   className="save-png-step-btn"

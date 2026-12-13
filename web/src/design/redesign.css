@@ -1751,13 +1751,20 @@ button.list-row:hover {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 1px;
+  gap: 2px;
 }
 .tt-week-bar-title {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--on-surface);
   line-height: 1.25;
+}
+.tt-week-bar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }
 .tt-week-bar-sub {
   font-size: 11.5px;
@@ -1766,21 +1773,19 @@ button.list-row:hover {
 }
 .tt-week-jump {
   flex: none;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--outline);
-  background: var(--surface-variant);
-  color: var(--on-surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent, var(--primary));
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 0.12s ease, background 0.12s ease;
 }
 .tt-week-jump:hover {
-  border-color: var(--accent, var(--primary));
-  background: color-mix(in srgb, var(--accent, var(--primary)) 10%, var(--surface));
+  text-decoration: underline;
 }
 .ch-week-head {
   display: flex;
