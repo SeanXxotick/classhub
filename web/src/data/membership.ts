@@ -328,7 +328,7 @@ export async function setMemberIrregular(
     classId,
     actorUid,
     'MEMBER_COURSES',
-    irregular ? `Marked ${name} as an irregular student` : `Removed irregular status from ${name}`,
+    irregular ? `Marked ${name} as outside this block section` : `Moved ${name} into this block section`,
   );
   await explainRefusal(db, classId, () => batch.commit());
 }

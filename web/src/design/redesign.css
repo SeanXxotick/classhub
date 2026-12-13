@@ -3324,6 +3324,12 @@ button.list-row:hover {
   padding: 10px 16px 14px;
   border-top: 1px solid var(--card-border);
 }
+.course-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex: none;
+}
 .settings-preview-hero {
   gap: 14px;
   padding: 14px 16px;

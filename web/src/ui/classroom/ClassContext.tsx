@@ -369,7 +369,7 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
         const c = st();
         if (!c.can('MEMBERS_MANAGE')) return deny('You do not have permission to change member status.');
         runAction(
-          irregular ? `${member.name} is now marked as irregular.` : `${member.name} is now a regular block member.`,
+          irregular ? `${member.name} is now marked as outside this block section.` : `${member.name} is now part of this block section.`,
           onDone,
           () => membership.setMemberIrregular(db, uid, classId, member.id, irregular),
         );

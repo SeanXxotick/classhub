@@ -22,7 +22,6 @@ import {
   StyledIcon,
   Switch,
   hexColor,
-  initialsOf,
   useBack,
   usePhotoPicker,
 } from '../common';
@@ -141,9 +140,9 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
           <Avatar photo={state.avatars.get(member.id)} name={member.name} color={roleAccent} size={56} />
           <span className="grow ellipsis-box">
             <span className="member-hero-name ellipsis">{member.id === state.myUid ? `${member.name} (you)` : member.name}</span>
-            <span className="small muted">{member.irregular ? 'Irregular student' : 'Class member'}</span>
+            <span className="small muted">{member.irregular ? 'Outside this block section' : 'Class member'}</span>
             <span className="row wrap" style={{ gap: 6, marginTop: 6 }}>
-              {member.irregular && <RoleChip name="Irregular" color="#D97706" />}
+              {member.irregular && <RoleChip name="Outside block" color="#D97706" />}
               <RoleChip name={currentRole?.name ?? 'No role'} color={currentRole?.colorHex ?? '#6B768A'} />
             </span>
           </span>
@@ -209,7 +208,7 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
           {!canChangeRole ? (
             <p className="muted" style={{ margin: 0 }}>{member.id === ownerUid ? `The ${leaderRoleNameOf(state.roles)}'s role cannot be changed.` : 'You cannot change your own role.'}</p>
           ) : member.irregular ? (
-            <p className="muted" style={{ margin: 0 }}>Turn off Irregular student below before assigning a different role.</p>
+            <p className="muted" style={{ margin: 0 }}>Turn off Outside this block section below before assigning a different role.</p>
           ) : (
             <div role="radiogroup" aria-label="Role">
               {MemberRules.assignableRoles(state.roles).map((role) => (
@@ -238,8 +237,8 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
         <div className="members-card-head small semibold muted">Enrollment status</div>
         <div style={{ padding: '4px 16px' }}>
           <Switch
-            label="Irregular student"
-            sub="Only sees announcements, schedule, contents, groups, and polls for the courses they take. Excluded from whole-class charges and block fund totals."
+            label="Outside this block section"
+            sub="Not part of this block section. Only sees announcements, schedule, contents, groups, and polls for the courses they take, and is skipped from whole-class dues and semester rollover."
             checked={!!member.irregular}
             onChange={(on) => actions.setIrregular(member, on)}
           />
@@ -260,7 +259,7 @@ function MemberDetailContent({ member, readOnly }: { member: Member; readOnly: b
         <div style={{ padding: '6px 16px 14px' }}>
           {member.irregular && state.courses.length > 0 && (
             <p className="small muted" style={{ margin: '6px 0 6px' }}>
-              Turn on only the courses this irregular student takes.
+              Turn on only the courses this student takes.
             </p>
           )}
           {state.courses.length === 0 ? (
@@ -581,8 +580,8 @@ export function CoursesScreen() {
     const count = `${takers} student${takers === 1 ? '' : 's'}`;
     if (regularMembers.length === 0) return count;
     const parts: string[] = [];
-    if (regularSkipped > 0) parts.push(`${regularSkipped} regular skipped`);
-    if (irregularTaking > 0) parts.push(`+${irregularTaking} irregular`);
+    if (regularSkipped > 0) parts.push(`${regularSkipped} skipped`);
+    if (irregularTaking > 0) parts.push(`+${irregularTaking} outside block`);
     return parts.length > 0 ? `${count} · ${parts.join(', ')}` : count;
   };
 
@@ -618,9 +617,7 @@ export function CoursesScreen() {
             <div className="courses-grid">
               {state.courses.map((course) => (
                 <button key={course.id} type="button" className="list-row" onClick={() => setEditing(course)}>
-                  <span className="avatar" aria-hidden style={{ width: 42, height: 42, borderRadius: 11, background: course.color || 'var(--accent, #0F766E)', color: '#fff', fontSize: 14 }}>
-                    {initialsOf(course.name)}
-                  </span>
+                  <span className="course-color-dot" aria-hidden style={{ background: course.color || 'var(--accent, #0F766E)' }} />
                   <span className="grow ellipsis-box">
                     <span className="title">{course.name}</span>
                     <span className="sub">{courseSub(course)}</span>

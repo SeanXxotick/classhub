@@ -1377,7 +1377,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
     if (filter === 'IRREGULAR' && !m.irregular) return false;
     if (words.length === 0) return true;
     const roleName = state.roleOf(m)?.name ?? '';
-    const hay = `${m.name} ${listName(m)} ${roleName}${m.irregular ? ' irregular' : ''}`.toLowerCase();
+    const hay = `${m.name} ${listName(m)} ${roleName}${m.irregular ? ' outside block section irregular' : ''}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
   const activeFilter = (filter === 'OWES' && !canFilterOwes) || (filter === 'IRREGULAR' && !hasIrregular) ? 'ALL' : filter;
@@ -1392,7 +1392,7 @@ function MembersList({ state, canManage, onOpenMember }: { state: ClassState; ca
                 ['ALL', 'All'],
                 ...(canFilterOwes ? ([['OWES', 'Owes money']] as const) : []),
                 ['OFFICERS', 'Officers'],
-                ...(hasIrregular ? ([['IRREGULAR', 'Irregular']] as const) : []),
+                ...(hasIrregular ? ([['IRREGULAR', 'Outside block']] as const) : []),
               ] as const
             ).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={activeFilter === id} className={'chip' + (activeFilter === id ? ' selected' : '')} onClick={() => setFilter(id)}>
@@ -1469,7 +1469,7 @@ function MemberRow({ member, state, isMe, onClick }: { member: Member; state: Cl
       </span>
       {member.irregular ? (
         <>
-          <RoleChip name="Irregular" color="#D97706" />
+          <RoleChip name="Outside block" color="#D97706" />
           {isOfficerRole && role && <RoleChip name={role.name} color={role.colorHex} />}
         </>
       ) : (
