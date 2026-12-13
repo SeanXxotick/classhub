@@ -360,26 +360,12 @@ h3,
 }
 :root[data-palette='claude-code'] .home-hero {
   position: relative;
-  overflow: hidden;
   border-top-color: #d97757;
   box-shadow: inset 0 1px 0 rgba(217, 119, 87, 0.25);
 }
 :root[data-palette='claude-code'] .home-hero > * {
   position: relative;
   z-index: 1;
-}
-:root[data-palette='claude-code'] .home-hero::after {
-  content: '';
-  position: absolute;
-  right: 26px;
-  bottom: 14px;
-  width: 68px;
-  height: 68px;
-  pointer-events: none;
-  opacity: 0.16;
-  background-repeat: no-repeat;
-  background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none'%3E%3Cg stroke='%23d97757' stroke-width='5' stroke-linecap='round'%3E%3Cline x1='32' y1='6' x2='32' y2='58'/%3E%3Cline x1='6' y1='32' x2='58' y2='32'/%3E%3Cline x1='13.6' y1='13.6' x2='50.4' y2='50.4'/%3E%3Cline x1='50.4' y1='13.6' x2='13.6' y2='50.4'/%3E%3C/g%3E%3C/svg%3E");
 }
 :root[data-palette='claude-code'] .home-hero-date::before {
   content: '› ';
@@ -440,28 +426,12 @@ h3,
 }
 :root[data-palette='kawaii-pink'] .home-hero {
   position: relative;
-  overflow: hidden;
   background-image: radial-gradient(rgba(232, 92, 148, 0.14) 1.4px, transparent 1.4px);
   background-size: 18px 18px;
 }
 :root[data-palette='kawaii-pink'] .home-hero > * {
   position: relative;
   z-index: 1;
-}
-/* Cute pixel-art heart & pastel sparkles tucked in the hero corner */
-:root[data-palette='kawaii-pink'] .home-hero::after {
-  content: '';
-  position: absolute;
-  right: 22px;
-  bottom: 10px;
-  width: 78px;
-  height: 64px;
-  pointer-events: none;
-  opacity: 0.72;
-  image-rendering: pixelated;
-  background-repeat: no-repeat;
-  background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20' shape-rendering='crispEdges'%3E%3Crect x='5' y='4' width='4' height='2' fill='%23f472b6'/%3E%3Crect x='13' y='4' width='4' height='2' fill='%23f472b6'/%3E%3Crect x='3' y='6' width='8' height='2' fill='%23f472b6'/%3E%3Crect x='11' y='6' width='8' height='2' fill='%23f472b6'/%3E%3Crect x='3' y='8' width='16' height='3' fill='%23ec4899'/%3E%3Crect x='5' y='6' width='2' height='2' fill='%23fbcfe8'/%3E%3Crect x='5' y='11' width='12' height='2' fill='%23ec4899'/%3E%3Crect x='7' y='13' width='8' height='2' fill='%23db2777'/%3E%3Crect x='9' y='15' width='4' height='2' fill='%23db2777'/%3E%3Crect x='10' y='17' width='2' height='1' fill='%23db2777'/%3E%3Crect x='21' y='2' width='1' height='3' fill='%23f9a8d4'/%3E%3Crect x='20' y='3' width='3' height='1' fill='%23f9a8d4'/%3E%3Crect x='1' y='14' width='1' height='3' fill='%23f9a8d4'/%3E%3Crect x='0' y='15' width='3' height='1' fill='%23f9a8d4'/%3E%3C/svg%3E");
 }
 /* Dainty pixel heart accent next to the hero date */
 :root[data-palette='kawaii-pink'] .home-hero-date::after {
@@ -474,6 +444,7 @@ h3,
   image-rendering: pixelated;
   background-repeat: no-repeat;
   background-size: contain;
+  animation: sprite-heartbeat 2.4s ease-in-out infinite;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 10' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='3' height='1' fill='%23f472b6'/%3E%3Crect x='7' y='1' width='3' height='1' fill='%23f472b6'/%3E%3Crect x='0' y='2' width='5' height='2' fill='%23ec4899'/%3E%3Crect x='6' y='2' width='5' height='2' fill='%23ec4899'/%3E%3Crect x='5' y='3' width='1' height='1' fill='%23ec4899'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23ffffff'/%3E%3Crect x='1' y='4' width='9' height='2' fill='%23db2777'/%3E%3Crect x='2' y='6' width='7' height='1' fill='%23db2777'/%3E%3Crect x='3' y='7' width='5' height='1' fill='%23be185d'/%3E%3Crect x='4' y='8' width='3' height='1' fill='%23be185d'/%3E%3Crect x='5' y='9' width='1' height='1' fill='%23be185d'/%3E%3C/svg%3E");
 }
 :root[data-palette='kawaii-pink'] .sidebar .brand::after {
@@ -485,6 +456,7 @@ h3,
   image-rendering: pixelated;
   background-repeat: no-repeat;
   background-size: contain;
+  animation: sprite-heartbeat 2.6s ease-in-out infinite;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 10' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='3' height='1' fill='%23f472b6'/%3E%3Crect x='7' y='1' width='3' height='1' fill='%23f472b6'/%3E%3Crect x='0' y='2' width='5' height='2' fill='%23ec4899'/%3E%3Crect x='6' y='2' width='5' height='2' fill='%23ec4899'/%3E%3Crect x='5' y='3' width='1' height='1' fill='%23ec4899'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23ffffff'/%3E%3Crect x='1' y='4' width='9' height='2' fill='%23db2777'/%3E%3Crect x='2' y='6' width='7' height='1' fill='%23db2777'/%3E%3Crect x='3' y='7' width='5' height='1' fill='%23be185d'/%3E%3Crect x='4' y='8' width='3' height='1' fill='%23be185d'/%3E%3Crect x='5' y='9' width='1' height='1' fill='%23be185d'/%3E%3C/svg%3E");
 }
 :root[data-palette='kawaii-pink'] .btn.solid,
@@ -531,24 +503,10 @@ h3,
 }
 :root[data-palette='matcha-ghibli'] .home-hero {
   position: relative;
-  overflow: hidden;
 }
 :root[data-palette='matcha-ghibli'] .home-hero > * {
   position: relative;
   z-index: 1;
-}
-:root[data-palette='matcha-ghibli'] .home-hero::after {
-  content: '';
-  position: absolute;
-  right: 22px;
-  bottom: 6px;
-  width: 82px;
-  height: 70px;
-  pointer-events: none;
-  opacity: 0.22;
-  background-repeat: no-repeat;
-  background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 68' fill='none'%3E%3Cpath d='M12 58C24 44 40 30 66 14' stroke='%233f7036' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M36 38C25 34 21 22 27 14C37 16 43 26 36 38Z' fill='%235b8c52'/%3E%3Cpath d='M48 27C55 18 66 17 72 24C66 34 55 35 48 27Z' fill='%233f7036'/%3E%3Cpath d='M25 46C34 42 44 45 47 54C37 58 28 54 25 46Z' fill='%236fa063'/%3E%3C/svg%3E");
 }
 
 /* ---- Discord (Iconic dark ash & blurple pill chrome) ---- */
@@ -660,7 +618,6 @@ h3,
 }
 :root[data-palette='synthwave'] .home-hero {
   position: relative;
-  overflow: hidden;
   border-top: 3px solid transparent;
   background-image:
     linear-gradient(90deg, #ff7edb, #36f9f6, #fede5d),
@@ -756,31 +713,16 @@ h3,
   image-rendering: pixelated;
   background-repeat: no-repeat;
   background-size: contain;
+  animation: sprite-mc-bob 2.8s ease-in-out infinite;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='12' height='3' fill='%2359b848'/%3E%3Crect x='2' y='0' width='2' height='2' fill='%2372cf5f'/%3E%3Crect x='1' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='9' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='0' y='3' width='12' height='9' fill='%236b4c35'/%3E%3Crect x='1' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='9' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='2' y='7' width='2' height='2' fill='%235a3f2b'/%3E%3Crect x='7' y='8' width='2' height='2' fill='%235a3f2b'/%3E%3C/svg%3E");
 }
 :root[data-palette='minecraft'] .home-hero {
   position: relative;
-  overflow: hidden;
   border-top: 4px solid #4ea843;
 }
 :root[data-palette='minecraft'] .home-hero > * {
   position: relative;
   z-index: 1;
-}
-/* Pixel-art grass block ornament in the hero corner */
-:root[data-palette='minecraft'] .home-hero::after {
-  content: '';
-  position: absolute;
-  right: 22px;
-  bottom: 12px;
-  width: 56px;
-  height: 56px;
-  pointer-events: none;
-  opacity: 0.42;
-  image-rendering: pixelated;
-  background-repeat: no-repeat;
-  background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='12' height='3' fill='%2359b848'/%3E%3Crect x='2' y='0' width='2' height='2' fill='%2372cf5f'/%3E%3Crect x='8' y='1' width='2' height='2' fill='%23439636'/%3E%3Crect x='1' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='5' y='3' width='2' height='1' fill='%23439636'/%3E%3Crect x='9' y='3' width='2' height='2' fill='%2359b848'/%3E%3Crect x='0' y='3' width='1' height='9' fill='%236b4c35'/%3E%3Crect x='1' y='5' width='2' height='7' fill='%237c583d'/%3E%3Crect x='3' y='3' width='2' height='9' fill='%236b4c35'/%3E%3Crect x='5' y='4' width='2' height='8' fill='%237c583d'/%3E%3Crect x='7' y='3' width='2' height='9' fill='%236b4c35'/%3E%3Crect x='9' y='5' width='2' height='7' fill='%237c583d'/%3E%3Crect x='11' y='3' width='1' height='9' fill='%235a3f2b'/%3E%3Crect x='2' y='7' width='2' height='2' fill='%235a3f2b'/%3E%3Crect x='7' y='8' width='2' height='2' fill='%235a3f2b'/%3E%3Crect x='5' y='6' width='1' height='1' fill='%238c674a'/%3E%3C/svg%3E");
 }
 
 /* ---- Cursed (Deep-fried 1999 GeoCities fever dream) ---- */
@@ -917,7 +859,6 @@ h3,
 
 :root[data-palette='cursed'] .home-hero {
   position: relative;
-  overflow: hidden;
   border-top: 6px dotted #ff00cc;
   background: linear-gradient(125deg, #fffb38 0%, #82fffa 48%, #ff9ef5 100%);
 }
@@ -925,21 +866,6 @@ h3,
 :root[data-palette='cursed'] .home-hero > * {
   position: relative;
   z-index: 1;
-}
-
-/* Giant MS-Paint googly-eyed cursed smiley in the hero corner */
-:root[data-palette='cursed'] .home-hero::after {
-  content: '';
-  position: absolute;
-  right: 18px;
-  bottom: 6px;
-  width: 78px;
-  height: 78px;
-  pointer-events: none;
-  opacity: 0.55;
-  background-repeat: no-repeat;
-  background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23fffb00' stroke='%23ff00cc' stroke-width='4' stroke-dasharray='6 3'/%3E%3Ccircle cx='21' cy='24' r='9' fill='%23ffffff' stroke='%230000ff' stroke-width='3'/%3E%3Ccircle cx='24' cy='27' r='4' fill='%23000000'/%3E%3Ccircle cx='44' cy='21' r='6' fill='%23ffffff' stroke='%230000ff' stroke-width='3'/%3E%3Ccircle cx='42' cy='19' r='2.5' fill='%23000000'/%3E%3Cpath d='M16 42 Q24 56 33 44 Q42 57 50 39' fill='none' stroke='%23c80064' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1183,5 +1109,358 @@ h3,
 @media (max-width: 520px) {
   .theme-option-tag {
     white-space: normal;
+  }
+}
+
+/* ==========================================================================
+   5. INTERACTIVE THEME HERO SPRITES (Idle & Tap Animations + Particle Bursts)
+   ========================================================================== */
+
+.home-hero > .theme-sprite-anchor,
+.theme-sprite-anchor {
+  position: absolute !important;
+  right: 22px;
+  bottom: 10px;
+  z-index: 3 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.theme-sprite-btn {
+  pointer-events: auto;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 4px;
+  margin: 0;
+  border-radius: 14px !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 160ms var(--ch-ease), filter 160ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-sprite-btn:hover {
+  transform: scale(1.08);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.16));
+}
+
+.theme-sprite-btn:active {
+  transform: scale(0.94);
+}
+
+.theme-sprite-body {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+}
+
+.theme-sprite-svg {
+  display: block;
+  width: 62px;
+  height: 62px;
+  overflow: visible;
+}
+
+.theme-sprite-svg.pixel {
+  image-rendering: pixelated;
+}
+
+/* ---- Per-theme sprite sizing & idle animations ---- */
+
+@keyframes sprite-float-heart {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-4px) scale(1.04); }
+  50% { transform: translateY(-6px) scale(0.99); }
+  75% { transform: translateY(-2px) scale(1.03); }
+}
+
+@keyframes sprite-heartbeat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.16); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.1); }
+  56% { transform: scale(1); }
+}
+
+@keyframes sprite-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes sprite-claude-idle {
+  0%, 100% { transform: rotate(0deg) scale(1); opacity: 0.42; }
+  50% { transform: rotate(22deg) scale(1.05); opacity: 0.62; }
+}
+
+@keyframes sprite-leaf-sway {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(4.5deg) translateY(-3px); }
+}
+
+@keyframes sprite-mc-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes sprite-sun-pulse {
+  0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 8px rgba(255, 126, 219, 0.35)); }
+  50% { transform: translateY(-3px) scale(1.04); filter: drop-shadow(0 0 16px rgba(54, 249, 246, 0.55)); }
+}
+
+@keyframes sprite-cursed-idle {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  33% { transform: rotate(7deg) scale(1.06, 0.94); }
+  66% { transform: rotate(-3deg) scale(0.95, 1.07); }
+}
+
+@keyframes sprite-eq-bar {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+
+.sprite-kawaii-pink .theme-sprite-svg {
+  width: 72px;
+  height: 56px;
+}
+.sprite-kawaii-pink .theme-sprite-body {
+  animation: sprite-float-heart 3s ease-in-out infinite;
+}
+.sprite-kawaii-pink .theme-sprite-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sprite-twinkle 1.8s ease-in-out infinite;
+}
+.sprite-kawaii-pink .theme-sprite-twinkle.delay {
+  animation-delay: 0.9s;
+}
+
+.sprite-claude-code .theme-sprite-svg {
+  width: 56px;
+  height: 56px;
+}
+.sprite-claude-code .theme-sprite-body {
+  animation: sprite-claude-idle 6s ease-in-out infinite;
+}
+.sprite-claude-code .theme-sprite-btn:hover .theme-sprite-body {
+  opacity: 0.92;
+}
+
+.sprite-matcha-ghibli .theme-sprite-svg {
+  width: 74px;
+  height: 62px;
+  opacity: 0.55;
+}
+.sprite-matcha-ghibli .theme-sprite-btn:hover .theme-sprite-svg {
+  opacity: 0.9;
+}
+.sprite-matcha-ghibli .theme-sprite-body {
+  transform-origin: 20% 85%;
+  animation: sprite-leaf-sway 4.2s ease-in-out infinite;
+}
+
+.sprite-minecraft .theme-sprite-svg {
+  width: 50px;
+  height: 50px;
+  opacity: 0.78;
+}
+.sprite-minecraft .theme-sprite-btn:hover .theme-sprite-svg {
+  opacity: 1;
+}
+.sprite-minecraft .theme-sprite-body {
+  animation: sprite-mc-bob 2.6s ease-in-out infinite;
+}
+
+.sprite-synthwave .theme-sprite-svg {
+  width: 60px;
+  height: 60px;
+  opacity: 0.72;
+}
+.sprite-synthwave .theme-sprite-btn:hover .theme-sprite-svg {
+  opacity: 1;
+}
+.sprite-synthwave .theme-sprite-body {
+  animation: sprite-sun-pulse 3.6s ease-in-out infinite;
+}
+
+.sprite-spotify .theme-sprite-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 36px;
+  padding: 4px 6px;
+}
+.sprite-spotify .theme-sprite-eq i {
+  display: block;
+  width: 6px;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #4ade80, #1db954);
+  transform-origin: bottom center;
+  animation: sprite-eq-bar 1.15s ease-in-out infinite;
+}
+.sprite-spotify .theme-sprite-eq i:nth-child(1) { animation-duration: 1.05s; animation-delay: 0s; }
+.sprite-spotify .theme-sprite-eq i:nth-child(2) { animation-duration: 0.85s; animation-delay: 0.2s; }
+.sprite-spotify .theme-sprite-eq i:nth-child(3) { animation-duration: 1.2s; animation-delay: 0.45s; }
+.sprite-spotify .theme-sprite-eq i:nth-child(4) { animation-duration: 0.95s; animation-delay: 0.15s; }
+
+.sprite-cursed .theme-sprite-svg {
+  width: 64px;
+  height: 64px;
+  opacity: 0.85;
+}
+.sprite-cursed .theme-sprite-body {
+  animation: sprite-cursed-idle 1.9s ease-in-out infinite;
+}
+
+/* ---- Tap / Click Pop Animations ---- */
+
+@keyframes sprite-pop-heart {
+  0% { transform: scale(1) translateY(0); }
+  22% { transform: scale(1.32, 0.78) translateY(3px); }
+  48% { transform: scale(0.92, 1.24) translateY(-14px) rotate(-6deg); }
+  74% { transform: scale(1.08, 0.96) translateY(-3px) rotate(4deg); }
+  100% { transform: scale(1) translateY(0) rotate(0); }
+}
+
+@keyframes sprite-pop-spin {
+  0% { transform: rotate(0deg) scale(1); opacity: 1; }
+  35% { transform: rotate(190deg) scale(1.25); opacity: 1; }
+  100% { transform: rotate(360deg) scale(1); opacity: 0.7; }
+}
+
+@keyframes sprite-pop-rustle {
+  0% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-16deg) scale(1.12); }
+  45% { transform: rotate(14deg) scale(1.08); }
+  70% { transform: rotate(-8deg) scale(1.03); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes sprite-pop-block {
+  0% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(-14px) rotate(-8deg) scale(1.16); }
+  45% { transform: translateY(2px) rotate(6deg) scale(0.92, 1.08); }
+  70% { transform: translateY(-5px) rotate(-3deg) scale(1.04); }
+  100% { transform: translateY(0) rotate(0) scale(1); }
+}
+
+@keyframes sprite-pop-sun {
+  0% { transform: scale(1); filter: brightness(1); }
+  30% { transform: scale(1.24) translateY(-6px); filter: brightness(1.45) drop-shadow(0 0 22px #36f9f6); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes sprite-pop-eq {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.18, 1.32); filter: drop-shadow(0 0 12px rgba(30, 215, 96, 0.7)); }
+  100% { transform: scale(1); }
+}
+
+@keyframes sprite-pop-cursed {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.45) rotate(220deg); }
+  70% { transform: scale(0.82) rotate(395deg); }
+  100% { transform: scale(1) rotate(360deg); }
+}
+
+.sprite-kawaii-pink .theme-sprite-body.popping {
+  animation: sprite-pop-heart 520ms cubic-bezier(0.22, 1, 0.36, 1), sprite-float-heart 3s ease-in-out 520ms infinite;
+}
+.sprite-claude-code .theme-sprite-body.popping {
+  animation: sprite-pop-spin 560ms cubic-bezier(0.22, 1, 0.36, 1), sprite-claude-idle 6s ease-in-out 560ms infinite;
+}
+.sprite-matcha-ghibli .theme-sprite-body.popping {
+  animation: sprite-pop-rustle 540ms ease-out, sprite-leaf-sway 4.2s ease-in-out 540ms infinite;
+}
+.sprite-minecraft .theme-sprite-body.popping {
+  animation: sprite-pop-block 460ms cubic-bezier(0.22, 1, 0.36, 1), sprite-mc-bob 2.6s ease-in-out 460ms infinite;
+}
+.sprite-synthwave .theme-sprite-body.popping {
+  animation: sprite-pop-sun 540ms ease-out, sprite-sun-pulse 3.6s ease-in-out 540ms infinite;
+}
+.sprite-spotify .theme-sprite-body.popping {
+  animation: sprite-pop-eq 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sprite-cursed .theme-sprite-body.popping {
+  animation: sprite-pop-cursed 620ms cubic-bezier(0.22, 1, 0.36, 1), sprite-cursed-idle 1.9s ease-in-out 620ms infinite;
+}
+
+/* ---- Particle Burst Overlay ---- */
+
+.theme-sprite-particles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+@keyframes theme-sprite-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -40px))) scale(var(--scale, 1)) rotate(var(--rot, 12deg));
+  }
+}
+
+.theme-sprite-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: theme-sprite-burst 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (max-width: 640px) {
+  .theme-sprite-anchor {
+    right: 12px;
+    bottom: 8px;
+  }
+  .sprite-kawaii-pink .theme-sprite-svg,
+  .sprite-matcha-ghibli .theme-sprite-svg {
+    width: 54px;
+    height: 44px;
+  }
+  .sprite-claude-code .theme-sprite-svg,
+  .sprite-synthwave .theme-sprite-svg,
+  .sprite-cursed .theme-sprite-svg {
+    width: 44px;
+    height: 44px;
+  }
+  .sprite-minecraft .theme-sprite-svg {
+    width: 40px;
+    height: 40px;
+  }
+  .sprite-spotify .theme-sprite-eq {
+    height: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-sprite-body,
+  .theme-sprite-twinkle,
+  .sprite-spotify .theme-sprite-eq i,
+  :root[data-palette='kawaii-pink'] .home-hero-date::after,
+  :root[data-palette='kawaii-pink'] .sidebar .brand::after,
+  :root[data-palette='minecraft'] .sidebar .brand::after {
+    animation: none !important;
   }
 }

@@ -39,6 +39,7 @@ import { HistoryScreen } from './HistoryScreen';
 import { ClassSettingsScreen, CoursesScreen, MemberDetailScreen, permissionLabel, RoleEditorScreen, RolesScreen } from './ManageScreens';
 import { MyCoursesScreen, MySettingsScreen } from './MySettingsScreen';
 import { SetupChecklist, Welcome } from './Onboarding';
+import { ThemeHeroSprite } from './ThemeHeroSprite';
 import { useMyClasses } from '../classes/ClassesScreens';
 import { useAvatars, useClassAccents } from '../../data/photoRepo';
 
@@ -759,6 +760,7 @@ function HomeTab({
         >
           <Icon name="ic_my_settings" />
         </button>
+        <ThemeHeroSprite />
       </section>
 
       <div className="home-sheet-body">
