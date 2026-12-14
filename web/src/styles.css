@@ -161,7 +161,7 @@ textarea {
   max-width: 680px;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 767px) {
   .sidebar {
     display: none;
   }
@@ -173,7 +173,7 @@ textarea {
   }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 768px) {
   .phone-only {
     display: none !important;
   }
@@ -606,7 +606,7 @@ a.list-row:hover {
   display: none;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 768px) {
   .fab {
     bottom: 28px;
     right: 32px;
@@ -1019,7 +1019,7 @@ a.list-row:hover {
   color: #99f6e4;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 768px) {
   .snackbar {
     bottom: 28px;
     left: calc(50% + var(--sidebar) / 2);

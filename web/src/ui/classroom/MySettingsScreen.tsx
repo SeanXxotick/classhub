@@ -114,20 +114,31 @@ export function MySettingsScreen() {
             <div className="small muted">Pick which tab opens first for {room.name} on this device.</div>
           </div>
           <FilterChips label="Open this class on" value={current} onChange={(tab) => setStartTab(state.classId, tab)} options={tabs.map((t) => ({ value: t.id, label: t.label }))} />
-          {room.ledgerEnabled !== false && (
-            <div className="row mysettings-ledger-pref">
-              <span className="grow">Ledger shows</span>
-              <SegmentedControl
-                label="Ledger shows"
-                value={ledgerStartsOnMine(state.classId) ? 'MINE' : 'ALL'}
-                onChange={(v) => setLedgerStartsOnMine(state.classId, v === 'MINE')}
-                options={[
-                  { value: 'ALL', label: 'All' },
-                  { value: 'MINE', label: 'Mine' },
-                ]}
-              />
-            </div>
-          )}
+          {room.ledgerEnabled !== false && !state.isIrregular && (() => {
+            const defaultMine = !state.can('RECORDS_MANAGE');
+            const startsMine = ledgerStartsOnMine(state.classId, defaultMine);
+            return (
+              <div className="row mysettings-ledger-pref">
+                <span className="grow">Ledger shows</span>
+                <SegmentedControl
+                  label="Ledger shows"
+                  value={startsMine ? 'MINE' : 'ALL'}
+                  onChange={(v) => setLedgerStartsOnMine(state.classId, v === 'MINE')}
+                  options={
+                    defaultMine
+                      ? [
+                          { value: 'MINE', label: 'Mine' },
+                          { value: 'ALL', label: 'All' },
+                        ]
+                      : [
+                          { value: 'ALL', label: 'All' },
+                          { value: 'MINE', label: 'Mine' },
+                        ]
+                  }
+                />
+              </div>
+            );
+          })()}
         </div>
 
         <div className="card stack">

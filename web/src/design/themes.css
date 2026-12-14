@@ -488,6 +488,91 @@ h3,
   border-radius: 999px;
 }
 
+/* ---- Calico Cat (Warm milk cream, ginger patches, rounded type & pixel kitty) ---- */
+:root[data-palette='calico-cat'] {
+  --bg: #fff6ec;
+  --surface: #fffdfa;
+  --surface-variant: #fbe9d6;
+  --surface-elevated: #ffffff;
+  --on-surface: #352014;
+  --muted: #7c5a46;
+  --outline: rgba(184, 77, 24, 0.22);
+  --card-border: rgba(184, 77, 24, 0.15);
+  --shadow: 0 2px 6px rgba(133, 62, 22, 0.08), 0 8px 20px rgba(133, 62, 22, 0.05);
+  --auth-panel-bg: #fcecd9;
+  --auth-grid-dot: rgba(184, 77, 24, 0.14);
+  --snackbar-bg: #3b2316;
+
+  --ch-bg: #fff6ec;
+  --ch-surface: #fffdfa;
+  --ch-surface-2: #fbe9d6;
+  --ch-text: #352014;
+  --ch-text-muted: #7c5a46;
+  --ch-border: rgba(184, 77, 24, 0.16);
+  --ch-border-strong: rgba(184, 77, 24, 0.28);
+  --ch-card-border: rgba(184, 77, 24, 0.15);
+  --ch-success: #4a7a4a;
+  --ch-income: #4a7a4a;
+  --income: #4a7a4a;
+  --ch-danger: #c8324c;
+  --ch-charge: #c8324c;
+  --error: #c8324c;
+  --ch-warning: #b45309;
+  --ch-payout: #b45309;
+  --pending: #b45309;
+  --expense: #c25525;
+  --ch-info: #3b6ea5;
+  --ch-withdrawal: #3b6ea5;
+  --ch-font: 'Nunito', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ch-font-display: 'Nunito', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --radius: 20px;
+  --ch-radius-lg: 20px;
+  --ch-radius-md: 14px;
+}
+:root[data-palette='calico-cat'] body {
+  background-image: radial-gradient(rgba(217, 119, 54, 0.12) 1.3px, transparent 1.3px);
+  background-size: 24px 24px;
+}
+:root[data-palette='calico-cat'] .home-hero {
+  position: relative;
+  background-image: radial-gradient(rgba(217, 119, 54, 0.15) 1.4px, transparent 1.4px);
+  background-size: 18px 18px;
+}
+:root[data-palette='calico-cat'] .home-hero > * {
+  position: relative;
+  z-index: 1;
+}
+/* Dainty pixel calico paw print next to the hero date */
+:root[data-palette='calico-cat'] .home-hero-date::after {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 16px;
+  margin-left: 8px;
+  vertical-align: -1px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-size: contain;
+  animation: sprite-calico-paw-bob 2.8s ease-in-out infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 10' shape-rendering='crispEdges'%3E%3Crect x='1' y='3' width='2' height='2' fill='%23e87a2e'/%3E%3Crect x='3' y='1' width='2' height='2' fill='%234a3225'/%3E%3Crect x='6' y='1' width='2' height='2' fill='%23e87a2e'/%3E%3Crect x='8' y='3' width='2' height='2' fill='%234a3225'/%3E%3Crect x='3' y='5' width='5' height='3' fill='%23352014'/%3E%3Crect x='4' y='8' width='3' height='1' fill='%23352014'/%3E%3Crect x='4' y='6' width='3' height='2' fill='%23f48fa8'/%3E%3C/svg%3E");
+}
+:root[data-palette='calico-cat'] .sidebar .brand::after {
+  content: '';
+  margin-left: auto;
+  width: 15px;
+  height: 14px;
+  flex: none;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-size: contain;
+  animation: sprite-calico-paw-bob 3s ease-in-out infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 10' shape-rendering='crispEdges'%3E%3Crect x='1' y='3' width='2' height='2' fill='%23e87a2e'/%3E%3Crect x='3' y='1' width='2' height='2' fill='%234a3225'/%3E%3Crect x='6' y='1' width='2' height='2' fill='%23e87a2e'/%3E%3Crect x='8' y='3' width='2' height='2' fill='%234a3225'/%3E%3Crect x='3' y='5' width='5' height='3' fill='%23352014'/%3E%3Crect x='4' y='8' width='3' height='1' fill='%23352014'/%3E%3Crect x='4' y='6' width='3' height='2' fill='%23f48fa8'/%3E%3C/svg%3E");
+}
+:root[data-palette='calico-cat'] .btn.solid,
+:root[data-palette='calico-cat'] .btn.outline {
+  border-radius: 999px;
+}
+
 /* ---- Matcha Ghibli (Sunlit meadow cream + storybook serif + botanical motif) ---- */
 :root[data-palette='matcha-ghibli'] {
   --bg: #f2f5eb;
@@ -589,9 +674,9 @@ h3,
 :root[data-palette='discord'] .sidebar .side-item.active::before {
   content: '';
   position: absolute;
-  left: -10px;
-  top: 7px;
-  bottom: 7px;
+  left: -6px;
+  top: 9px;
+  bottom: 9px;
   width: 4px;
   border-radius: 0 4px 4px 0;
   background: var(--primary);
@@ -1422,6 +1507,172 @@ h3,
   animation-delay: 140ms;
 }
 
+/* ---- 1b. Calico Cat: Random grooming & yawning + tap to drop & eat a pixel fish ---- */
+
+@keyframes sprite-calico-paw-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(-6deg); }
+}
+
+@keyframes sprite-calico-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-0.6px) scaleY(1.015); }
+}
+
+@keyframes sprite-calico-tail-wag {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes sprite-calico-tail-happy {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(15deg); }
+}
+
+@keyframes sprite-calico-yawn-stretch {
+  0%, 100% { transform: translateY(0) scale(1); }
+  20%, 75% { transform: translateY(-1.2px) scale(1.02, 1.04); }
+}
+
+@keyframes sprite-calico-chomp {
+  0% { transform: translate(0, 0) scale(1); }
+  28% { transform: translate(-3px, 1px) scale(1.06, 0.94); }
+  62% { transform: translate(-1px, -2px) scale(0.97, 1.05); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+
+@keyframes sprite-calico-purr {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-2.5px) scale(1.04, 0.97); }
+  50% { transform: translateY(0) scale(0.98, 1.03); }
+  75% { transform: translateY(-2px) scale(1.03, 0.98); }
+}
+
+@keyframes sprite-calico-fish-drop {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.8); }
+  55% { opacity: 1; transform: translateY(1.5px) scale(1.06, 0.92); }
+  80% { transform: translateY(-1.5px) scale(0.98, 1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sprite-calico-fish-nibble {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  30% { transform: translate(-1.5px, -1.5px) rotate(-6deg); }
+  65% { transform: translate(1px, 0.5px) rotate(4deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes sprite-calico-crumb-a {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-12px, -16px) scale(0.5); }
+}
+
+@keyframes sprite-calico-crumb-b {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-4px, -22px) scale(0.5); }
+}
+
+@keyframes sprite-calico-crumb-c {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(7px, -15px) scale(0.5); }
+}
+
+@keyframes sprite-calico-yawn-float {
+  0% { opacity: 0; transform: translate(0, 2px) scale(0.75); }
+  25% { opacity: 0.9; transform: translate(-3px, -2px) scale(1); }
+  100% { opacity: 0; transform: translate(-7px, -9px) scale(0.9); }
+}
+
+.sprite-calico-cat .theme-sprite-svg {
+  width: 96px;
+  height: 60px;
+}
+.sprite-calico-cat .theme-sprite-btn {
+  padding: 2px 4px;
+}
+.sprite-calico-cat .theme-sprite-btn:hover {
+  transform: scale(1.05);
+}
+.sprite-calico-cat .theme-sprite-btn:active {
+  transform: scale(0.96);
+}
+.sprite-calico-cat .sprite-calico-body-wrap {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: sprite-calico-breathe 3.2s ease-in-out infinite;
+}
+.sprite-calico-cat .sprite-calico-body-wrap.yawning {
+  animation: sprite-calico-yawn-stretch 2.1s ease-in-out;
+}
+.sprite-calico-cat .sprite-calico-body-wrap.chomping {
+  animation: sprite-calico-chomp 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sprite-calico-cat .sprite-calico-body-wrap.happy {
+  animation: sprite-calico-purr 760ms ease-in-out infinite;
+}
+.sprite-calico-cat .sprite-calico-tail {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: sprite-calico-tail-wag 2.8s ease-in-out infinite;
+}
+.sprite-calico-cat .sprite-calico-tail.excited {
+  animation: sprite-calico-tail-happy 0.72s ease-in-out infinite;
+}
+.sprite-calico-cat .sprite-calico-fish {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: sprite-calico-fish-drop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sprite-calico-cat .sprite-calico-fish.nibbled {
+  animation: sprite-calico-fish-nibble 260ms ease-out;
+}
+.sprite-calico-cat .sprite-calico-yawn-puff {
+  animation: sprite-calico-yawn-float 1.6s ease-out forwards;
+}
+.sprite-calico-cat .sprite-calico-crumbs {
+  position: absolute;
+  left: 24px;
+  top: 22px;
+  pointer-events: none;
+}
+.sprite-calico-cat .sprite-calico-crumbs i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  background: #38bdf8;
+  box-shadow: 0 0 0 1px #0284c7;
+}
+.sprite-calico-cat .sprite-calico-crumbs .c1 {
+  animation: sprite-calico-crumb-a 420ms ease-out forwards;
+}
+.sprite-calico-cat .sprite-calico-crumbs .c2 {
+  background: #bae6fd;
+  animation: sprite-calico-crumb-b 460ms ease-out 30ms forwards;
+}
+.sprite-calico-cat .sprite-calico-crumbs .c3 {
+  background: #e87a2e;
+  box-shadow: 0 0 0 1px #b84d18;
+  animation: sprite-calico-crumb-c 410ms ease-out 20ms forwards;
+}
+.sprite-calico-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fffdfa;
+  border: 1.5px solid #e87a2e;
+  color: #7c300f;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(184, 77, 24, 0.16);
+  animation: sprite-kawaii-combo-rise 1.3s ease-out forwards;
+}
+.sprite-calico-hearts {
+  position: absolute;
+  right: 26px;
+  top: 2px;
+  pointer-events: none;
+}
+
 /* ---- 2. Claude Code: Real spinning CLI thinking pill ---- */
 
 @keyframes sprite-claude-idle {
@@ -1933,6 +2184,10 @@ h3,
     width: 54px;
     height: 44px;
   }
+  .sprite-calico-cat .theme-sprite-svg {
+    width: 76px;
+    height: 48px;
+  }
   .sprite-claude-code .theme-sprite-svg,
   .sprite-synthwave .theme-sprite-svg,
   .sprite-goth .theme-sprite-svg,
@@ -1964,6 +2219,10 @@ h3,
   .sprite-claude-dot,
   :root[data-palette='kawaii-pink'] .home-hero-date::after,
   :root[data-palette='kawaii-pink'] .sidebar .brand::after,
+  :root[data-palette='calico-cat'] .home-hero-date::after,
+  :root[data-palette='calico-cat'] .sidebar .brand::after,
+  .sprite-calico-cat .sprite-calico-body-wrap,
+  .sprite-calico-cat .sprite-calico-tail,
   :root[data-palette='minecraft'] .sidebar .brand::after,
   :root[data-palette='goth'] .sidebar .brand::after,
   .sprite-goth-star {

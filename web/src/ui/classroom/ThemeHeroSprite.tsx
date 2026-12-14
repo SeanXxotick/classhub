@@ -1,9 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { tapHaptic } from '../../data/native';
 import { activeTheme, useSettingsVersion } from '../settings';
+import {
+  playCalicoChomp,
+  playCalicoFishDrop,
+  playCalicoPurr,
+  playClaudeDone,
+  playClaudeThink,
+  playCursedGlitch,
+  playGothEclipse,
+  playKawaiiTap,
+  playMatchaBreeze,
+  playMinecraftBreak,
+  playMinecraftHit,
+  playSpotifyBeat,
+  playSynthwavePulse,
+} from './spriteSounds';
 
 const SPRITE_PALETTES = new Set([
   'kawaii-pink',
+  'calico-cat',
   'claude-code',
   'matcha-ghibli',
   'minecraft',
@@ -55,6 +71,8 @@ export function ThemeHeroSprite() {
   switch (palette) {
     case 'kawaii-pink':
       return <KawaiiHeartSprite />;
+    case 'calico-cat':
+      return <CalicoCatSprite />;
     case 'claude-code':
       return <ClaudeSparkSprite />;
     case 'matcha-ghibli':
@@ -96,7 +114,9 @@ function KawaiiHeartSprite() {
 
   const onTap = () => {
     tapHaptic('light');
-    setCombo((c) => c + 1);
+    const nextCombo = combo + 1;
+    playKawaiiTap(nextCombo);
+    setCombo(nextCombo);
     setPopKey((k) => k + 1);
     setBlushing(true);
     const idA = nextId.current++;
@@ -177,6 +197,469 @@ function KawaiiHeartSprite() {
   );
 }
 
+/* ------------------------------------------------------------------ 1b. Calico Cat
+ * Idle: randomly grooms face with paw or stretches into a big sleepy yawn.
+ * Tap: first tap drops a pixel fish; tapping again makes kitty chomp it bite by bite until gone! */
+type CalicoIdleAct = 'none' | 'groom' | 'yawn';
+
+const CALICO_BITE_LABELS = ['Chomp!', 'Nom!', 'Munch!'];
+
+function CalicoCatSprite() {
+  const [idleAct, setIdleAct] = useState<CalicoIdleAct>('none');
+  const [groomFrame, setGroomFrame] = useState(0);
+  const [blinking, setBlinking] = useState(false);
+  const [fishBites, setFishBites] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [chomping, setChomping] = useState(false);
+  const [happy, setHappy] = useState(false);
+  const [biteKey, setBiteKey] = useState(0);
+  const [pill, setPill] = useState<{ key: number; text: string } | null>(null);
+  const [hearts, setHearts] = useState<number[]>([]);
+
+  const firstIdle = useRef(true);
+  const lastIdleAct = useRef<CalicoIdleAct>('none');
+  const sameActStreak = useRef(0);
+  const nextId = useRef(1);
+  const timers = useRef<number[]>([]);
+
+  const later = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.current = timers.current.filter((x) => x !== id);
+      fn();
+    }, ms);
+    timers.current.push(id);
+    return id;
+  };
+
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+
+  // Random-interval idle scheduler: grooms or yawns naturally when no fish is waiting
+  useEffect(() => {
+    if (fishBites > 0 || happy || idleAct !== 'none') return;
+    const delay = firstIdle.current
+      ? 2800 + Math.random() * 2400
+      : 4800 + Math.random() * 4600;
+    firstIdle.current = false;
+
+    const tid = window.setTimeout(() => {
+      let next: CalicoIdleAct = Math.random() < 0.55 ? 'groom' : 'yawn';
+      if (next === lastIdleAct.current && sameActStreak.current >= 2) {
+        next = next === 'groom' ? 'yawn' : 'groom';
+      }
+      if (next === lastIdleAct.current) {
+        sameActStreak.current += 1;
+      } else {
+        lastIdleAct.current = next;
+        sameActStreak.current = 1;
+      }
+      setIdleAct(next);
+    }, delay);
+
+    return () => window.clearTimeout(tid);
+  }, [fishBites, happy, idleAct]);
+
+  // Occasional subtle blink while resting in normal idle
+  useEffect(() => {
+    if (fishBites > 0 || happy || idleAct !== 'none') {
+      setBlinking(false);
+      return;
+    }
+    let blinkEnd: number | null = null;
+    const tid = window.setTimeout(() => {
+      setBlinking(true);
+      blinkEnd = window.setTimeout(() => setBlinking(false), 150);
+    }, 1800 + Math.random() * 2200);
+    return () => {
+      window.clearTimeout(tid);
+      if (blinkEnd !== null) window.clearTimeout(blinkEnd);
+    };
+  }, [fishBites, happy, idleAct, blinking]);
+
+  // Run groom paw frames or yawn duration, then return to calm idle
+  useEffect(() => {
+    if (idleAct === 'none') return;
+    if (idleAct === 'groom') {
+      setGroomFrame(0);
+      const iv = window.setInterval(() => setGroomFrame((f) => (f === 0 ? 1 : 0)), 270);
+      const end = window.setTimeout(() => {
+        window.clearInterval(iv);
+        setIdleAct('none');
+      }, 2400);
+      return () => {
+        window.clearInterval(iv);
+        window.clearTimeout(end);
+      };
+    }
+    // Yawn lasts ~2.1s
+    const end = window.setTimeout(() => setIdleAct('none'), 2100);
+    return () => window.clearTimeout(end);
+  }, [idleAct]);
+
+  const showPill = (text: string, duration = 1280) => {
+    const k = nextId.current++;
+    setPill({ key: k, text });
+    later(() => setPill((cur) => (cur && cur.key === k ? null : cur)), duration);
+  };
+
+  const onTap = () => {
+    tapHaptic('light');
+    setIdleAct('none');
+    setBlinking(false);
+
+    if (fishBites === 0) {
+      // First tap: give the calico cat a fresh pixel fish
+      playCalicoFishDrop();
+      setHappy(false);
+      setChomping(false);
+      setFishBites(4);
+      setBiteKey((k) => k + 1);
+      showPill('Fish!', 1150);
+      return;
+    }
+
+    // Subsequent taps: chomp the fish bite by bite until it's gone
+    const nextBites = (fishBites - 1) as 0 | 1 | 2 | 3;
+    const curKey = nextId.current++;
+    setBiteKey(curKey);
+    setFishBites(nextBites);
+    setChomping(true);
+    playCalicoChomp(nextBites);
+    later(() => setChomping(false), 320);
+
+    if (nextBites > 0) {
+      const label = CALICO_BITE_LABELS[(4 - nextBites - 1) % CALICO_BITE_LABELS.length];
+      showPill(label, 900);
+    } else {
+      // Finished the whole fish: happy purr + floating pixel hearts
+      setHappy(true);
+      later(() => playCalicoPurr(), 110);
+      showPill('Purr~ ♡', 1600);
+      const hA = nextId.current++;
+      const hB = nextId.current++;
+      setHearts((prev) => [...prev.slice(-4), hA, hB]);
+      later(() => setHearts((prev) => prev.filter((x) => x !== hA && x !== hB)), 1600);
+      later(() => setHappy(false), 2300);
+    }
+  };
+
+  const isLookingAtFish = fishBites > 0 && !chomping;
+  const wrapClass =
+    'sprite-calico-body-wrap' +
+    (chomping ? ' chomping' : happy ? ' happy' : idleAct === 'yawn' ? ' yawning' : '');
+  const tailClass = 'sprite-calico-tail' + (happy || fishBites > 0 ? ' excited' : '');
+
+  const ariaLabel =
+    fishBites === 0
+      ? 'Give calico cat a fish'
+      : `Feed calico cat (${fishBites} ${fishBites === 1 ? 'bite' : 'bites'} left)`;
+
+  return (
+    <div className="theme-sprite-anchor sprite-calico-cat">
+      {pill && (
+        <span key={pill.key} className="sprite-calico-pill" aria-hidden>
+          {pill.text}
+        </span>
+      )}
+      <button
+        type="button"
+        className="theme-sprite-btn"
+        aria-label={ariaLabel}
+        title={fishBites === 0 ? 'Tap to give a fish!' : 'Tap to let kitty eat!'}
+        onClick={onTap}
+      >
+        <span className="theme-sprite-body">
+          <svg className="theme-sprite-svg pixel" viewBox="0 0 42 26" shapeRendering="crispEdges" aria-hidden>
+            {/* Soft ground shadows */}
+            <rect x="19" y="24" width="16" height="1" fill="rgba(53,32,20,0.13)" />
+            {fishBites > 0 && (
+              <rect
+                x="3"
+                y="24"
+                width={fishBites === 4 ? 11 : fishBites === 3 ? 8 : fishBites === 2 ? 6 : 4}
+                height="1"
+                fill="rgba(53,32,20,0.1)"
+              />
+            )}
+
+            {/* Pixel fish in front of kitty (4 bite stages until gone) */}
+            {fishBites > 0 && (
+              <g key={`fish-${biteKey}`} className={'sprite-calico-fish' + (fishBites < 4 ? ' nibbled' : '')}>
+                {/* Forked tail fin (present in all 4 stages) */}
+                <rect x="2" y="18" width="2" height="1" fill="#0369a1" />
+                <rect x="2" y="22" width="2" height="1" fill="#0369a1" />
+                <rect x="3" y="19" width="2" height="3" fill="#0369a1" />
+                <rect x="2" y="19" width="1" height="1" fill="#38bdf8" />
+                <rect x="2" y="21" width="1" height="1" fill="#38bdf8" />
+                <rect x="3" y="20" width="2" height="1" fill="#7dd3fc" />
+
+                {fishBites === 1 && (
+                  /* Tiny remaining stub right by the tail */
+                  <>
+                    <rect x="5" y="19" width="2" height="3" fill="#0369a1" />
+                    <rect x="5" y="20" width="2" height="1" fill="#ffe4e6" />
+                  </>
+                )}
+
+                {fishBites >= 2 && (
+                  /* Back half of fish body */
+                  <>
+                    <rect x="5" y="18" width="4" height="5" fill="#0369a1" />
+                    <rect x="5" y="19" width="3" height="3" fill="#38bdf8" />
+                    <rect x="6" y="21" width="2" height="1" fill="#bae6fd" />
+                    {fishBites === 2 && (
+                      <>
+                        <rect x="8" y="19" width="1" height="1" fill="#ffe4e6" />
+                        <rect x="8" y="21" width="1" height="1" fill="#ffe4e6" />
+                      </>
+                    )}
+                  </>
+                )}
+
+                {fishBites >= 3 && (
+                  /* Mid-body + dorsal fin */
+                  <>
+                    <rect x="7" y="17" width="3" height="1" fill="#0284c7" />
+                    <rect x="8" y="18" width="3" height="5" fill="#0369a1" />
+                    <rect x="8" y="19" width="3" height="3" fill="#38bdf8" />
+                    <rect x="8" y="21" width="2" height="1" fill="#bae6fd" />
+                    {fishBites === 3 && (
+                      <>
+                        <rect x="10" y="19" width="1" height="1" fill="#ffe4e6" />
+                        <rect x="10" y="21" width="1" height="1" fill="#ffe4e6" />
+                      </>
+                    )}
+                  </>
+                )}
+
+                {fishBites === 4 && (
+                  /* Full fish head, gill & cute dark eye facing kitty */
+                  <>
+                    <rect x="11" y="18" width="3" height="5" fill="#0369a1" />
+                    <rect x="14" y="19" width="1" height="3" fill="#0369a1" />
+                    <rect x="11" y="19" width="3" height="3" fill="#38bdf8" />
+                    <rect x="11" y="21" width="2" height="1" fill="#bae6fd" />
+                    <rect x="11" y="19" width="1" height="2" fill="#0284c7" />
+                    <rect x="13" y="19" width="1" height="1" fill="#1e293b" />
+                  </>
+                )}
+              </g>
+            )}
+
+            {/* Sitting Calico Cat */}
+            <g className={wrapClass}>
+              {/* Curled calico tail (ginger base + white ring + dark espresso tip) */}
+              <g className={tailClass}>
+                <rect x="34" y="20" width="4" height="3" fill="#382216" />
+                <rect x="37" y="18" width="3" height="4" fill="#382216" />
+                <rect x="38" y="14" width="3" height="5" fill="#382216" />
+                <rect x="37" y="12" width="3" height="3" fill="#382216" />
+                <rect x="35" y="21" width="2" height="1" fill="#e87a2e" />
+                <rect x="37" y="19" width="2" height="2" fill="#e87a2e" />
+                <rect x="38" y="15" width="2" height="4" fill="#fffaf2" />
+                <rect x="38" y="13" width="2" height="2" fill="#4a3225" />
+              </g>
+
+              {/* Plump loaf body + paws */}
+              <rect x="20" y="15" width="14" height="1" fill="#382216" />
+              <rect x="19" y="16" width="16" height="6" fill="#382216" />
+              <rect x="20" y="22" width="15" height="2" fill="#382216" />
+              <rect x="20" y="16" width="14" height="6" fill="#fffaf2" />
+              <rect x="21" y="22" width="3" height="1" fill="#fffaf2" />
+              <rect x="25" y="22" width="3" height="1" fill="#fffaf2" />
+              <rect x="29" y="22" width="5" height="1" fill="#f3e3d0" />
+              <rect x="24" y="22" width="1" height="2" fill="#382216" />
+              <rect x="28" y="22" width="1" height="2" fill="#382216" />
+              <rect x="21" y="16" width="5" height="1" fill="#f3e3d0" />
+
+              {/* Calico coat patches on body (ginger back + espresso flank) */}
+              <rect x="27" y="16" width="6" height="3" fill="#e87a2e" />
+              <rect x="28" y="19" width="3" height="1" fill="#e87a2e" />
+              <rect x="28" y="16" width="2" height="1" fill="#f59e56" />
+              <rect x="30" y="18" width="4" height="4" fill="#4a3225" />
+              <rect x="31" y="17" width="2" height="1" fill="#4a3225" />
+              <rect x="31" y="19" width="1" height="1" fill="#634636" />
+
+              {/* Left ear (ginger patch) */}
+              <rect x="19" y="4" width="2" height="1" fill="#382216" />
+              <rect x="18" y="5" width="4" height="2" fill="#382216" />
+              <rect x="19" y="5" width="2" height="2" fill="#e87a2e" />
+              <rect x="20" y="6" width="1" height="1" fill="#f48fa8" />
+
+              {/* Right ear (espresso patch) */}
+              <rect x="28" y="4" width="2" height="1" fill="#382216" />
+              <rect x="27" y="5" width="4" height="2" fill="#382216" />
+              <rect x="28" y="5" width="2" height="2" fill="#4a3225" />
+              <rect x="28" y="6" width="1" height="1" fill="#f48fa8" />
+
+              {/* Head silhouette & warm cream base */}
+              <rect x="19" y="6" width="11" height="1" fill="#382216" />
+              <rect x="18" y="7" width="13" height="8" fill="#382216" />
+              <rect x="17" y="9" width="15" height="5" fill="#382216" />
+              <rect x="19" y="15" width="11" height="1" fill="#382216" />
+              <rect x="19" y="7" width="11" height="8" fill="#fffaf2" />
+              <rect x="18" y="9" width="13" height="5" fill="#fffaf2" />
+
+              {/* Calico forehead patches (ginger left, espresso right) */}
+              <rect x="19" y="7" width="5" height="3" fill="#e87a2e" />
+              <rect x="18" y="9" width="3" height="2" fill="#e87a2e" />
+              <rect x="20" y="7" width="2" height="1" fill="#f59e56" />
+              <rect x="26" y="7" width="4" height="3" fill="#4a3225" />
+              <rect x="28" y="9" width="3" height="2" fill="#4a3225" />
+              <rect x="27" y="8" width="1" height="1" fill="#634636" />
+
+              {/* Tiny whiskers */}
+              <rect x="16" y="11" width="1" height="1" fill="#8a6955" />
+              <rect x="16" y="13" width="1" height="1" fill="#8a6955" />
+              <rect x="32" y="11" width="1" height="1" fill="#8a6955" />
+              <rect x="32" y="13" width="1" height="1" fill="#8a6955" />
+
+              {/* Pink pixel nose */}
+              <rect x={isLookingAtFish || chomping ? 23 : 24} y="12" width="1" height="1" fill="#f48fa8" />
+
+              {/* Eyes & Mouth by live state */}
+              {chomping ? (
+                <>
+                  {/* Chomping squint + open nom mouth */}
+                  <rect x="20" y="11" width="2" height="1" fill="#352014" />
+                  <rect x="25" y="11" width="2" height="1" fill="#352014" />
+                  <rect x="22" y="13" width="3" height="2" fill="#352014" />
+                  <rect x="23" y="13" width="1" height="1" fill="#f48fa8" />
+                </>
+              ) : happy ? (
+                <>
+                  {/* Happy ^ ^ eyes + rosy cheeks + cozy smile */}
+                  <rect x="20" y="11" width="1" height="1" fill="#352014" />
+                  <rect x="21" y="10" width="1" height="1" fill="#352014" />
+                  <rect x="22" y="11" width="1" height="1" fill="#352014" />
+                  <rect x="26" y="11" width="1" height="1" fill="#352014" />
+                  <rect x="27" y="10" width="1" height="1" fill="#352014" />
+                  <rect x="28" y="11" width="1" height="1" fill="#352014" />
+                  <rect x="19" y="12" width="2" height="1" fill="#fda4af" />
+                  <rect x="28" y="12" width="2" height="1" fill="#fda4af" />
+                  <rect x="23" y="13" width="1" height="1" fill="#7c5a46" />
+                  <rect x="25" y="13" width="1" height="1" fill="#7c5a46" />
+                </>
+              ) : isLookingAtFish ? (
+                <>
+                  {/* Wide eager eyes focused left on the fish */}
+                  <rect x="20" y="10" width="2" height="2" fill="#352014" />
+                  <rect x="20" y="10" width="1" height="1" fill="#ffffff" />
+                  <rect x="25" y="10" width="2" height="2" fill="#352014" />
+                  <rect x="25" y="10" width="1" height="1" fill="#ffffff" />
+                  <rect x="23" y="13" width="1" height="1" fill="#f48fa8" />
+                </>
+              ) : idleAct === 'yawn' ? (
+                <>
+                  {/* Big sleepy yawn: tight > < squint + wide pink open mouth */}
+                  <rect x="20" y="10" width="1" height="1" fill="#352014" />
+                  <rect x="21" y="11" width="1" height="1" fill="#352014" />
+                  <rect x="20" y="12" width="1" height="1" fill="#352014" />
+                  <rect x="28" y="10" width="1" height="1" fill="#352014" />
+                  <rect x="27" y="11" width="1" height="1" fill="#352014" />
+                  <rect x="28" y="12" width="1" height="1" fill="#352014" />
+                  <rect x="22" y="12" width="5" height="3" fill="#352014" />
+                  <rect x="23" y="15" width="3" height="1" fill="#352014" />
+                  <rect x="23" y="12" width="3" height="2" fill="#be3455" />
+                  <rect x="23" y="14" width="3" height="1" fill="#fda4af" />
+                </>
+              ) : idleAct === 'groom' ? (
+                <>
+                  {/* Content closed eyes while grooming cheek with raised paw */}
+                  <rect x="21" y="11" width="2" height="1" fill="#352014" />
+                  <rect x="26" y="11" width="2" height="1" fill="#352014" />
+                  <rect x="28" y="12" width="2" height="1" fill="#fda4af" />
+                  {groomFrame === 0 ? (
+                    <>
+                      {/* Frame 0: pink tongue licks raised white paw */}
+                      <rect x="23" y="13" width="2" height="1" fill="#f48fa8" />
+                      <rect x="19" y="12" width="4" height="4" fill="#382216" />
+                      <rect x="20" y="13" width="2" height="2" fill="#fffaf2" />
+                      <rect x="21" y="13" width="1" height="1" fill="#f48fa8" />
+                      <rect x="15" y="8" width="1" height="1" fill="#e87a2e" />
+                    </>
+                  ) : (
+                    <>
+                      {/* Frame 1: paw wipes up over ginger cheek/ear */}
+                      <rect x="18" y="9" width="4" height="4" fill="#382216" />
+                      <rect x="19" y="10" width="2" height="2" fill="#fffaf2" />
+                      <rect x="20" y="11" width="1" height="1" fill="#f48fa8" />
+                      <rect x="15" y="10" width="1" height="1" fill="#f48fa8" />
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Calm resting idle with occasional blink */}
+                  {blinking ? (
+                    <>
+                      <rect x="21" y="11" width="2" height="1" fill="#352014" />
+                      <rect x="26" y="11" width="2" height="1" fill="#352014" />
+                    </>
+                  ) : (
+                    <>
+                      <rect x="21" y="10" width="2" height="2" fill="#352014" />
+                      <rect x="21" y="10" width="1" height="1" fill="#ffffff" />
+                      <rect x="26" y="10" width="2" height="2" fill="#352014" />
+                      <rect x="26" y="10" width="1" height="1" fill="#ffffff" />
+                    </>
+                  )}
+                  <rect x="23" y="13" width="1" height="1" fill="#7c5a46" />
+                  <rect x="25" y="13" width="1" height="1" fill="#7c5a46" />
+                </>
+              )}
+            </g>
+
+            {/* Cute little yawn puff drifting softly during a yawn */}
+            {idleAct === 'yawn' && (
+              <g className="sprite-calico-yawn-puff">
+                <rect x="14" y="10" width="1" height="1" fill="#e87a2e" opacity="0.7" />
+                <rect x="12" y="9" width="2" height="1" fill="#f48fa8" opacity="0.75" />
+                <rect x="11" y="8" width="1" height="1" fill="#e87a2e" opacity="0.55" />
+              </g>
+            )}
+          </svg>
+        </span>
+      </button>
+
+      {/* Pixel crumbs burst on every fish chomp */}
+      {chomping && (
+        <span key={`crumbs-${biteKey}`} className="sprite-calico-crumbs" aria-hidden>
+          <i className="c1" />
+          <i className="c2" />
+          <i className="c3" />
+        </span>
+      )}
+
+      {/* Swaying pixel hearts when kitty finishes the whole fish */}
+      {hearts.length > 0 && (
+        <span className="sprite-calico-hearts" aria-hidden>
+          {hearts.map((id, i) => (
+            <svg
+              key={id}
+              className={'sprite-kawaii-floater' + (i % 2 === 1 ? ' alt' : '')}
+              width="14"
+              height="13"
+              viewBox="0 0 11 10"
+              shapeRendering="crispEdges"
+            >
+              <rect x="1" y="1" width="3" height="1" fill="#f48fa8" />
+              <rect x="7" y="1" width="3" height="1" fill="#f48fa8" />
+              <rect x="0" y="2" width="5" height="2" fill="#e87a2e" />
+              <rect x="6" y="2" width="5" height="2" fill="#e87a2e" />
+              <rect x="5" y="3" width="1" height="1" fill="#e87a2e" />
+              <rect x="2" y="2" width="1" height="1" fill="#ffffff" />
+              <rect x="1" y="4" width="9" height="2" fill="#e87a2e" />
+              <rect x="2" y="6" width="7" height="1" fill="#c95b17" />
+              <rect x="3" y="7" width="5" height="1" fill="#c95b17" />
+              <rect x="4" y="8" width="3" height="1" fill="#b84d18" />
+              <rect x="5" y="9" width="1" height="1" fill="#b84d18" />
+            </svg>
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ 2. Claude Code
  * Tap to run an authentic Claude Code CLI thinking status cycle (spin + verb -> ✓ Done). */
 function ClaudeSparkSprite() {
@@ -194,6 +677,7 @@ function ClaudeSparkSprite() {
 
   const onTap = () => {
     tapHaptic('light');
+    playClaudeThink();
     clearAll();
     const first = (verbIdx + 1) % CLAUDE_VERBS.length;
     const second = (first + 1) % CLAUDE_VERBS.length;
@@ -203,7 +687,10 @@ function ClaudeSparkSprite() {
 
     timers.current.push(
       window.setTimeout(() => setVerbIdx(second), 900),
-      window.setTimeout(() => setPhase('done'), 1850),
+      window.setTimeout(() => {
+        setPhase('done');
+        playClaudeDone();
+      }, 1850),
       window.setTimeout(() => setPhase('idle'), 3400),
     );
   };
@@ -260,6 +747,7 @@ function MatchaBreezeSprite() {
 
   const onTap = () => {
     tapHaptic('light');
+    playMatchaBreeze();
     if (timer.current !== null) window.clearTimeout(timer.current);
     setGustKey((k) => k + 1);
     setGusting(true);
@@ -329,10 +817,12 @@ function MinecraftBlockSprite() {
     tapHaptic(stage === 2 ? 'confirm' : 'light');
     setHitKey((k) => k + 1);
     if (stage < 2) {
+      playMinecraftHit(stage);
       setStage((s) => (s + 1) as 1 | 2);
       return;
     }
     // 3rd hit: break block and respawn after a moment
+    playMinecraftBreak();
     setStage(3);
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
@@ -424,6 +914,7 @@ function SynthwaveSunSprite() {
 
   const onTap = () => {
     tapHaptic('light');
+    playSynthwavePulse();
     if (timer.current !== null) window.clearTimeout(timer.current);
     setPulseKey((k) => k + 1);
     setPulsing(true);
@@ -479,7 +970,9 @@ function SpotifyEqSprite() {
   const onTap = () => {
     tapHaptic('light');
     if (timer.current !== null) window.clearTimeout(timer.current);
-    setHyped((h) => !h);
+    const nextHyped = !hyped;
+    playSpotifyBeat(nextHyped);
+    setHyped(nextHyped);
     setTrackIdx((i) => (i + 1) % SPOTIFY_TRACKS.length);
     setShowPill(true);
     timer.current = window.setTimeout(() => setShowPill(false), 3000);
@@ -526,6 +1019,7 @@ function GothMoonSprite() {
 
   const onTap = () => {
     tapHaptic('light');
+    playGothEclipse();
     if (timer.current !== null) window.clearTimeout(timer.current);
     setEclipseKey((k) => k + 1);
     setEclipsing(true);
@@ -609,8 +1103,10 @@ function CursedSmileySprite() {
   const onTap = () => {
     tapHaptic('confirm');
     if (timer.current !== null) window.clearTimeout(timer.current);
+    const nextIdx = (lineIdx + 1) % CURSED_LINES.length;
+    playCursedGlitch(nextIdx);
     setGlitchKey((k) => k + 1);
-    setLineIdx((i) => (i + 1) % CURSED_LINES.length);
+    setLineIdx(nextIdx);
     setFreaking(true);
     timer.current = window.setTimeout(() => setFreaking(false), 2400);
   };

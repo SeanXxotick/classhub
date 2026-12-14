@@ -29,8 +29,8 @@ import { newAnnouncement, type Announcement, type SeenMarks } from '../../data/f
 import { ROLE_MEMBER } from '../../data/models';
 import { manilaMonthStart, topHelpers } from '../../domain/forumBoard';
 import { forumUnseen } from '../../domain/forumUnseen';
-import { Avatar, ConfirmDialog, CourseDot, Dialog, Field, LinkifiedText, RoleChip, courseColorOf, hexColor, shortDateTime } from '../common';
-import { Badge, Button, Card, FilterChips, Icon, Notice, SearchInput, SegmentedControl, Switch } from '../../design';
+import { Avatar, ConfirmDialog, Dialog, Field, LinkifiedText, RoleChip, courseColorOf, hexColor, shortDateTime } from '../common';
+import { Button, Card, FilterChips, Icon, Notice, SearchInput, SegmentedControl, Switch } from '../../design';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
 
@@ -76,9 +76,9 @@ export function TagBadge({ state, courseId }: { state: ClassState; courseId: str
   const course = state.courses.find((c) => c.id === courseId);
   if (!courseId || !course) return null;
   return (
-    <span className="forum-tag">
-      <CourseDot color={courseColorOf(course)} />
-      {course.name}
+    <span className="news-course-inline">
+      <span className="home-course-sq" style={{ background: courseColorOf(course), marginTop: 0 }} aria-hidden />
+      <span>{course.name}</span>
     </span>
   );
 }
@@ -97,6 +97,109 @@ export function TagSelect({ state, value, onChange, label, all, allLabel = 'All 
         </option>
       ))}
     </select>
+  );
+}
+
+/** Compact "Shared with N more class(es)" label + hoverable/tappable "?" coin listing the linked classes. */
+export function SharedClassesHint({
+  linkedList,
+  currentClassId,
+}: {
+  linkedList: readonly { classId: string; name: string }[];
+  currentClassId: string;
+}) {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number; below: boolean } | null>(null);
+  const open = hovered || pinned;
+
+  const others = linkedList.filter((c) => c.classId !== currentClassId);
+  const names = (others.length > 0 ? others : linkedList).map((c) => c.name).filter(Boolean);
+  const label =
+    others.length > 0
+      ? `Shared with ${others.length} more ${others.length === 1 ? 'class' : 'classes'}`
+      : 'Shared';
+
+  const measure = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = r.top < 72;
+    const maxW = Math.min(280, window.innerWidth - 24);
+    const centerX = r.left + r.width / 2;
+    const clampedLeft = Math.max(12 + maxW / 2, Math.min(window.innerWidth - 12 - maxW / 2, centerX));
+    setPos({ top: below ? r.bottom + 8 : r.top - 8, left: clampedLeft, below });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    measure();
+    const close = () => {
+      setPinned(false);
+      setHovered(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (btnRef.current?.contains(e.target as Node)) return;
+      close();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', measure);
+    };
+  }, [open]);
+
+  return (
+    <span className="news-shared-inline">
+      <span>{label}</span>
+      {names.length > 0 && (
+        <>
+          <button
+            ref={btnRef}
+            type="button"
+            className={'news-info-dot' + (open ? ' open' : '')}
+            aria-label={`Shared with: ${names.join(', ')}`}
+            aria-expanded={open}
+            onMouseEnter={() => {
+              measure();
+              setHovered(true);
+            }}
+            onMouseLeave={() => setHovered(false)}
+            onFocus={() => {
+              measure();
+              setHovered(true);
+            }}
+            onBlur={() => setHovered(false)}
+            onClick={(e) => {
+              e.stopPropagation();
+              measure();
+              setPinned((v) => !v);
+            }}
+          >
+            ?
+          </button>
+          {open && pos &&
+            createPortal(
+              <div
+                role="tooltip"
+                className={'news-info-tip' + (pos.below ? ' below' : '')}
+                style={{ top: pos.top, left: pos.left }}
+              >
+                Shared with <span className="news-info-tip-names">{names.join(', ')}</span>
+              </div>,
+              document.body,
+            )}
+        </>
+      )}
+    </span>
   );
 }
 
@@ -282,34 +385,54 @@ export function ForumView({ state, questions, authors, seen, lastVisit, openId, 
   return (
     <div className="forum-layout">
     <div className="stack forum-main">
-      <div className="news-toolbar">
-        <FilterChips label="Show" options={FILTERS} value={filter} onChange={setFilter} />
+      <FilterChips label="Show" options={FILTERS} value={filter} onChange={setFilter} />
+      <div className="forum-controls-row">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <SearchInput aria-label="Search the Forum" placeholder="Search questions" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
         <Button size="small" icon="plus" onClick={() => setAsking(true)}>
           Ask a question
         </Button>
       </div>
-      <div className="forum-search">
-        <SearchInput aria-label="Search the Forum" placeholder="Search questions" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <TagSelect state={state} value={tag} onChange={setTag} label="Tag" all />
-      </div>
       {!wide && plain && questions && <TopHelpers state={state} questions={questions} seen={seen} rail={false} />}
-      {questions && list.length === 0 && <Notice tone="info">{plain ? 'No questions yet. Ask the first one.' : 'No questions match.'}</Notice>}
-      {list.map((q) => (
-        <button key={q.id} type="button" className="forum-card" onClick={() => onOpen(q.id)}>
-          {(q.hidden || newFor.has(q.id)) && (
-            <span className="forum-meta">
-              {newFor.has(q.id) && <span className="news-count">New answers</span>}
-              {q.hidden && <Badge tone="warning">Hidden from the class</Badge>}
-            </span>
-          )}
-          <span className="forum-title">{q.title}</span>
-          <span className="forum-meta">
-            <TagBadge state={state} courseId={q.courseId} />
-            {q.closed ? <Badge tone="warning">Closed</Badge> : q.bestAnswerId ? <Badge tone="success" icon="check">Answered</Badge> : null}
-            <span>{`${q.anonymous ? 'Anonymous classmate' : (state.members.find((m) => m.id === q.uid)?.name ?? (q.name || 'A former member'))} · ${shortDateTime(q.createdAtMillis)} · ${plural(q.answerCount, 'answer')}`}</span>
-          </span>
-        </button>
-      ))}
+      {questions && list.length === 0 ? (
+        <Notice tone="info">{plain ? 'No questions yet. Ask the first one.' : 'No questions match.'}</Notice>
+      ) : list.length > 0 ? (
+        <Card flush className="forum-list-card">
+          {list.map((q) => (
+            <button key={q.id} type="button" className="forum-list-row" onClick={() => onOpen(q.id)}>
+              {(q.hidden || newFor.has(q.id)) && (
+                <span className="news-meta-line">
+                  {newFor.has(q.id) && <span className="news-status-accent">New answers</span>}
+                  {q.hidden && <span className="news-status-warn">Hidden from class</span>}
+                </span>
+              )}
+              <span className="forum-title">{q.title}</span>
+              <span className="news-meta-line">
+                {q.courseId && state.courses.some((c) => c.id === q.courseId) && (
+                  <>
+                    <TagBadge state={state} courseId={q.courseId} />
+                    <span aria-hidden>·</span>
+                  </>
+                )}
+                {q.closed ? (
+                  <>
+                    <span className="news-status-warn">Closed</span>
+                    <span aria-hidden>·</span>
+                  </>
+                ) : q.bestAnswerId ? (
+                  <>
+                    <span className="news-status-ok">✓ Answered</span>
+                    <span aria-hidden>·</span>
+                  </>
+                ) : null}
+                <span>{`${q.anonymous ? 'Anonymous classmate' : (state.members.find((m) => m.id === q.uid)?.name ?? (q.name || 'A former member'))} · ${shortDateTime(q.createdAtMillis)} · ${plural(q.answerCount, 'answer')}`}</span>
+              </span>
+            </button>
+          ))}
+        </Card>
+      ) : null}
       {asking && <AskDialog state={state} onClose={() => setAsking(false)} onAsked={onOpen} />}
     </div>
     {wide && questions && <TopHelpers state={state} questions={questions} seen={seen} rail />}
@@ -417,12 +540,21 @@ function QuestionPage({ state, q, authors, onBack, onPromote }: {
       <Card>
         <div className="stack" style={{ gap: 8 }}>
           <div className="card-head">
-            <div className="stack" style={{ gap: 8 }}>
-              <div className="forum-meta">
-                <TagBadge state={state} courseId={q.courseId} />
-                {q.closed ? <Badge tone="warning">Closed</Badge> : q.bestAnswerId ? <Badge tone="success" icon="check">Answered</Badge> : null}
-              </div>
-              <div className="bold" style={{ fontSize: 18, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+            <div className="stack" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+              {(q.courseId || q.closed || q.bestAnswerId) && (
+                <div className="news-meta-line">
+                  {q.courseId && state.courses.some((c) => c.id === q.courseId) && (
+                    <TagBadge state={state} courseId={q.courseId} />
+                  )}
+                  {q.courseId && state.courses.some((c) => c.id === q.courseId) && (q.closed || q.bestAnswerId) && <span aria-hidden>·</span>}
+                  {q.closed ? (
+                    <span className="news-status-warn">Closed</span>
+                  ) : q.bestAnswerId ? (
+                    <span className="news-status-ok">✓ Answered</span>
+                  ) : null}
+                </div>
+              )}
+              <div className="news-poll-title" style={{ overflowWrap: 'anywhere' }}>
                 {q.title}
               </div>
             </div>
@@ -614,7 +746,7 @@ const HELPERS_OPEN_KEY = 'classhub.helpersOpen';
 
 /** True on screens wide enough for the Forum's side column. */
 function useWide(): boolean {
-  const query = '(min-width: 1200px)';
+  const query = '(min-width: 960px)';
   const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
   useEffect(() => {
     if (typeof matchMedia !== 'function') return;

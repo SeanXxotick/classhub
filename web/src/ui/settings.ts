@@ -142,13 +142,16 @@ export function setMyAccent(classId: string, hex: string | null) {
   write(accentKey(classId), hex);
 }
 
-/** Whether the Ledger tab opens on the member's own records. */
-export function ledgerStartsOnMine(classId: string): boolean {
-  return get(ledgerKey(classId)) === 'MINE';
+/** Whether the Ledger tab opens on the member's own records. Falls back to `defaultMine` when unset. */
+export function ledgerStartsOnMine(classId: string, defaultMine = false): boolean {
+  const stored = get(ledgerKey(classId));
+  if (stored === 'MINE') return true;
+  if (stored === 'ALL') return false;
+  return defaultMine;
 }
 
 export function setLedgerStartsOnMine(classId: string, mine: boolean) {
-  write(ledgerKey(classId), mine ? 'MINE' : null);
+  write(ledgerKey(classId), mine ? 'MINE' : 'ALL');
 }
 
 const previewKey = (classId: string) => `classhub.previewMember.${classId}`;

@@ -53,7 +53,6 @@ import {
   groupSize,
   isGroupFull,
   ungroupedMemberIds,
-  classTagLabel,
 } from '../../domain/groupingLogic';
 import { Button, Card, Notice, SearchInput, Switch } from '../../design';
 import { ConfirmDialog, Dialog, Field, courseColorOf, hexColor } from '../common';
@@ -61,7 +60,7 @@ import { celebrateCreate } from '../motionFx';
 import { myAccent } from '../settings';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
-import { TagBadge, TagSelect } from './ForumUi';
+import { SharedClassesHint, TagBadge, TagSelect } from './ForumUi';
 
 const GUEST_TAG_PRESETS_LOCAL = ['', 'Outside block', 'G2'] as const;
 const GUEST_TAG_PRESETS_SHARED = ['', 'Other section', 'Outside block'] as const;
@@ -410,7 +409,7 @@ function GroupingCard({
                   <TagBadge state={state} courseId={grouping.courseId} />
                 </div>
               )}
-              <div className="bold" style={{ fontSize: 16.5, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+              <div className="grp-card-title">
                 {grouping.title}
               </div>
               {grouping.note && <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{grouping.note}</div>}
@@ -467,17 +466,8 @@ function GroupingCard({
             )}
             {grouping.shared && (
               <div className="grp-linked-strip">
-                <div className="ch-row ch-wrap ch-gap-1" style={{ alignItems: 'center', minWidth: 0 }}>
-                  <span className="tiny muted">Linked:</span>
-                  {linkedList.map((c) => (
-                    <span
-                      key={c.classId}
-                      className="grp-sec-tag"
-                      style={tagStyleForClass(state, grouping, c.classId)}
-                    >
-                      {classTagLabel(c.name, c.tag)}{c.isHost ? ' · Host' : ''}
-                    </span>
-                  ))}
+                <div className="news-meta-line" style={{ minWidth: 0 }}>
+                  <SharedClassesHint linkedList={linkedList} currentClassId={state.classId} />
                 </div>
                 {manage && isHost && grouping.shareCode && (
                   <button type="button" className="grp-code-pill" onClick={() => setSharingOpen(true)}>

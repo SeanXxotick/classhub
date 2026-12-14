@@ -104,6 +104,7 @@ function Sidebar({ user }: { user: AppUser }) {
   const avatar = useAvatar(user.uid);
   const [adding, setAdding] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTop, setMenuTop] = useState(64);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -135,9 +136,9 @@ function Sidebar({ user }: { user: AppUser }) {
 
   return (
     <aside className="sidebar" aria-label="ClassHub">
-      <NavLink to="/" className="brand link-reset">
+      <NavLink to="/" className="brand link-reset" title="ClassHub">
         <Logo size={32} />
-        ClassHub
+        <span className="brand-name">ClassHub</span>
       </NavLink>
 
       <div className="class-dropdown-wrap" ref={dropdownRef}>
@@ -146,16 +147,22 @@ function Sidebar({ user }: { user: AppUser }) {
           className={'class-switcher-btn' + (menuOpen ? ' open' : '')}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
+          title={activeClass ? `${activeClass.className} (Switch class)` : 'Select a class'}
+          onClick={() => {
+            if (!menuOpen && dropdownRef.current) {
+              setMenuTop(Math.max(12, Math.round(dropdownRef.current.getBoundingClientRect().top)));
+            }
+            setMenuOpen((o) => !o);
+          }}
         >
           {activeClass ? (
-            <Avatar photo={photos.get(activeClass.classId)} name={activeClass.className} color={activeColor} size={30} circle={false} />
+            <Avatar photo={photos.get(activeClass.classId)} name={activeClass.className} color={activeColor} size={32} circle={false} />
           ) : (
             <span className="class-switcher-empty" aria-hidden>
-              <DesignIcon name="home" size={16} />
+              <DesignIcon name="home" size={17} />
             </span>
           )}
-          <span className="grow ellipsis-box">
+          <span className="side-wide-only grow ellipsis-box">
             <span className="semibold ellipsis" style={{ display: 'block', fontSize: 13.5 }}>
               {activeClass ? activeClass.className : classes === null ? 'Loading…' : 'Select a class'}
             </span>
@@ -165,11 +172,11 @@ function Sidebar({ user }: { user: AppUser }) {
               </span>
             )}
           </span>
-          <DesignIcon name="chevDown" size={16} className={'class-switcher-chev' + (menuOpen ? ' open' : '')} />
+          <DesignIcon name="chevDown" size={16} className={'side-wide-only class-switcher-chev' + (menuOpen ? ' open' : '')} />
         </button>
 
         {menuOpen && (
-          <div className="class-dropdown-menu" role="menu" aria-label="Switch class">
+          <div className="class-dropdown-menu" style={{ top: menuTop }} role="menu" aria-label="Switch class">
             <button
               type="button"
               role="menuitem"
@@ -227,17 +234,24 @@ function Sidebar({ user }: { user: AppUser }) {
       <div id="class-sidebar-slot" className="class-sidebar-slot" />
       <div className="side-spacer" />
       {thisDeviceCard() === 'android' && (
-        <a className="side-item" href={ANDROID_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-          <span className="grow">Get the Android app</span>
-          <span aria-hidden>↗</span>
+        <a
+          className="side-item"
+          href={ANDROID_DOWNLOAD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Get the Android app"
+        >
+          <DesignIcon name="phone" size={20} />
+          <span className="side-item-label">App</span>
         </a>
       )}
-      <NavLink to="/account" className={itemClass}>
-        <Avatar photo={avatar} name={user.displayName} color="#0F766E" size={30} />
-        <span className="grow ellipsis-box">
-          <span className="ellipsis" style={{ display: 'block' }}>{user.displayName}</span>
-          {user.email && <span className="tiny muted ellipsis" style={{ display: 'block' }}>{user.email}</span>}
-        </span>
+      <NavLink
+        to="/account"
+        className={itemClass}
+        title={user.email ? `${user.displayName} (${user.email})` : user.displayName}
+      >
+        <Avatar photo={avatar} name={user.displayName} color="#0F766E" size={28} />
+        <span className="side-item-label">Account</span>
       </NavLink>
       {adding && <AddClassDialog onClose={() => setAdding(false)} onPick={(to) => (setAdding(false), navigate(to))} />}
     </aside>

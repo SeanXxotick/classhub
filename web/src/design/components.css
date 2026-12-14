@@ -13,8 +13,8 @@
 :where([class^='ch-'], [class*=' ch-']):focus-visible { outline: 2px solid var(--ch-focus); outline-offset: 2px; }
 .ch-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-@media (max-width: 899.98px) { .ch-wide-only { display: none !important; } }
-@media (min-width: 900px) { .ch-phone-only { display: none !important; } }
+@media (max-width: 767.98px) { .ch-wide-only { display: none !important; } }
+@media (min-width: 768px) { .ch-phone-only { display: none !important; } }
 
 /* ---------------- Text helpers (for screen authors) ---------------- */
 .ch-muted { color: var(--ch-text-muted); }
@@ -47,7 +47,7 @@
 .ch-app { display: flex; min-height: 100vh; min-height: 100dvh; background: var(--ch-bg); color: var(--ch-text); font-family: var(--ch-font); font-size: var(--ch-fs-body); line-height: var(--ch-lh-normal); }
 .ch-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ch-sidebar { flex: none; width: var(--ch-w-sidebar); background: var(--ch-surface); border-right: 1px solid var(--ch-border); }
-@media (max-width: 899.98px) { .ch-sidebar { display: none; } }
+@media (max-width: 767.98px) { .ch-sidebar { display: none; } }
 .ch-sidebar-in { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--ch-space-5) var(--ch-space-3); min-height: 640px; max-height: 100vh; overflow-y: auto; }
 .ch-brand { display: flex; align-items: center; gap: 10px; font-weight: var(--ch-fw-black); font-size: var(--ch-fs-title); padding: 4px 8px 16px; }
 .ch-side-label { margin: 0; font-size: var(--ch-fs-caption); font-weight: var(--ch-fw-bold); letter-spacing: var(--ch-ls-label); text-transform: uppercase; color: var(--ch-text-muted); padding: 12px 10px 4px; }
@@ -62,10 +62,10 @@
 .ch-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; min-height: var(--ch-h-topbar); padding: 8px 12px 8px 8px; background: color-mix(in srgb, var(--ch-bg) 94%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid color-mix(in srgb, var(--ch-border) 60%, transparent); }
 .ch-topbar-in { width: 100%; max-width: var(--ch-w-page); margin: 0 auto; display: flex; align-items: center; gap: 8px; }
 .ch-topbar-title { margin: 0; flex: 1; min-width: 0; font-size: var(--ch-fs-title); font-weight: var(--ch-fw-bold); line-height: var(--ch-lh-snug); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 900px) { .ch-topbar { padding-left: 24px; padding-right: 24px; } }
+@media (min-width: 768px) { .ch-topbar { padding-left: 24px; padding-right: 24px; } }
 
 .ch-page { display: block; width: 100%; max-width: var(--ch-w-page); margin: 0 auto; padding: var(--ch-space-3) var(--ch-space-4) var(--ch-space-6); flex: 1; }
-@media (min-width: 900px) { .ch-page { padding: var(--ch-space-5) var(--ch-space-6) var(--ch-space-12); } }
+@media (min-width: 768px) { .ch-page { padding: var(--ch-space-5) var(--ch-space-6) var(--ch-space-12); } }
 .ch-page.ch-narrow { max-width: var(--ch-w-narrow); }
 .ch-page.ch-has-fab { padding-bottom: 96px; }
 
@@ -78,9 +78,9 @@
 
 .ch-fab-wrap { position: sticky; bottom: 16px; height: 0; z-index: 25; display: flex; justify-content: flex-end; pointer-events: none; }
 .ch-main-has-nav .ch-fab-wrap { bottom: calc(var(--ch-h-bottom-nav) + 16px); }
-@media (min-width: 900px) { .ch-fab-wrap, .ch-main-has-nav .ch-fab-wrap { bottom: 24px; } }
+@media (min-width: 768px) { .ch-fab-wrap, .ch-main-has-nav .ch-fab-wrap { bottom: 24px; } }
 .ch-fab { pointer-events: auto; position: absolute; bottom: 0; right: 16px; min-height: 56px; padding: 0 22px 0 16px; gap: 8px; border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-2); display: inline-flex; align-items: center; border: 0; background: var(--ch-primary); color: var(--ch-on-primary); font: inherit; font-weight: var(--ch-fw-bold); cursor: pointer; white-space: nowrap; }
-@media (min-width: 900px) { .ch-fab { right: 32px; } }
+@media (min-width: 768px) { .ch-fab { right: 32px; } }
 
 /* ---------------- Layout helpers ---------------- */
 .ch-stack { display: flex; flex-direction: column; gap: var(--ch-space-3); min-width: 0; }
@@ -236,7 +236,7 @@ textarea.ch-input { min-height: 96px; resize: vertical; }
 .ch-dialog p { margin: 0; }
 .ch-dialog-actions { display: flex; justify-content: flex-end; gap: var(--ch-space-2); flex-wrap: wrap; margin-top: 4px; }
 .ch-snackbar { position: fixed; left: 0; right: 0; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 200; display: flex; justify-content: center; padding: 0 var(--ch-space-4); pointer-events: none; }
-@media (min-width: 900px) { .ch-snackbar { bottom: 24px; } }
+@media (min-width: 768px) { .ch-snackbar { bottom: 24px; } }
 .ch-snackbar-msg { max-width: 100%; background: #2b3140; color: #f1f5f9; padding: 12px 16px; border-radius: var(--ch-radius-md); box-shadow: var(--ch-shadow-2); display: flex; gap: 10px; align-items: center; pointer-events: auto; }
 
 /* Weekly timetable grid */

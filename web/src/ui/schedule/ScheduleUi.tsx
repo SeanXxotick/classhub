@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
 import { db } from '../../data/firebase';
@@ -83,66 +83,89 @@ export function monthDay(day: DayKey): string {
   return `${monthShort(month)} ${d}`;
 }
 
-function dayHeader(day: DayKey, now: DayKey): string {
-  if (day === now) return 'Today';
-  if (day === plusDays(now, 1)) return 'Tomorrow';
-  if (day === plusDays(now, -1)) return 'Yesterday';
-  return longDay(day);
-}
-
-/** A round tick the student clicks to mark an item done for themselves. */
-function DoneCheck({ done, title, onToggle }: { done: boolean; title: string; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      className={'done-check' + (done ? ' on' : '')}
-      aria-pressed={done}
-      aria-label={done ? `Mark "${title}" as not done` : `Mark "${title}" as done`}
-      onClick={(e) => (e.stopPropagation(), onToggle())}
-    >
-      {done && '✓'}
-    </button>
-  );
-}
-
 /**
- * One schedule line. Used on the Schedule tab and in "Coming up" on Home.
- * onToggleDone shows the tick circle; leave it out for a read-only row.
+ * One schedule line. Matches Home's "Coming up" row anatomy: checkbox on the left,
+ * calm title + course + optional attachment pill in the middle, relative urgency + date on the right.
  */
 export function ScheduleRow({
   item,
   state,
   now,
-  showDate,
   onClick,
   onToggleDone,
 }: {
   item: ScheduleItem;
   state: ClassState;
   now: number;
-  showDate: boolean;
+  showDate?: boolean;
   onClick?: () => void;
   onToggleDone?: (item: ScheduleItem, done: boolean) => void;
 }) {
   const navigate = useNavigate();
   const done = state.myDone.has(item.id);
   const cancelled = ScheduleLogic.isCancelled(item);
+  const overdue = ScheduleView.isOverdue(item, now, done);
+  const label = ScheduleView.dueLabel(item, now, done);
+  const dueDay = dayOf(item.dueMillis);
   const courseDoc = state.courses.find((c) => c.id === item.courseId);
   const course = courseDoc?.name;
   const files = item.files ?? [];
-  const subtitle = [course, state.takes(item.courseId) ? null : 'Not your course', kindLabel(item.kind), showDate ? longDay(dayOf(item.dueMillis)) : null].filter(Boolean).join('  ·  ');
+  const subParts = [
+    course,
+    state.takes(item.courseId) ? null : 'Not your course',
+    item.kind !== 'DEADLINE' ? kindLabel(item.kind) : null,
+  ].filter(Boolean);
   const openOnlyFile = () => navigate(`/class/${state.classId}/schedule-file/${item.id}/${files[0].key}`);
+
   return (
-    <div className={'list-row sched-list-row' + (onClick ? ' clickable' : '')} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onClick()) : undefined}>
-      <span className="grow ellipsis-box">
-        <span className={'title' + (cancelled ? ' struck' : '') + (cancelled || done ? ' muted' : '')}>
-          {item.title}
-        </span>
-        <span className="sub ellipsis">
-          <CourseDot color={courseColorOf(courseDoc)} />
-          {subtitle}
-        </span>
+    <div
+      className={'home-work-row sched-work-row' + (done || cancelled ? ' is-done' : '')}
+      style={courseDoc ? ({ '--row-course': courseColorOf(courseDoc) } as CSSProperties) : undefined}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
+      {onToggleDone && !cancelled ? (
+        <button
+          type="button"
+          className={'done-check home-work-check' + (done ? ' on' : '')}
+          aria-pressed={done}
+          aria-label={done ? `Mark "${item.title}" as not done` : `Mark "${item.title}" as done`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleDone(item, !done);
+          }}
+        >
+          {done && '✓'}
+        </button>
+      ) : (
+        <span className="home-work-check-spacer" aria-hidden />
+      )}
+
+      <div className="home-work-main">
+        <div className="home-work-title-line">
+          <span className={'home-work-title' + (cancelled || done ? ' struck muted' : '')}>
+            {item.title}
+          </span>
+        </div>
+        {subParts.length > 0 && (
+          <div className="home-work-sub">
+            {courseDoc && (
+              <span className="home-course-sq" style={{ background: courseColorOf(courseDoc) }} aria-hidden />
+            )}
+            <span>{subParts.join(' · ')}</span>
+          </div>
+        )}
         {files.length > 0 && (
           <span className="sched-attach-row">
             {files.length === 1 ? (
@@ -155,20 +178,49 @@ export function ScheduleRow({
                   openOnlyFile();
                 }}
               >
-                <DesignIcon name="paperclip" size={13} />
+                <DesignIcon name="paperclip" size={12} />
                 <span className="sched-attach-name">{files[0].name}</span>
               </button>
             ) : (
               <span className="sched-attach-pill">
-                <DesignIcon name="paperclip" size={13} />
+                <DesignIcon name="paperclip" size={12} />
                 <span className="sched-attach-name">{`${files.length} files · ${files[0].name}`}</span>
               </span>
             )}
           </span>
         )}
-      </span>
-      <Tag text={ScheduleView.dueLabel(item, now, done)} color={statusColor(item, done, now)} />
-      {onToggleDone && !cancelled && <DoneCheck done={done} title={item.title} onToggle={() => onToggleDone(item, !done)} />}
+      </div>
+
+      <div className="home-work-due">
+        {cancelled ? (
+          <span className="home-due-pill neutral">Cancelled</span>
+        ) : done ? (
+          <>
+            <span className="home-due-pill done">Done</span>
+            <span className="home-due-sub">{monthDay(dueDay)}</span>
+          </>
+        ) : overdue ? (
+          <>
+            <span className="home-due-pill overdue">Overdue</span>
+            <span className="home-due-sub">{monthDay(dueDay)}</span>
+          </>
+        ) : label === 'Today' ? (
+          <>
+            <span className="home-due-today">Today</span>
+            <span className="home-due-sub">{monthDay(dueDay)}</span>
+          </>
+        ) : label === 'Tomorrow' ? (
+          <>
+            <span className="home-due-normal">Tomorrow</span>
+            <span className="home-due-sub">{monthDay(dueDay)}</span>
+          </>
+        ) : (
+          <>
+            <span className="home-due-normal">{label}</span>
+            <span className="home-due-sub">{longDay(dueDay)}</span>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -190,6 +242,7 @@ function DayDots({ colors }: { colors: string[] }) {
 export function ScheduleTab({
   state,
   selectedDay,
+  initialFilter,
   onSelectDay,
   onAdd,
   onEdit,
@@ -198,6 +251,7 @@ export function ScheduleTab({
 }: {
   state: ClassState;
   selectedDay: DayKey | null;
+  initialFilter?: ScheduleFilter;
   onSelectDay: (day: DayKey | null) => void;
   onAdd?: () => void;
   onEdit: (itemId: string) => void;
@@ -207,7 +261,10 @@ export function ScheduleTab({
   const now = Date.now();
   const todayKey = today();
   const [anchor, setAnchor] = useState<DayKey>(selectedDay ?? todayKey);
-  const [filter, setFilter] = useState<ScheduleFilter>('UPCOMING');
+  const [filter, setFilter] = useState<ScheduleFilter>(() => initialFilter ?? 'UPCOMING');
+  useEffect(() => {
+    if (initialFilter) setFilter(initialFilter);
+  }, [initialFilter]);
   const [courseFilter, setCourseFilter] = useState('*');
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [showMonth, setShowMonth] = useState(false);
@@ -269,10 +326,10 @@ export function ScheduleTab({
   const selectedNoClassReason = selectedDay ? noClassDays.get(selectedDay) ?? null : null;
   const dotsByDay = useMemo(() => courseDotsByDay(byCourse, state.myDone, state.courses), [byCourse, state.myDone, state.courses]);
   const shown = selectedDay ? ScheduleView.onDay(byCourse, selectedDay) : ScheduleView.filter(byCourse, filter, now, state.myDone);
-  const overdueCount = ScheduleView.filter(byCourse, 'OVERDUE', now, state.myDone).length;
+  const overduePool = courseFilter === '*' ? byCourse.filter((i) => state.takes(i.courseId)) : byCourse;
+  const overdueCount = ScheduleView.filter(overduePool, 'OVERDUE', now, state.myDone).length;
   const first = parseDay(week[0]);
   const last = parseDay(week[6]);
-  let lastHeader = '';
 
   const emptyText =
     state.schedule.length === 0 && state.can('SCHEDULE_MANAGE')
@@ -289,23 +346,76 @@ export function ScheduleTab({
   const opened = openedId ? state.schedule.find((i) => i.id === openedId) : undefined;
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
-      {state.can('SCHEDULE_MANAGE') && onAdd && (
-        <div className="tab-action-bar">
-          <button type="button" className="btn solid small" onClick={onAdd}>
-            {selectedDay ? `+ Add on ${monthDay(selectedDay)}` : '+ Add'}
-          </button>
+    <div className="sched-split">
+      <div className="stack sched-main-col">
+        {selectedDay ? (
+          <div className="row">
+            <span className="sched-day-heading grow row wrap" style={{ gap: 8 }}>
+              <span>Due {longDay(selectedDay)}</span>
+              {selectedIsBreak && <span className="cal-break-chip">Break</span>}
+              {selectedNoClassReason && <span className="cal-noclass-chip">{`No classes · ${selectedNoClassReason}`}</span>}
+            </span>
+            <button type="button" className="btn text small" onClick={() => onSelectDay(null)}>
+              Show all
+            </button>
+          </div>
+        ) : (
+          <div className="chips" role="tablist" aria-label="Filter the schedule">
+            {SCHEDULE_FILTERS.map((f) => (
+              <button key={f.id} type="button" role="tab" aria-selected={f.id === filter} className={'chip' + (f.id === filter ? ' selected' : '')} onClick={() => setFilter(f.id)}>
+                {f.id === 'OVERDUE' && overdueCount > 0 ? `${f.label} (${overdueCount})` : f.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {((visibleCourses.length > 0 && state.schedule.length > 0) || (state.can('SCHEDULE_MANAGE') && onAdd)) && (
+          <div className="sched-controls-row">
+            {visibleCourses.length > 0 && state.schedule.length > 0 ? (
+              <select className="input forum-tag-select grow" aria-label="Filter by course" value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)}>
+                <option value="*">All courses</option>
+                <option value="">Whole class</option>
+                {visibleCourses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="grow" />
+            )}
+            {state.can('SCHEDULE_MANAGE') && onAdd && (
+              <button type="button" className="btn solid small sched-add-btn" onClick={onAdd}>
+                {selectedDay ? `+ Add on ${monthDay(selectedDay)}` : '+ Add'}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="card flush sched-list-card">
+          {shown.length === 0 ? (
+            <p className="empty">{emptyText}</p>
+          ) : (
+            shown.map((item) => (
+              <ScheduleRow
+                key={item.id}
+                item={item}
+                state={state}
+                now={now}
+                onClick={() => setOpenedId(item.id)}
+                onToggleDone={onToggleDone}
+              />
+            ))
+          )}
         </div>
-      )}
-      <div className="split">
-      <div className="card week-card">
+      </div>
+
+      <div className="card week-card sched-cal-col">
         {/* Wide screens have room beside the list, so they show the whole month; phones keep the week strip. */}
         <InlineMonth todayKey={todayKey} selectedDay={selectedDay} dotsByDay={dotsByDay} skippedWeeks={skippedWeeks} noClassDays={noClassDays} onSelectDay={onSelectDay} />
         <div className="row cal-narrow">
           <button type="button" className="btn text" aria-label="Previous week" onClick={() => setAnchor(plusDays(anchor, -7))}>
             ‹
           </button>
-          <button type="button" className="btn text grow semibold" onClick={() => setShowMonth(true)}>
+          <button type="button" className="btn text grow sched-cal-month" onClick={() => setShowMonth(true)}>
             {monthShort(first.month)} {first.day} – {monthShort(last.month)} {last.day}, {last.year}&nbsp;&nbsp;▾
           </button>
           <button type="button" className="btn text" aria-label="Next week" onClick={() => setAnchor(plusDays(anchor, 7))}>
@@ -331,56 +441,6 @@ export function ScheduleTab({
                 <span className="num">{parseDay(day).day}</span>
                 <DayDots colors={dotsByDay.get(day) ?? []} />
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="stack">
-        {selectedDay ? (
-          <div className="row">
-            <span className="semibold grow row wrap" style={{ gap: 8 }}>
-              <span>Due {longDay(selectedDay)}</span>
-              {selectedIsBreak && <span className="cal-break-chip">Break</span>}
-              {selectedNoClassReason && <span className="cal-noclass-chip">{`No classes · ${selectedNoClassReason}`}</span>}
-            </span>
-            <button type="button" className="btn text" onClick={() => onSelectDay(null)}>
-              Show all
-            </button>
-          </div>
-        ) : (
-          <div className="chips" role="tablist" aria-label="Filter the schedule">
-            {SCHEDULE_FILTERS.map((f) => (
-              <button key={f.id} type="button" role="tab" aria-selected={f.id === filter} className={'chip' + (f.id === filter ? ' selected' : '')} onClick={() => setFilter(f.id)}>
-                {f.id === 'OVERDUE' && overdueCount > 0 ? `${f.label} (${overdueCount})` : f.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {visibleCourses.length > 0 && state.schedule.length > 0 && (
-          <div className="forum-search">
-            <select className="input forum-tag-select" aria-label="Filter by course" value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)}>
-              <option value="*">All courses</option>
-              <option value="">Whole class</option>
-              {visibleCourses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div className="card flush">
-          {shown.length === 0 && <p className="empty">{emptyText}</p>}
-          {shown.map((item) => {
-            const header = dayHeader(dayOf(item.dueMillis), todayKey);
-            const showHeader = !selectedDay && header !== lastHeader;
-            lastHeader = header;
-            return (
-              <div key={item.id}>
-                {showHeader && <div className="section-label">{header}</div>}
-                <ScheduleRow item={item} state={state} now={now} showDate={false} onClick={() => setOpenedId(item.id)} onToggleDone={onToggleDone} />
-              </div>
             );
           })}
         </div>
@@ -412,7 +472,6 @@ export function ScheduleTab({
           onSetCancelled={(cancelled) => (setOpenedId(null), onSetCancelled(opened, cancelled))}
         />
       )}
-      </div>
     </div>
   );
 }
@@ -450,7 +509,7 @@ function InlineMonth({
         <button type="button" className="btn text" aria-label="Previous month" onClick={() => shift(-1)}>
           ‹
         </button>
-        <span className="grow center semibold">
+        <span className="grow center sched-cal-month">
           {monthLong(ym.month)} {ym.year}
         </span>
         <button type="button" className="btn text" aria-label="Next month" onClick={() => shift(1)}>

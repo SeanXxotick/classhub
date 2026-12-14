@@ -43,10 +43,12 @@ describe('themes', () => {
     expect(parseThemeMode('DARK')).toBe('DARK');
     expect(parseThemeMode('CLAUDE_CODE')).toBe('CLAUDE_CODE');
     expect(parseThemeMode('KAWAII_PINK')).toBe('KAWAII_PINK');
+    expect(parseThemeMode('CALICO_CAT')).toBe('CALICO_CAT');
 
     expect(resolveTheme('SYSTEM', false).id).toBe('LIGHT');
     expect(resolveTheme('SYSTEM', true).id).toBe('DARK');
     expect(resolveTheme('KAWAII_PINK', true).id).toBe('KAWAII_PINK');
+    expect(resolveTheme('CALICO_CAT', true).id).toBe('CALICO_CAT');
     expect(resolveTheme('CLAUDE_CODE', false).id).toBe('CLAUDE_CODE');
   });
 
@@ -85,5 +87,6 @@ describe('themes', () => {
     expect(resolveClassAccent('#585BE8', themeById('LIGHT'))).toBe('#585BE8');
     expect(resolveClassAccent('#CC4A0A', themeById('CLAUDE_CODE'))).toBe('#bf5736');
     expect(resolveClassAccent('#585BE8', themeById('KAWAII_PINK'))).toBe('#cc3774');
+    expect(resolveClassAccent('#585BE8', themeById('CALICO_CAT'))).toBe('#b84d18');
   });
 });

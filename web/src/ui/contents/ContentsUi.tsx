@@ -305,7 +305,7 @@ function ContentRow({
 const ALL = '*all*';
 const GENERAL = '';
 /** Rows a course shows before "Show all". */
-const FOLDED_ROWS = 5;
+const FOLDED_ROWS = 3;
 const NEW_KEY = '*new*';
 const WEEK_MILLIS = 7 * 24 * 3600 * 1000;
 /** "New this week" repeats links that are also in their course, so it only shows once the list is long enough to need it. */

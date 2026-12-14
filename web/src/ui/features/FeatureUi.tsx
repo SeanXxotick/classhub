@@ -102,7 +102,7 @@ import {
 } from '../../data/sharedAnnouncements';
 import { isPollOpen } from '../../domain/pollLogic';
 import { forumUnseen } from '../../domain/forumUnseen';
-import { ForumView, TagBadge, TagSelect } from './ForumUi';
+import { ForumView, SharedClassesHint, TagBadge, TagSelect } from './ForumUi';
 import { PollsView } from './PollsUi';
 import { MoreMenu } from '../MoreMenu';
 
@@ -132,7 +132,6 @@ function useRun() {
 /** "2026-11-16" -> "Mon, Nov 16". */
 const niceDate = (dateKey: string) =>
   new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-const times = (n: number) => `${n} time${n === 1 ? '' : 's'}`;
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -168,7 +167,6 @@ export function ClaimsCard({ state }: { state: ClassState }) {
           {waiting.map((c) => (
             <ListRow
               key={c.id}
-              leading={<TypeIcon icon="hourglass" tone="warning" />}
               title={c.memberName}
               subtitle={[CLAIM_METHOD_LABELS[c.method], c.reference && `Ref ${c.reference}`, shortDate(c.createdAtMillis), c.note].filter(Boolean).join(' · ')}
               trailing={<Money centavos={c.amountCentavos} sign tone="income" />}
@@ -196,7 +194,6 @@ export function ClaimsCard({ state }: { state: ClassState }) {
           {mine.map((c) => (
             <ListRow
               key={c.id}
-              leading={<TypeIcon icon={c.status === 'CONFIRMED' ? 'check' : c.status === 'REJECTED' ? 'x' : 'hourglass'} tone={c.status === 'CONFIRMED' ? 'success' : c.status === 'REJECTED' ? 'danger' : 'warning'} />}
               title={`${CLAIM_METHOD_LABELS[c.method]} · ${shortDate(c.createdAtMillis)}`}
               subtitle={c.status === 'REJECTED' ? `Reason: ${c.rejectReason}` : c.reference ? `Ref ${c.reference}` : undefined}
               trailing={
@@ -322,7 +319,7 @@ export function RemindersCard({ state }: { state: ClassState }) {
         ) : (
           <div className="ledger-remind-bar">
             <div className="stack" style={{ gap: 2 }}>
-              <span className="semibold">
+              <span className="ledger-row-title">
                 {`${owing.length} ${owing.length === 1 ? 'student owes' : 'students owe'} ${formatMoney(total)} in all`}
               </span>
               <span className="tiny muted">Send a push notification with each student's balance.</span>
@@ -490,9 +487,9 @@ export function StatementCard({ state }: { state: ClassState }) {
         <Notice tone="info">No records for you yet.</Notice>
       ) : (
         <div className="stack" style={{ gap: 12 }}>
-          <div className="att-kpi-grid">
-            <div className="card att-kpi-card">
-              <span className="tiny semibold muted">Balance now</span>
+          <div className="card att-kpi-strip">
+            <div className="att-kpi-cell">
+              <span className="tiny muted">Balance now</span>
               <span className="ch-row ch-wrap" style={{ gap: 8, alignItems: 'center' }}>
                 <span className="att-kpi-val">{formatMoney(balance < 0 ? -balance : balance)}</span>
                 <span className={'home-bal-pill ' + (balance < 0 ? 'owes' : balance > 0 ? 'credit' : 'settled')}>
@@ -501,13 +498,13 @@ export function StatementCard({ state }: { state: ClassState }) {
               </span>
               <span className="tiny muted">{`${lines.length} record${lines.length === 1 ? '' : 's'}`}</span>
             </div>
-            <div className="card att-kpi-card">
-              <span className="tiny semibold muted">Total paid in</span>
-              <span className="att-kpi-val att-rate-good">{formatMoney(totalPaid)}</span>
+            <div className="att-kpi-cell">
+              <span className="tiny muted">Total paid in</span>
+              <span className="att-kpi-val">{formatMoney(totalPaid)}</span>
               <span className="tiny muted">Confirmed payments</span>
             </div>
-            <div className="card att-kpi-card">
-              <span className="tiny semibold muted">Total charged</span>
+            <div className="att-kpi-cell">
+              <span className="tiny muted">Total charged</span>
               <span className="att-kpi-val">{formatMoney(totalCharged)}</span>
               <span className="tiny muted">Class charges</span>
             </div>
@@ -516,7 +513,6 @@ export function StatementCard({ state }: { state: ClassState }) {
             {lines.map(({ r, change, balance: rowBal }) => (
               <ListRow
                 key={r.id}
-                leading={<TypeIcon icon={STATEMENT_ICON[r.type].icon} tone={STATEMENT_ICON[r.type].tone} size={32} />}
                 title={r.note || STATEMENT_ICON[r.type].label}
                 subtitle={`${shortDate(r.dateMillis)} · Balance after: ${formatMoney(rowBal)}`}
                 trailing={<Money centavos={change} sign tone={change >= 0 ? 'income' : 'charge'} />}
@@ -834,7 +830,7 @@ export function NewsTab({ state }: { state: ClassState }) {
         const showHostTag = !!p.shared && !state.members.some((m) => m.id === p.createdByUid) && !!hostLink?.tag;
         const seenStats = seenStatsOf(p);
         return (
-          <Card key={p.id} className={'news-post-card' + (p.pinned ? ' pinned' : '')}>
+          <Card key={p.id} data-focus-id={`post:${p.id}`} className={'news-post-card' + (p.pinned ? ' pinned' : '')}>
             <div className="stack" style={{ gap: 10 }}>
               <div className="card-head">
                 <div className="stack" style={{ gap: 7, minWidth: 0, flex: 1 }}>
@@ -850,19 +846,23 @@ export function NewsTab({ state }: { state: ClassState }) {
                     classTint={showHostTag && p.hostClassId ? classTintStyle(state, p.hostClassId, hostLink?.accentColor) : undefined}
                   />
                   {(p.pinned || p.courseId || p.shared) && (
-                    <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+                    <div className="news-meta-line">
                       {p.pinned && (
-                        <Badge tone="primary" icon="pin">
-                          Pinned
-                        </Badge>
-                      )}
-                      {p.shared && <Badge tone="primary">Shared announcement</Badge>}
-                      <TagBadge state={state} courseId={p.courseId} />
-                      {p.shared && linkedList.length > 0 && linkedList.map((c) => (
-                        <span key={c.classId} className="grp-sec-tag" style={classTintStyle(state, c.classId, c.accentColor)}>
-                          {c.name}
+                        <span className="news-pin-tag">
+                          <Icon name="pin" size={12} />
+                          <span>Pinned</span>
                         </span>
-                      ))}
+                      )}
+                      {p.pinned && (p.courseId || p.shared) && <span aria-hidden>·</span>}
+                      {p.courseId && state.courses.some((c) => c.id === p.courseId) && (
+                        <>
+                          <TagBadge state={state} courseId={p.courseId} />
+                          {p.shared && <span aria-hidden>·</span>}
+                        </>
+                      )}
+                      {p.shared && (
+                        <SharedClassesHint linkedList={linkedList} currentClassId={state.classId} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -1775,26 +1775,6 @@ const fromClock = (text: string) => {
   return (h || 0) * 60 + (m || 0);
 };
 
-/** The start time as a small tile in front of a meeting row ("8:00" over "AM"), in place of a repeated icon. */
-function TimeTile({ minutes, cancelled, ended, color }: { minutes: number; cancelled?: boolean; ended?: boolean; color?: string }) {
-  const [clock, half] = clockText(minutes).split(' ');
-  // Cancelled: red and crossed out. Over for today: grey, so it stands apart from a cancelled class.
-  const toned = cancelled || ended;
-  return (
-    <span
-      aria-hidden
-      className={cancelled ? 'ch-tone-danger' : ended ? 'ch-tone-neutral' : 'ch-tone-primary'}
-      style={{
-        flex: 'none', width: 52, height: 44, borderRadius: 12, display: 'inline-flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        background: toned ? 'var(--tb)' : color || 'var(--ch-primary)', color: toned ? 'var(--tc)' : color ? '#fff' : 'var(--ch-on-primary)', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', textDecoration: cancelled ? 'line-through' : undefined,
-      }}
-    >
-      <span style={{ fontWeight: 800, fontSize: 15 }}>{clock}</span>
-      <span style={{ fontWeight: 700, fontSize: 10, letterSpacing: '0.06em' }}>{half}</span>
-    </span>
-  );
-}
-
 /** The time now, refreshed every 30 seconds, so a class turns "Now" and then "Ended" on its own. */
 function useClockTick(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -1803,17 +1783,6 @@ function useClockTick(): number {
     return () => window.clearInterval(id);
   }, []);
   return now;
-}
-
-/** How a meeting row shows where the class stands today (a cancelled one shows its "No classes" note instead). */
-function phaseLook(phase: MeetingPhase, cancelled: boolean) {
-  const ended = !cancelled && phase === 'ENDED';
-  return {
-    ended,
-    struck: cancelled || ended,
-    suffix: ended ? ' · Ended' : '',
-    trailing: !cancelled && phase === 'NOW' ? <Badge tone="success">Now</Badge> : undefined,
-  };
 }
 
 /** The timetable without the meetings of a course that has since been deleted. */
@@ -1825,11 +1794,18 @@ function useLiveMeetings(state: ClassState): Meeting[] {
   );
 }
 
-/** Today's classes and the next upcoming class day, for Home. Shows nothing when the class has no timetable. */
-export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeTimetable?: () => void }) {
+/** Today's next class (or the next upcoming class day), for Home. Shows nothing when the class has no timetable. */
+export function TodayCard({
+  state,
+  onSeeTimetable,
+}: {
+  state: ClassState;
+  onSeeTimetable?: (meetingId?: string, dateKey?: string) => void;
+}) {
   const meetings = useLiveMeetings(state);
   const marks = useNoClass(db, state.classId, true).data ?? [];
   const now = useClockTick();
+  const [expanded, setExpanded] = useState(false);
   if (meetings.length === 0) return null;
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const meetingTitle = (m: Meeting) =>
@@ -1839,7 +1815,26 @@ export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeT
   const skipped = state.room?.skippedWeeks;
   const todayKey = manilaDay(now).dateKey;
   const todayOnBreak = isSkippedWeekDate(todayKey, skipped);
-  const todayList = meetingsOn(meetings, marks, now, skipped).filter((x) => mine(x.meeting));
+  const todayAll = meetingsOn(meetings, marks, now, skipped).filter((x) => mine(x.meeting));
+  const todayList = todayAll.filter(({ meeting: m }) => meetingPhase(m.startMinutes, m.endMinutes, now, now) !== 'ENDED');
+  const todayAllDone = todayAll.length > 0 && todayList.length === 0;
+
+  // Pick one spotlight class for today: ongoing (non-cancelled first), else earliest upcoming (non-cancelled first).
+  const todaySpotlight = (() => {
+    if (todayList.length === 0) return null;
+    const isNow = (x: (typeof todayList)[number]) => meetingPhase(x.meeting.startMinutes, x.meeting.endMinutes, now, now) === 'NOW';
+    return (
+      todayList.find((x) => isNow(x) && !x.cancelled) ??
+      todayList.find((x) => isNow(x)) ??
+      todayList.find((x) => !x.cancelled) ??
+      todayList[0]
+    );
+  })();
+  const spotlightLive =
+    !!todaySpotlight &&
+    !todaySpotlight.cancelled &&
+    meetingPhase(todaySpotlight.meeting.startMinutes, todaySpotlight.meeting.endMinutes, now, now) === 'NOW';
+  const restToday = todaySpotlight ? todayList.filter((x) => x.meeting.id !== todaySpotlight.meeting.id) : [];
 
   // Find the next day with at least one scheduled class for this student (scanning up to 14 days ahead).
   let nextDay: { offset: number; at: number; dateKey: string; list: typeof todayList } | null = null;
@@ -1852,118 +1847,178 @@ export function TodayCard({ state, onSeeTimetable }: { state: ClassState; onSeeT
     }
   }
 
-  const nextMonth = nextDay
-    ? new Date(`${nextDay.dateKey}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
-    : '';
-  const nextNum = nextDay ? Number(nextDay.dateKey.slice(8, 10)) : 0;
   const nextDayLabel = nextDay
     ? nextDay.offset === 1
       ? 'Tomorrow'
-      : DAYS[manilaDay(nextDay.at).dayOfWeek].slice(0, 3)
+      : `${DAYS[manilaDay(nextDay.at).dayOfWeek].slice(0, 3)}, ${niceDate(nextDay.dateKey)}`
     : '';
 
   return (
     <Section
-      title={todayList.length > 0 ? 'Classes' : 'Next class'}
+      title={spotlightLive ? 'In class now' : 'Next class'}
       action={
         onSeeTimetable ? (
-          <Button size="small" variant="text" onClick={onSeeTimetable}>
+          <Button size="small" variant="text" onClick={() => onSeeTimetable()}>
             Full week ›
           </Button>
         ) : undefined
       }
     >
       <Card flush className="home-classes-card">
-        {todayList.length === 0 ? (
-          <div className="home-today-empty">
-            <span className="home-today-icon" aria-hidden>
-              <Icon name={todayOnBreak ? 'schedule' : 'moon'} size={16} />
-            </span>
-            <span>{todayOnBreak ? 'Break week · No classes today' : 'No classes today'}</span>
-          </div>
-        ) : (
-          <div className="home-today-list">
-            <DayHeader>Today</DayHeader>
-            {todayList.map(({ meeting: m, cancelled }) => {
-              const look = phaseLook(meetingPhase(m.startMinutes, m.endMinutes, now, now), !!cancelled);
+        {todaySpotlight ? (
+          <>
+            {(() => {
+              const { meeting: m, cancelled } = todaySpotlight;
+              const color = courseColor(m.courseId);
+              const oneTime = isOneTimeMeeting(m);
+              const timeLine = spotlightLive
+                ? `Until ${clockText(m.endMinutes)}`
+                : `Today · ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`;
               return (
-                <ListRow
-                  key={m.id}
-                  voided={look.struck}
-                  leading={<TimeTile minutes={m.startMinutes} cancelled={!!cancelled} ended={look.ended} color={courseColor(m.courseId)} />}
-                  title={meetingTitle(m)}
-                  subtitle={`${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}${m.room ? ` · ${m.room}` : ''}${m.instructor ? ` · ${m.instructor}` : ''}${isOneTimeMeeting(m) ? ' · One-time' : ''}${look.suffix}`}
-                  trailing={look.trailing}
-                  children={cancelled ? <CancelledNote reason={cancelled.reason} /> : undefined}
-                />
-              );
-            })}
-          </div>
-        )}
-
-        {nextDay ? (
-          todayList.length === 0 ? (
-            <div className="home-next-zone">
-              {(() => {
-                const { meeting: m, cancelled } = nextDay.list[0];
-                const color = courseColor(m.courseId);
-                const oneTime = isOneTimeMeeting(m);
-                const extra = nextDay.list.length - 1;
-                return (
-                  <>
-                    <button
-                      type="button"
-                      className={'home-next-row' + (cancelled ? ' cancelled' : '')}
-                      onClick={onSeeTimetable}
-                    >
-                      <span className="home-date-tile" aria-hidden>
-                        <span className="home-date-mon">{nextMonth}</span>
-                        <span className="home-date-day">{nextNum}</span>
+                <button
+                  type="button"
+                  className={'home-next-row' + (cancelled ? ' cancelled' : '')}
+                  onClick={() => onSeeTimetable?.(m.id, todayKey)}
+                >
+                  <span className="home-next-body">
+                    <span className="home-next-title-row">
+                      {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                      <span className={'home-next-title' + (cancelled ? ' struck muted' : '')}>{meetingTitle(m)}</span>
+                    </span>
+                    <span className="home-next-meta">
+                      {[timeLine, m.room].filter(Boolean).join(' · ')}
+                    </span>
+                    {(oneTime || cancelled) && (
+                      <span className="home-next-badges">
+                        {oneTime && <Badge tone="neutral">One-time</Badge>}
+                        {cancelled && <CancelledNote reason={cancelled.reason} />}
                       </span>
-                      <span className="home-next-body">
-                        <span className="home-next-title-row">
-                          {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
-                          <span className={'home-next-title' + (cancelled ? ' struck muted' : '')}>{meetingTitle(m)}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })()}
+
+            {restToday.length > 0 && expanded && (
+              <div className="home-more-list">
+                {restToday.map(({ meeting: m, cancelled }) => {
+                  const color = courseColor(m.courseId);
+                  const live = !cancelled && meetingPhase(m.startMinutes, m.endMinutes, now, now) === 'NOW';
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className="home-more-item"
+                      onClick={() => onSeeTimetable?.(m.id, todayKey)}
+                    >
+                      {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                      <span className="home-more-item-body">
+                        <span className={'home-more-item-title' + (cancelled ? ' struck muted' : '')}>
+                          {meetingTitle(m)}
                         </span>
                         <span className="home-next-meta">
-                          {nextDayLabel} · {clockText(m.startMinutes)} to {clockText(m.endMinutes)}
+                          {[
+                            `${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                            m.room,
+                            live ? 'Now' : cancelled ? 'Cancelled' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
-                        {(m.room || m.instructor) && (
-                          <span className="home-next-meta">
-                            {[m.room, m.instructor].filter(Boolean).join(' · ')}
-                          </span>
-                        )}
-                        {(oneTime || cancelled) && (
-                          <span className="home-next-badges">
-                            {oneTime && <Badge tone="primary">One-time</Badge>}
-                            {cancelled && <CancelledNote reason={cancelled.reason} />}
-                          </span>
-                        )}
                       </span>
                     </button>
-                    {extra > 0 && onSeeTimetable && (
-                      <button type="button" className="home-more-link" onClick={onSeeTimetable}>
-                        +{extra} more class{extra === 1 ? '' : 'es'} {nextDay.offset === 1 ? 'tomorrow' : `on ${niceDate(nextDay.dateKey)}`} ›
-                      </button>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-          ) : (
-            onSeeTimetable && (
-              <button type="button" className="home-more-link" onClick={onSeeTimetable}>
-                Next: {nextDay.offset === 1 ? 'Tomorrow' : niceDate(nextDay.dateKey)} ·{' '}
-                {nextDay.list.length === 1
-                  ? meetingTitle(nextDay.list[0].meeting)
-                  : `${nextDay.list.length} classes`} ›
+                  );
+                })}
+              </div>
+            )}
+
+            {restToday.length > 0 ? (
+              <button
+                type="button"
+                className="home-more-link home-more-toggle"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((v) => !v)}
+              >
+                <span>
+                  {expanded
+                    ? 'Hide remaining today'
+                    : `+${restToday.length} more class${restToday.length === 1 ? '' : 'es'} today`}
+                </span>
+                <Icon name="chevDown" size={14} className={'home-details-chev' + (expanded ? ' open' : '')} />
               </button>
-            )
-          )
+            ) : (
+              nextDay &&
+              onSeeTimetable && (
+                <button type="button" className="home-more-link" onClick={() => onSeeTimetable(undefined, nextDay.dateKey)}>
+                  Next: {nextDay.offset === 1 ? 'Tomorrow' : niceDate(nextDay.dateKey)} ·{' '}
+                  {nextDay.list.length === 1
+                    ? meetingTitle(nextDay.list[0].meeting)
+                    : `${nextDay.list.length} classes`} ›
+                </button>
+              )
+            )}
+          </>
         ) : (
-          todayList.length === 0 && (
-            <div className="home-next-empty">No upcoming classes in the next two weeks.</div>
-          )
+          <>
+            <div className="home-today-empty">
+              <span>
+                {todayAllDone
+                  ? 'All classes done for today'
+                  : todayOnBreak
+                    ? 'Break week · No classes today'
+                    : 'No classes today'}
+              </span>
+            </div>
+
+            {nextDay ? (
+              <div className="home-next-zone">
+                {(() => {
+                  const first = nextDay.list.find((x) => !x.cancelled) ?? nextDay.list[0];
+                  const { meeting: m, cancelled } = first;
+                  const color = courseColor(m.courseId);
+                  const oneTime = isOneTimeMeeting(m);
+                  const extra = nextDay.list.length - 1;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className={'home-next-row' + (cancelled ? ' cancelled' : '')}
+                        onClick={() => onSeeTimetable?.(m.id, nextDay.dateKey)}
+                      >
+                        <span className="home-next-body">
+                          <span className="home-next-title-row">
+                            {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                            <span className={'home-next-title' + (cancelled ? ' struck muted' : '')}>{meetingTitle(m)}</span>
+                          </span>
+                          <span className="home-next-meta">
+                            {[
+                              `${nextDayLabel} · ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                              m.room,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                          {(oneTime || cancelled) && (
+                            <span className="home-next-badges">
+                              {oneTime && <Badge tone="neutral">One-time</Badge>}
+                              {cancelled && <CancelledNote reason={cancelled.reason} />}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      {extra > 0 && onSeeTimetable && (
+                        <button type="button" className="home-more-link" onClick={() => onSeeTimetable(undefined, nextDay.dateKey)}>
+                          +{extra} more class{extra === 1 ? '' : 'es'} {nextDay.offset === 1 ? 'tomorrow' : `on ${niceDate(nextDay.dateKey)}`} ›
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            ) : (
+              <div className="home-next-empty">No upcoming classes in the next two weeks.</div>
+            )}
+          </>
         )}
       </Card>
     </Section>
@@ -2083,6 +2138,7 @@ function WeekGrid({
                 <button
                   key={m.id}
                   type="button"
+                  data-focus-id={`meeting:${m.id}`}
                   className={'ch-week-block' + (oneTime ? ' onetime' : '') + (cancelled ? ' cancelled' : '') + (other ? ' other' : '')}
                   title={label}
                   aria-label={label}
@@ -2378,23 +2434,6 @@ export function ClassWeekBadge({ state }: { state: ClassState }) {
   );
 }
 
-/** Compact red-tinted calendar date tile for a No classes block (e.g. NOV / 30 or DEC / 7–8). */
-function NoClassDateTile({ firstKey, lastKey }: { firstKey: string; lastKey: string }) {
-  const monthOf = (k: string) =>
-    new Date(`${k}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase();
-  const dayNum = (k: string) => Number(k.slice(8, 10));
-  const same = firstKey === lastKey;
-  const sameMonth = firstKey.slice(0, 7) === lastKey.slice(0, 7);
-  const top = same || sameMonth ? monthOf(firstKey) : `${monthOf(firstKey)}–${monthOf(lastKey)}`;
-  const bottom = same ? String(dayNum(firstKey)) : `${dayNum(firstKey)}–${dayNum(lastKey)}`;
-  return (
-    <span aria-hidden className="nc-date-tile">
-      <span className="nc-date-mon">{top}</span>
-      <span className="nc-date-num">{bottom}</span>
-    </span>
-  );
-}
-
 /** The weekly timetable, in the Schedule tab. Officers with the schedule permission edit it and mark "no classes". */
 export function TimetableCard({ state }: { state: ClassState }) {
   const manage = state.can('SCHEDULE_MANAGE');
@@ -2402,7 +2441,6 @@ export function TimetableCard({ state }: { state: ClassState }) {
   // Students see only the meetings of courses they take. Officers who run the timetable or attendance see all.
   const seesAll = manage || state.can('ATTENDANCE_MANAGE');
   const meetings = seesAll ? everyMeeting : everyMeeting.filter((m) => state.takes(m.courseId));
-  const notMine = (m: Meeting) => (state.takes(m.courseId) ? '' : ' · Not your course');
   const marks = useNoClass(db, state.classId, true).data ?? [];
   const run = useRun();
   const [editing, setEditing] = useState<Meeting | null>(null);
@@ -2453,8 +2491,18 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const { actions } = useClass();
   const [saving, setSaving] = useState(false);
   const [choosingPng, setChoosingPng] = useState(false);
+  const [ttParams] = useSearchParams();
+  const focusDayParam = ttParams.get('day') ?? '';
   const currentMonday = mondayKey(todayKey) ?? todayKey;
-  const [gridWeekMonday, setGridWeekMonday] = useState<string>(() => mondayKey(todayKey) ?? todayKey);
+  const [gridWeekMonday, setGridWeekMonday] = useState<string>(() =>
+    /^\d{4}-\d{2}-\d{2}$/.test(focusDayParam) ? mondayKey(focusDayParam) ?? currentMonday : currentMonday,
+  );
+  useEffect(() => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(focusDayParam)) {
+      const targetMon = mondayKey(focusDayParam);
+      if (targetMon) setGridWeekMonday(targetMon);
+    }
+  }, [focusDayParam]);
   const [pngWeekMonday, setPngWeekMonday] = useState<string>(() => defaultPngWeekMonday(todayKey));
   const classWeek = useClassWeek(state);
   const gridWeek = useMemo(
@@ -2550,32 +2598,35 @@ export function TimetableCard({ state }: { state: ClassState }) {
   };
 
   return (
-    <Section title="Timetable" action={<ClassWeekBadge state={state} />}>
+    <div className="stack tt-section" style={{ gap: 14 }}>
       {(manage || state.can('ATTENDANCE_MANAGE') || meetings.length > 0) && (
         <div className="tt-toolbar">
-          {meetings.length > 0 && (
-            <div className="ch-segmented tt-view-toggle" role="tablist" aria-label="Timetable view">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={fullWeek}
-                className={fullWeek ? 'ch-selected' : ''}
-                onClick={() => (setFullWeek(true), setMoreDays(false))}
-              >
-                Week grid
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={!fullWeek}
-                className={!fullWeek ? 'ch-selected' : ''}
-                onClick={() => setFullWeek(false)}
-              >
-                List
-              </button>
-            </div>
-          )}
-          <div className="ch-row ch-wrap ch-gap-2">
+          <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
+            {meetings.length > 0 && (
+              <div className="ch-segmented tt-view-toggle" role="tablist" aria-label="Timetable view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={fullWeek}
+                  className={fullWeek ? 'ch-selected' : ''}
+                  onClick={() => (setFullWeek(true), setMoreDays(false))}
+                >
+                  Week grid
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!fullWeek}
+                  className={!fullWeek ? 'ch-selected' : ''}
+                  onClick={() => setFullWeek(false)}
+                >
+                  List
+                </button>
+              </div>
+            )}
+            {!fullWeek && <ClassWeekBadge state={state} />}
+          </div>
+          <div className="ch-row ch-wrap ch-gap-2 tt-toolbar-actions">
             {state.can('ATTENDANCE_MANAGE') && meetings.some(meetingTracksAttendance) && (
               <Button size="small" icon="check" onClick={() => setTaking(true)}>
                 Take attendance
@@ -2630,50 +2681,158 @@ export function TimetableCard({ state }: { state: ClassState }) {
       ) : (
         <Card flush>
           {!fullWeek &&
-            soon.map(([label, millis]) => {
-              const list = meetingsOn(meetings, marks, millis, state.room?.skippedWeeks);
-              return (
-                <div key={label}>
-                  <DayHeader>{label}</DayHeader>
-                  {list.length === 0 && <ListRow leading={<TypeIcon icon="moon" tone="neutral" />} title="No classes" />}
+            (() => {
+              // Find the single spotlight class across the visible days: ongoing ("Now") first, else first upcoming ("Next").
+              const soonDays = soon.map(([label, millis]) => ({
+                label,
+                millis,
+                dateKey: manilaDay(millis).dateKey,
+                list: meetingsOn(meetings, marks, millis, state.room?.skippedWeeks),
+              }));
+              let spotlightKey: string | null = null;
+              let spotlightKind: 'now' | 'next' | null = null;
+              const findSpotlight = (onlyMine: boolean) => {
+                for (const d of soonDays) {
+                  for (const { meeting: m, cancelled } of d.list) {
+                    if (cancelled) continue;
+                    if (onlyMine && !state.takes(m.courseId)) continue;
+                    const ph = meetingPhase(m.startMinutes, m.endMinutes, d.millis, now);
+                    if (ph === 'NOW') {
+                      spotlightKey = `${d.dateKey}:${m.id}`;
+                      spotlightKind = 'now';
+                      return true;
+                    }
+                  }
+                }
+                for (const d of soonDays) {
+                  for (const { meeting: m, cancelled } of d.list) {
+                    if (cancelled) continue;
+                    if (onlyMine && !state.takes(m.courseId)) continue;
+                    const ph = meetingPhase(m.startMinutes, m.endMinutes, d.millis, now);
+                    if (ph === 'LATER') {
+                      spotlightKey = `${d.dateKey}:${m.id}`;
+                      spotlightKind = 'next';
+                      return true;
+                    }
+                  }
+                }
+                return false;
+              };
+              if (!findSpotlight(true)) findSpotlight(false);
+
+              return soonDays.map(({ label, millis, dateKey, list }) => (
+                <div key={label} className="tt-day-group">
+                  <div className="tt-day-head">{label}</div>
+                  {list.length === 0 && <div className="tt-list-empty">No classes</div>}
                   {list.map(({ meeting: m, cancelled }) => {
                     const phase = meetingPhase(m.startMinutes, m.endMinutes, millis, now);
-                    const look = phaseLook(phase, !!cancelled);
-                    const taken = attendanceBadge(m, phase, manilaDay(millis).dateKey === todayKey, !!cancelled);
+                    const ended = !cancelled && phase === 'ENDED';
+                    const live = !cancelled && phase === 'NOW';
+                    const isSpotlight = spotlightKey === `${dateKey}:${m.id}`;
+                    const isNext = isSpotlight && spotlightKind === 'next';
+                    const color = courseColor(m.courseId);
+                    const taken = attendanceBadge(m, phase, dateKey === todayKey, !!cancelled);
+                    const meta = [
+                      `${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                      m.room,
+                      m.instructor,
+                      isOneTimeMeeting(m) ? 'One-time' : '',
+                      !state.takes(m.courseId) ? 'Not your course' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    const rowCls = 'tt-list-row' + (manage ? ' clickable' : '') + (isSpotlight ? ' is-spotlight' : '');
+                    const rowBody = (
+                      <>
+                        <span className="tt-list-main">
+                          <span className="tt-list-title-row">
+                            {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                            <span className={'tt-list-title' + (cancelled ? ' struck muted' : ended ? ' muted' : '')}>
+                              {meetingTitle(m)}
+                            </span>
+                          </span>
+                          <span className="tt-list-meta">{meta}</span>
+                          {cancelled && cancelled.reason.trim() && (
+                            <span className="tt-list-cancel-note">{cancelled.reason.trim()}</span>
+                          )}
+                        </span>
+                        <span className="tt-list-status">
+                          {cancelled ? (
+                            <span className="tt-status-danger">No classes</span>
+                          ) : live ? (
+                            <span className="tt-status-pill">Now</span>
+                          ) : isNext ? (
+                            <span className="tt-status-pill">Next</span>
+                          ) : ended ? (
+                            <span className="tt-status-muted">Ended</span>
+                          ) : null}
+                          {taken && <span className="tt-status-att">✓ Attendance</span>}
+                        </span>
+                        {manage && <span className="home-news-chev" aria-hidden>›</span>}
+                      </>
+                    );
                     return (
-                      <ListRow
-                        key={m.id}
-                        voided={look.struck}
-                        leading={<TimeTile minutes={m.startMinutes} cancelled={!!cancelled} ended={look.ended} color={courseColor(m.courseId)} />}
-                        title={meetingTitle(m)}
-                        subtitle={`${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}${m.room ? ` · ${m.room}` : ''}${m.instructor ? ` · ${m.instructor}` : ''}${isOneTimeMeeting(m) ? ' · One-time' : ''}${notMine(m)}${look.suffix}`}
-                        trailing={look.trailing}
-                        // Under the time and room, not beside them, so a long course name keeps its width on a phone.
-                        children={cancelled ? <CancelledNote reason={cancelled.reason} /> : taken ? <span className="att-row-badge">{taken}</span> : undefined}
-                        chevron={manage}
-                        onClick={manage ? () => setEditing(m) : undefined}
-                      />
+                      <div key={m.id} data-focus-id={`meeting:${m.id}`}>
+                        {manage ? (
+                          <button type="button" className={rowCls} onClick={() => setEditing(m)}>
+                            {rowBody}
+                          </button>
+                        ) : (
+                          <div className={rowCls}>{rowBody}</div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
-              );
-            })}
+              ));
+            })()}
           {!fullWeek && laterOneTime.length > 0 && (
-            <div>
-              <DayHeader>Upcoming one-time meetings</DayHeader>
+            <div className="tt-day-group">
+              <div className="tt-day-head">Upcoming one-time meetings</div>
               {laterOneTime.map((m) => {
                 const cancelled = marks.find((k) => k.dateKey === m.dateKey && (!k.courseId || (!!m.courseId && k.courseId === m.courseId))) ?? null;
+                const color = courseColor(m.courseId);
+                const meta = [
+                  niceDate(m.dateKey!),
+                  `${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                  m.room,
+                  m.instructor,
+                  !state.takes(m.courseId) ? 'Not your course' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                const rowBody = (
+                  <>
+                    <span className="tt-list-main">
+                      <span className="tt-list-title-row">
+                        {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                        <span className={'tt-list-title' + (cancelled ? ' struck muted' : '')}>
+                          {meetingTitle(m)}
+                        </span>
+                      </span>
+                      <span className="tt-list-meta">{meta}</span>
+                      {cancelled && cancelled.reason.trim() && (
+                        <span className="tt-list-cancel-note">{cancelled.reason.trim()}</span>
+                      )}
+                    </span>
+                    {cancelled && (
+                      <span className="tt-list-status">
+                        <span className="tt-status-danger">No classes</span>
+                      </span>
+                    )}
+                    {manage && <span className="home-news-chev" aria-hidden>›</span>}
+                  </>
+                );
                 return (
-                  <ListRow
-                    key={m.id}
-                    voided={!!cancelled}
-                    leading={<TimeTile minutes={m.startMinutes} cancelled={!!cancelled} color={courseColor(m.courseId)} />}
-                    title={meetingTitle(m)}
-                    subtitle={`${niceDate(m.dateKey!)} · ${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}${m.room ? ` · ${m.room}` : ''}${m.instructor ? ` · ${m.instructor}` : ''}${notMine(m)}`}
-                    children={cancelled ? <CancelledNote reason={cancelled.reason} /> : undefined}
-                    chevron={manage}
-                    onClick={manage ? () => setEditing(m) : undefined}
-                  />
+                  <div key={m.id} data-focus-id={`meeting:${m.id}`}>
+                    {manage ? (
+                      <button type="button" className="tt-list-row clickable" onClick={() => setEditing(m)}>
+                        {rowBody}
+                      </button>
+                    ) : (
+                      <div className="tt-list-row">{rowBody}</div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -2783,51 +2942,52 @@ export function TimetableCard({ state }: { state: ClassState }) {
           else blocks.push({ key, firstDate, lastDate, entries: [entry] });
         }
         return (
-          <Card flush>
-            <DayHeader>No classes</DayHeader>
-            {blocks.map((block) => (
-              <div key={block.key} className="nc-block">
-                <NoClassDateTile firstKey={block.firstDate} lastKey={block.lastDate} />
-                <div className="nc-block-body">
-                  <div className="nc-block-date">
-                    {block.firstDate === block.lastDate
-                      ? niceDate(block.firstDate)
-                      : `${niceDate(block.firstDate)} to ${niceDate(block.lastDate)}`}
-                  </div>
-                  <div className="nc-entries">
-                    {block.entries.map((entry) => (
-                      <div key={entry.group[0].id} className="nc-entry">
-                        <div className="nc-entry-head">
-                          <div className="nc-entry-meta">
-                            {entry.wholeDay && <Badge tone="danger">Whole day</Badge>}
-                            {entry.reason && <span className="nc-entry-reason">{entry.reason}</span>}
-                            {!entry.wholeDay && !entry.reason && <span className="nc-entry-reason">Cancelled</span>}
-                            <span className="ch-small ch-muted">
-                              {`${entry.affectedCount} class${entry.affectedCount === 1 ? '' : 'es'}`}
-                            </span>
-                          </div>
-                          {manage && (
-                            <Button size="small" variant="text" danger onClick={() => setRemoving(entry.group)}>
-                              Remove
-                            </Button>
-                          )}
+          <Card flush className="tt-nc-card">
+            <div className="tt-day-head">No classes</div>
+            {blocks.flatMap((block) => {
+              const dateText =
+                block.firstDate === block.lastDate
+                  ? niceDate(block.firstDate)
+                  : `${niceDate(block.firstDate)} to ${niceDate(block.lastDate)}`;
+              return block.entries.map((entry) => {
+                const reasonText = entry.reason || 'Cancelled';
+                return (
+                  <div key={entry.group[0].id} className="tt-nc-row">
+                    <div className="tt-nc-main">
+                      {entry.wholeDay ? (
+                        <div className="tt-nc-title tt-status-danger">
+                          Whole day{entry.affectedCount > 0 ? ` (${entry.affectedCount} class${entry.affectedCount === 1 ? '' : 'es'})` : ''}
                         </div>
-                        {!entry.wholeDay && entry.courses.length > 0 && (
-                          <ul className="nc-course-list">
-                            {entry.courses.map((c) => (
-                              <li key={c.id} className="nc-course-item">
-                                <CourseDot color={c.color} />
-                                <span>{c.title}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                      ) : entry.courses.length === 1 ? (
+                        <div className="tt-nc-title-row">
+                          <span className="home-course-sq" style={{ background: entry.courses[0].color }} aria-hidden />
+                          <span className="tt-nc-title">{entry.courses[0].title}</span>
+                        </div>
+                      ) : entry.courses.length > 1 ? (
+                        <div className="tt-nc-multi">
+                          {entry.courses.map((c) => (
+                            <span key={c.id} className="tt-nc-title-row">
+                              <span className="home-course-sq" style={{ background: c.color }} aria-hidden />
+                              <span className="tt-nc-title">{c.title}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="tt-nc-title">{reasonText}</div>
+                      )}
+                      <div className="tt-list-meta">
+                        {[dateText, entry.courses.length > 0 || entry.wholeDay ? reasonText : ''].filter(Boolean).join(' · ')}
                       </div>
-                    ))}
+                    </div>
+                    {manage && (
+                      <button type="button" className="tt-nc-remove" onClick={() => setRemoving(entry.group)}>
+                        Remove
+                      </button>
+                    )}
                   </div>
-                </div>
-              </div>
-            ))}
+                );
+              });
+            })}
           </Card>
         );
       })()}
@@ -2943,7 +3103,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
           </div>
         </Dialog>
       )}
-    </Section>
+    </div>
   );
 }
 
@@ -4305,9 +4465,9 @@ export function AttendanceCard({ state }: { state: ClassState }) {
   const openedMineRow = openMine ? myCourseRows.find((r) => r.id === openMine) ?? null : null;
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
+    <div className="stack att-section" style={{ gap: 20 }}>
       {showToolbar && (
-        <div className="ch-row ch-wrap ch-gap-2" style={{ justifyContent: 'space-between' }}>
+        <div className="ch-row ch-wrap ch-gap-2 tt-toolbar-actions" style={{ justifyContent: 'space-between' }}>
           <div className="ch-row ch-wrap ch-gap-2">
             {canTake && (
               <Button size="small" icon="check" onClick={() => setTakingTarget({})}>
@@ -4334,22 +4494,22 @@ export function AttendanceCard({ state }: { state: ClassState }) {
               <Notice tone="success">No absences, lates or excused days recorded for you.</Notice>
             ) : (
               <div className="stack" style={{ gap: 12 }}>
-                <div className="att-kpi-grid">
-                  <div className="card att-kpi-card">
-                    <span className="tiny semibold muted">Attendance rate</span>
+                <div className="card att-kpi-strip">
+                  <div className="att-kpi-cell">
+                    <span className="tiny muted">Attendance rate</span>
                     <span className={'att-kpi-val att-rate-' + rateTone(mySummary.rate)}>{`${mySummary.rate}%`}</span>
                     <span className="tiny muted">{`${mySummary.attended} of ${mySummary.totalTaken} attended`}</span>
                   </div>
-                  <div className="card att-kpi-card">
-                    <span className="tiny semibold muted">Sessions recorded</span>
+                  <div className="att-kpi-cell">
+                    <span className="tiny muted">Sessions recorded</span>
                     <span className="att-kpi-val">{mySummary.totalTaken}</span>
                     <span className="tiny muted">{`Across ${myCourseRows.length} course${myCourseRows.length === 1 ? '' : 's'}`}</span>
                   </div>
-                  <div className="card att-kpi-card">
-                    <span className="tiny semibold muted">Standing</span>
+                  <div className="att-kpi-cell">
+                    <span className="tiny muted">Standing</span>
                     {mySummary.totalAbsent + mySummary.totalLate + mySummary.totalExcused === 0 ? (
                       <>
-                        <span className="att-kpi-val att-rate-good" style={{ fontSize: 18 }}>Perfect</span>
+                        <span className="att-kpi-val att-kpi-status">Perfect</span>
                         <span className="tiny muted">No misses recorded</span>
                       </>
                     ) : (
@@ -4363,30 +4523,18 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                 <Card flush>
                   <div className="att-course-grid">
                     {myCourseRows.map((row) => (
-                      <button key={row.id} type="button" className="list-row clickable att-course-row" onClick={() => setOpenMine(row.id)}>
+                      <button key={row.id} type="button" className="att-course-row" onClick={() => setOpenMine(row.id)}>
                         <span className="att-course-main">
-                          <span className="att-course-top">
-                            <span className="att-course-name">
-                              <span className="home-course-sq" style={{ background: courseColor(row.id), marginTop: 4 }} aria-hidden />
-                              <span className="semibold">{courseName(row.id)}</span>
-                            </span>
-                            <span className="att-course-right">
-                              {row.a.length === 0 && row.l.length === 0 && row.e.length === 0 ? (
-                                <Badge tone="success">Perfect</Badge>
-                              ) : (
-                                counts(row.a.length, row.l.length, row.e.length)
-                              )}
-                              <span className={'att-pct-num att-rate-' + rateTone(row.rate)}>{`${row.rate}%`}</span>
-                              <span className="muted" aria-hidden>›</span>
-                            </span>
+                          <span className="att-course-name">
+                            <span className="home-course-sq" style={{ background: courseColor(row.id), marginTop: 4 }} aria-hidden />
+                            <span className="att-course-title">{courseName(row.id)}</span>
                           </span>
-                          <span className="small muted">{`Out of ${row.taken} meeting${row.taken === 1 ? '' : 's'} · ${row.attended} attended`}</span>
-                          <span className="att-bar-track" aria-hidden>
-                            <span
-                              className={'att-bar-fill att-bar-' + rateTone(row.rate)}
-                              style={{ width: `${row.rate}%` }}
-                            />
-                          </span>
+                          <span className="att-course-sub">{`${row.attended} of ${row.taken} attended`}</span>
+                        </span>
+                        <span className="att-course-right">
+                          {row.a.length + row.l.length + row.e.length > 0 && counts(row.a.length, row.l.length, row.e.length)}
+                          <span className={'att-pct-num att-rate-' + rateTone(row.rate)}>{`${row.rate}%`}</span>
+                          <span className="home-news-chev" aria-hidden>›</span>
                         </span>
                       </button>
                     ))}
@@ -4503,7 +4651,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                   {missingSessions.length > 0 && (
                     <div className="card att-missing-card">
                       <div className="att-missing-head">
-                        <span className="semibold small">
+                        <span className="att-missing-title">
                           {`${missingSessions.length} past meeting${missingSessions.length === 1 ? '' : 's'} without attendance`}
                         </span>
                         <span className="tiny muted">Take now or mark No classes in Timetable</span>
@@ -4512,7 +4660,7 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                         {missingSessions.slice(0, 3).map((u) => (
                           <div key={`${u.dateKey}|${u.courseId}`} className="att-missing-row">
                             <span className="small">
-                              <b>{niceDate(u.dateKey)}</b> · {courseName(u.courseId)}
+                              <span className="att-missing-date">{niceDate(u.dateKey)}</span> · {courseName(u.courseId)}
                             </span>
                             <Button size="small" variant="outline" onClick={() => openMissingSession(u.dateKey, u.courseId)}>
                               Take now
@@ -4527,20 +4675,20 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                   )}
 
                   {/* Officer KPI Summary Strip */}
-                  <div className="att-kpi-grid">
-                    <div className="card att-kpi-card">
-                      <span className="tiny semibold muted">Class average</span>
+                  <div className="card att-kpi-strip">
+                    <div className="att-kpi-cell">
+                      <span className="tiny muted">Class average</span>
                       <span className={'att-kpi-val att-rate-' + rateTone(classOverview.avgRate)}>{`${classOverview.avgRate}%`}</span>
                       <span className="tiny muted">{`${all.length} session${all.length === 1 ? '' : 's'} logged`}</span>
                     </div>
-                    <div className="card att-kpi-card">
-                      <span className="tiny semibold muted">Courses tracked</span>
+                    <div className="att-kpi-cell">
+                      <span className="tiny muted">Courses tracked</span>
                       <span className="att-kpi-val">{perCourse.length}</span>
                       <span className="tiny muted">{`Of ${state.courses.length} course${state.courses.length === 1 ? '' : 's'}`}</span>
                     </div>
-                    <div className="card att-kpi-card">
-                      <span className="tiny semibold muted">Untaken</span>
-                      <span className={'att-kpi-val ' + (missingSessions.length > 0 ? 'att-rate-warn' : 'att-rate-good')}>
+                    <div className="att-kpi-cell">
+                      <span className="tiny muted">Untaken</span>
+                      <span className={'att-kpi-val ' + (missingSessions.length > 0 ? 'att-rate-warn' : '')}>
                         {missingSessions.length}
                       </span>
                       <span className="tiny muted">{missingSessions.length === 0 ? 'All caught up' : 'Need attendance'}</span>
@@ -4552,22 +4700,17 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                     <Card flush>
                       <div className="att-course-grid">
                         {perCourse.map((c) => (
-                          <button key={c.courseId} type="button" className="list-row clickable att-course-row" onClick={() => setOpenCourse(c.courseId)}>
+                          <button key={c.courseId} type="button" className="att-course-row" onClick={() => setOpenCourse(c.courseId)}>
                             <span className="att-course-main">
-                              <span className="att-course-top">
-                                <span className="att-course-name">
-                                  <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 4 }} aria-hidden />
-                                  <span className="semibold">{courseName(c.courseId)}</span>
-                                </span>
-                                <span className="att-course-right">
-                                  <span className={'att-pct-num att-rate-' + rateTone(c.avgRate)}>{`${c.avgRate}%`}</span>
-                                  <span className="muted" aria-hidden>›</span>
-                                </span>
+                              <span className="att-course-name">
+                                <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 4 }} aria-hidden />
+                                <span className="att-course-title">{courseName(c.courseId)}</span>
                               </span>
-                              <span className="small muted">{`Taken ${times(c.taken)} · ${c.enrolled} enrolled`}</span>
-                              <span className="att-bar-track" aria-hidden>
-                                <span className={'att-bar-fill att-bar-' + rateTone(c.avgRate)} style={{ width: `${c.avgRate}%` }} />
-                              </span>
+                              <span className="att-course-sub">{`${c.taken} session${c.taken === 1 ? '' : 's'} · ${c.enrolled} enrolled`}</span>
+                            </span>
+                            <span className="att-course-right">
+                              <span className={'att-pct-num att-rate-' + rateTone(c.avgRate)}>{`${c.avgRate}%`}</span>
+                              <span className="home-news-chev" aria-hidden>›</span>
                             </span>
                           </button>
                         ))}
@@ -4621,9 +4764,9 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                                   <span className="sub ellipsis">{`${sd.rate}% · ${sd.attended} of ${sd.total} sessions`}</span>
                                 </span>
                                 <span className="ch-row ch-wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                                  {sd.perfect ? <Badge tone="success">Perfect</Badge> : counts(sd.absent, sd.late, sd.excused)}
+                                  {!sd.perfect && counts(sd.absent, sd.late, sd.excused)}
                                 </span>
-                                <span className="muted" aria-hidden>›</span>
+                                <span className="home-news-chev" aria-hidden>›</span>
                               </button>
                             );
                           })
@@ -4815,8 +4958,8 @@ export function AttendanceCard({ state }: { state: ClassState }) {
                                 <span className="att-course-main">
                                   <span className="att-course-top">
                                     <span className="att-course-name">
-                                      <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 0 }} aria-hidden />
-                                      <span className="semibold small">{courseName(c.courseId)}</span>
+                                      <span className="home-course-sq" style={{ background: courseColor(c.courseId), marginTop: 4 }} aria-hidden />
+                                      <span className="att-course-title">{courseName(c.courseId)}</span>
                                     </span>
                                     <span className="att-course-right">
                                       <span className={'att-pct-num att-rate-' + rateTone(c.rate)}>{`${c.rate}%`}</span>

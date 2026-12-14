@@ -28,6 +28,7 @@ export type ThemeId =
   | 'SOLARIZED_DARK'
   | 'CLAUDE_CODE'
   | 'KAWAII_PINK'
+  | 'CALICO_CAT'
   | 'MATCHA_GHIBLI'
   | 'DISCORD'
   | 'SPOTIFY'
@@ -250,6 +251,19 @@ export const THEMES: readonly ThemeSpec[] = [
     overridesClassColor: true,
     classAccentOverride: '#cc3774',
     flair: 'Pixel ♡',
+  },
+  {
+    id: 'CALICO_CAT',
+    palette: 'calico-cat',
+    name: 'Calico Cat',
+    tagline: 'Warm milk cream, ginger patches and a hungry pixel kitty',
+    dark: false,
+    group: 'pop',
+    barColor: '#fff6ec',
+    swatches: ['#fff6ec', '#fffdfa', '#352014', '#b84d18'],
+    overridesClassColor: true,
+    classAccentOverride: '#b84d18',
+    flair: 'Pixel cat',
   },
   {
     id: 'MATCHA_GHIBLI',

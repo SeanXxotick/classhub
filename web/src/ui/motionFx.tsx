@@ -66,6 +66,18 @@ function ThemeCreateGlyph({ palette }: { palette: string }) {
           <rect x="5" y="9" width="1" height="1" fill="#be185d" />
         </svg>
       );
+    case 'calico-cat':
+      return (
+        <svg className="fx-create-glyph pixel" width="16" height="15" viewBox="0 0 11 10" shapeRendering="crispEdges" aria-hidden>
+          <rect x="1" y="3" width="2" height="2" fill="#e87a2e" />
+          <rect x="3" y="1" width="2" height="2" fill="#4a3225" />
+          <rect x="6" y="1" width="2" height="2" fill="#e87a2e" />
+          <rect x="8" y="3" width="2" height="2" fill="#4a3225" />
+          <rect x="3" y="5" width="5" height="3" fill="#352014" />
+          <rect x="4" y="8" width="3" height="1" fill="#352014" />
+          <rect x="4" y="6" width="3" height="2" fill="#f48fa8" />
+        </svg>
+      );
     case 'claude-code':
       return <span className="fx-create-glyph claude" aria-hidden>✳</span>;
     case 'matcha-ghibli':

@@ -1,11 +1,12 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BALANCE_VISIBILITIES, byLastName, listName, type BalanceVisibility, type LedgerRecord, type Member, type RecordType } from '../../data/models';
 import { Ledger } from '../../domain/ledger';
 import { leaderRoleNameOf } from '../../domain/permissions';
 import { LEDGER_FILTERS, LedgerView, type ChargeBatch, type LedgerEntry, type LedgerFilter } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
 import { dayOf, monthShort, parseDay, plusDays, today, weekday, weekdayShort } from '../../domain/dates';
-import { Avatar, CourseDot, DetailLine, Dialog, Field, courseColorOf, hexColor } from '../common';
+import { Avatar, DetailLine, Dialog, Field, courseColorOf, hexColor } from '../common';
 import { SearchInput } from '../../design';
 import type { ClassState } from '../classroom/ClassContext';
 import { ledgerStartsOnMine } from '../settings';
@@ -119,18 +120,6 @@ export function TypeIcon({ type, size = 40 }: { type: RecordType; size?: number 
   );
 }
 
-/** A person's picture with the record type as a small badge on its corner. */
-function AvatarWithType({ type, children }: { type: RecordType; children: ReactNode }) {
-  return (
-    <span className="avatar-typed">
-      {children}
-      <span className="type-dot" style={{ '--c': recordColor(type) } as CSSProperties} title={recordLabel(type)}>
-        <TypeMark type={type} size={11} />
-      </span>
-    </span>
-  );
-}
-
 /** An amount with a smaller peso sign, for the big numbers at the top of a card. */
 function BigMoney({ centavos }: { centavos: number }) {
   const text = formatMoney(centavos);
@@ -172,16 +161,16 @@ export function EntryRow({ entry, state, onClick, mine }: { entry: LedgerEntry; 
     const note = r.note.trim();
     switch (own ? `OWN_${r.type}` : r.type) {
       case 'OWN_PAYMENT':
-        [title, subtitle] = [note || 'Payment', 'Payment'];
+        [title, subtitle] = [note || 'Payment', note ? 'Payment' : ''];
         break;
       case 'OWN_WITHDRAWAL':
-        [title, subtitle] = [note || 'Withdrawal', 'Withdrawal from balance'];
+        [title, subtitle] = [note || 'Withdrawal', note ? 'Withdrawal' : ''];
         break;
       case 'OWN_OPENING':
-        [title, subtitle] = [note || 'Opening balance', 'Opening balance'];
+        [title, subtitle] = [note || 'Opening balance', note ? 'Opening balance' : ''];
         break;
       case 'OWN_CHARGE':
-        [title, subtitle] = [note || course || 'Charge', 'Charge' + (note && course ? ` · ${course}` : '')];
+        [title, subtitle] = [note || course || 'Charge', note && course ? `Charge · ${course}` : note || course ? 'Charge' : ''];
         break;
       case 'PAYMENT':
         [title, subtitle] = [r.memberName, withNote('Payment')];
@@ -204,28 +193,25 @@ export function EntryRow({ entry, state, onClick, mine }: { entry: LedgerEntry; 
   const struck = voided ? { textDecoration: 'line-through', opacity: 0.6 } : undefined;
   const photoOwner = entry.kind === 'single' && entry.record.memberId && !own ? entry.record : null;
   const role = photoOwner ? state.roleOf(state.members.find((m) => m.id === photoOwner.memberId)) : null;
+  const courseColor = courseColorOf(state.courses.find((c) => c.id === (entry.kind === 'batch' ? entry.courseId : entry.record.courseId)));
   const content = (
     <>
-      {photoOwner ? (
-        <AvatarWithType type={entry.type}>
-          <Avatar photo={state.avatars.get(photoOwner.memberId)} name={photoOwner.memberName} color={hexColor(role?.colorHex, '#6B768A')} size={40} />
-        </AvatarWithType>
-      ) : (
-        <TypeIcon type={entry.type} />
+      {photoOwner && (
+        <Avatar photo={state.avatars.get(photoOwner.memberId)} name={photoOwner.memberName} color={hexColor(role?.colorHex, '#6B768A')} size={34} />
       )}
       <span className="grow ellipsis-box">
-        <span className="title ellipsis" style={struck}>{title}</span>
-        <span className="sub ellipsis">
-          <CourseDot color={courseColorOf(state.courses.find((c) => c.id === (entry.kind === 'batch' ? entry.courseId : entry.record.courseId)))} />
-          {subtitle}
+        <span className="ledger-row-title ellipsis" style={struck}>
+          {courseColor && <span className="home-course-sq" style={{ background: courseColor, marginRight: 7 }} aria-hidden />}
+          {title}
         </span>
+        {subtitle && <span className="sub ellipsis">{subtitle}</span>}
       </span>
       <span className="end-col">
-        <span className={'bold ' + (amount >= 0 ? 'income' : 'expense')} style={struck}>{signedMoney(amount)}</span>
+        <span className={'ledger-row-amt money ' + (amount >= 0 ? 'income' : 'expense')} style={struck}>{signedMoney(amount)}</span>
         {voided && <Tag text="Voided" color="var(--error)" />}
         {!voided &&
           entry.kind === 'batch' &&
-          (paidOut.has(entry.batchId) ? <Tag text="Paid out" color="var(--income)" /> : <Tag text="Not yet paid out" color="var(--pending)" />)}
+          (paidOut.has(entry.batchId) ? <span className="tiny muted">Paid out</span> : <Tag text="Not yet paid out" color="var(--pending)" />)}
       </span>
     </>
   );
@@ -322,15 +308,6 @@ export function LedgerSummaryCard({ state }: { state: ClassState }) {
   ) : (
     <>
       <MyBalanceCard records={state.records} balanceCentavos={state.balanceOf(state.myUid)} myUid={state.myUid} />
-      {!state.isIrregular && state.summary && (
-        <div className="card">
-          <div className="small semibold muted">Class fund</div>
-          <div className="tiles">
-            <SummaryTile label="Cash on hand" centavos={state.summary.cashOnHandCentavos} />
-            <SummaryTile label="Waiting to be paid out" centavos={state.summary.waitingPayoutCentavos} />
-          </div>
-        </div>
-      )}
       <HowToPayCard state={state} />
     </>
   );
@@ -434,7 +411,26 @@ export function LedgerTab({
   onUndoCharge: (batch: ChargeBatch, reason: string) => void;
   onRecordPayout: (batchId: string) => void;
 }) {
-  const [filter, setFilter] = useState<LedgerFilter>(() => (state.isIrregular || ledgerStartsOnMine(state.classId) ? 'MINE' : 'ALL'));
+  const [params] = useSearchParams();
+  const focusTx = params.get('focus') ?? '';
+  const wantMine = params.get('mine') === '1';
+  const isOfficer = state.can('RECORDS_MANAGE');
+  const [filter, setFilter] = useState<LedgerFilter>(() => {
+    if (wantMine || state.isIrregular) return 'MINE';
+    if (focusTx.startsWith('tx:')) return 'ALL';
+    return ledgerStartsOnMine(state.classId, !isOfficer) ? 'MINE' : 'ALL';
+  });
+  useEffect(() => {
+    if (!focusTx.startsWith('tx:')) return;
+    setSearch('');
+    if (wantMine) setFilter('MINE');
+    else setFilter('ALL');
+  }, [focusTx, wantMine]);
+  const orderedFilters = useMemo(() => {
+    if (isOfficer) return LEDGER_FILTERS;
+    const mineChip = LEDGER_FILTERS.find((f) => f.id === 'MINE');
+    return mineChip ? [mineChip, ...LEDGER_FILTERS.filter((f) => f.id !== 'MINE')] : LEDGER_FILTERS;
+  }, [isOfficer]);
   const activeFilter: LedgerFilter = state.isIrregular ? 'MINE' : filter;
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<LedgerEntry | null>(null);
@@ -467,78 +463,87 @@ export function LedgerTab({
   }
 
   return (
-    <div className="ledger-tab stack" style={{ gap: 14 }}>
-      {state.can('RECORDS_MANAGE') && onAddRecord && (
-        <div className="tab-action-bar">
-          <button type="button" className="btn solid small" onClick={onAddRecord}>
-            + New record
-          </button>
-        </div>
-      )}
-      <div className="split">
-        <div className="stack ledger-side">
-          <div className="stack">
-            <LedgerSummaryCard state={state} />
-            {state.can('RECORDS_MANAGE') && (() => {
-              const myBal = state.balanceOf(state.myUid);
-              return (
-                <div className={'card balance-strip' + (myBal < 0 ? ' owes' : '')}>
-                  <span className={myBal < 0 ? 'grow bold money' : 'grow muted semibold'}>
-                    {myBal < 0 ? myBalanceLine(myBal) : 'Your balance'}
-                  </span>
-                  {myBal >= 0 && <span className="bold money">{myBalanceValue(myBal)}</span>}
-                </div>
-              );
-            })()}
-          </div>
-          {extras}
-          {!statementSection && state.can('RECORDS_MANAGE') && <LedgerSettingsCard key={`${state.room?.balanceVisibility}|${state.room?.paymentInfo}`} state={state} onSave={onSaveSettings} />}
-        </div>
-        <div className="stack">
-          {state.records.length > 0 && (
-            <SearchInput aria-label="Search ledger" placeholder="Search by student, note or course" value={search} onChange={(e) => setSearch(e.target.value)} />
-          )}
-          {!state.isIrregular && (
-            <div className="chips" role="tablist" aria-label="Filter records">
-              {LEDGER_FILTERS.map((f) => (
-                <button key={f.id} type="button" role="tab" aria-selected={f.id === activeFilter} className={'chip' + (f.id === activeFilter ? ' selected' : '')} onClick={() => setFilter(f.id)}>
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="card flush">
-            {entries.length === 0 && (
-              <p className="empty">
-                {state.records.length === 0
-                  ? state.isIrregular
-                    ? 'No records yet.'
-                    : 'No records yet. Officers with the ledger permission can add one with "+ New record".'
-                  : search.trim()
-                    ? 'Nothing matches your search.'
-                    : 'Nothing here for this filter.'}
-              </p>
+    <div className="ledger-tab ledger-split">
+      <div className="stack ledger-main-col">
+        {(state.records.length > 0 || (isOfficer && onAddRecord)) && (
+          <div className="sched-controls-row">
+            {state.records.length > 0 ? (
+              <div className="grow" style={{ minWidth: 0 }}>
+                <SearchInput aria-label="Search ledger" placeholder="Search by student, note or course" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </div>
+            ) : (
+              <span className="grow" />
             )}
-            {entries.map((entry) => {
-              const header = dayHeader(entry.dateMillis);
-              const showHeader = header !== lastHeader;
-              lastHeader = header;
-              return (
-                <div key={entry.key}>
-                  {showHeader && <div className="section-label">{header}</div>}
-                  <EntryRow entry={entry} state={state} mine={filter === 'MINE'} onClick={() => setSelected(entry)} />
-                </div>
-              );
-            })}
+            {isOfficer && onAddRecord && (
+              <button type="button" className="btn solid small sched-add-btn" onClick={onAddRecord}>
+                + New record
+              </button>
+            )}
           </div>
+        )}
+        {!state.isIrregular && (
+          <div className="chips" role="tablist" aria-label="Filter records">
+            {orderedFilters.map((f) => (
+              <button key={f.id} type="button" role="tab" aria-selected={f.id === activeFilter} className={'chip' + (f.id === activeFilter ? ' selected' : '')} onClick={() => setFilter(f.id)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="card flush ledger-list-card">
+          {entries.length === 0 && (
+            <p className="empty">
+              {state.records.length === 0
+                ? state.isIrregular
+                  ? 'No records yet.'
+                  : 'No records yet. Officers with the ledger permission can add one with "+ New record".'
+                : search.trim()
+                  ? 'Nothing matches your search.'
+                  : activeFilter === 'MINE'
+                    ? 'No transactions for you yet.'
+                    : 'Nothing here for this filter.'}
+            </p>
+          )}
+          {entries.map((entry) => {
+            const header = dayHeader(entry.dateMillis);
+            const showHeader = header !== lastHeader;
+            lastHeader = header;
+            return (
+              <div key={entry.key}>
+                {showHeader && <div className="section-label ledger-day-label">{header}</div>}
+                <div data-focus-id={`tx:${entry.key}`}>
+                  <EntryRow entry={entry} state={state} mine={activeFilter === 'MINE'} onClick={() => setSelected(entry)} />
+                </div>
+              </div>
+            );
+          })}
         </div>
+      </div>
+
+      <div className="stack ledger-side">
+        <div className="stack">
+          <LedgerSummaryCard state={state} />
+          {isOfficer && (() => {
+            const myBal = state.balanceOf(state.myUid);
+            return (
+              <div className={'card balance-strip' + (myBal < 0 ? ' owes' : '')}>
+                <span className={myBal < 0 ? 'grow ledger-bal-text money' : 'grow muted'}>
+                  {myBal < 0 ? myBalanceLine(myBal) : 'Your balance'}
+                </span>
+                {myBal >= 0 && <span className="ledger-bal-text money">{myBalanceValue(myBal)}</span>}
+              </div>
+            );
+          })()}
+        </div>
+        {extras}
+        {!statementSection && isOfficer && <LedgerSettingsCard key={`${state.room?.balanceVisibility}|${state.room?.paymentInfo}`} state={state} onSave={onSaveSettings} />}
       </div>
 
       {selected && (
         <EntryDetailsDialog
           entry={selected}
           state={state}
-          canManage={state.can('RECORDS_MANAGE')}
+          canManage={isOfficer}
           onDismiss={() => setSelected(null)}
           onDelete={(record, reason) => (setSelected(null), onDeleteRecord(record, reason))}
           onUndo={(batch, reason) => (setSelected(null), onUndoCharge(batch, reason))}

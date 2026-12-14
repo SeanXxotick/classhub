@@ -24,12 +24,12 @@ import {
 } from '../../data/polls';
 import { myAccent } from '../settings';
 import { isPollOpen, pollEligibleUids, tallyPoll, togglePollChoice } from '../../domain/pollLogic';
-import { Badge, Button, Card, Notice, Switch } from '../../design';
+import { Button, Card, Notice, Switch } from '../../design';
 import { ConfirmDialog, Dialog, Field, hexColor, shortDateTime } from '../common';
 import { celebrateCreate } from '../motionFx';
 import { useClass, type ClassState } from '../classroom/ClassContext';
 import { MoreMenu } from '../MoreMenu';
-import { TagBadge, TagSelect } from './ForumUi';
+import { SharedClassesHint, TagBadge, TagSelect } from './ForumUi';
 
 function useRun() {
   const { actions } = useClass();
@@ -344,41 +344,51 @@ function PollCard({
   }
 
   return (
-    <Card className={'news-poll-card' + (!open ? ' closed' : '')}>
+    <Card data-focus-id={`poll:${poll.id}`} className={'news-poll-card' + (!open ? ' closed' : '')}>
       <div className="stack" style={{ gap: 11 }}>
         <div className="card-head">
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="ch-row ch-wrap ch-gap-2" style={{ alignItems: 'center' }}>
-              <TagBadge state={state} courseId={poll.courseId} />
-              {poll.shared && <Badge tone="primary">Shared poll</Badge>}
-              {open ? (
-                <Badge tone="success">
-                  {poll.closesAtMillis ? `Open · Closes ${shortDateTime(poll.closesAtMillis)}` : 'Open'}
-                </Badge>
-              ) : (
-                <Badge tone="warning">Closed</Badge>
+          <div className="stack" style={{ gap: 5, minWidth: 0, flex: 1 }}>
+            <div className="news-meta-line">
+              <span className={open ? 'news-status-accent' : 'news-status-warn'}>
+                {open ? 'Open' : 'Closed'}
+              </span>
+              {open && poll.closesAtMillis ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>{`Closes ${shortDateTime(poll.closesAtMillis)}`}</span>
+                </>
+              ) : null}
+              {poll.anonymous && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>Anonymous</span>
+                </>
               )}
-              {poll.anonymous && <Badge tone="neutral">Anonymous</Badge>}
-              {poll.multi && <Badge tone="info">{`Up to ${poll.maxChoices} choices`}</Badge>}
+              {poll.multi && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>{`Up to ${poll.maxChoices} choices`}</span>
+                </>
+              )}
             </div>
-            <div className="bold" style={{ fontSize: 17, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+            <div className="news-poll-title" style={{ overflowWrap: 'anywhere' }}>
               {poll.question}
             </div>
-            <div className="ch-small ch-muted">{`${authorName} · ${shortDateTime(poll.createdAtMillis)}`}</div>
-            {poll.shared && linkedList.length > 0 && (
-              <div className="ch-row ch-wrap ch-gap-1" style={{ alignItems: 'center', marginTop: 2 }}>
-                <span className="tiny muted">Classes:</span>
-                {linkedList.map((c) => (
-                  <span
-                    key={c.classId}
-                    className="grp-sec-tag"
-                    style={classTintStyle(state, c.classId, c.accentColor)}
-                  >
-                    {c.name}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="news-meta-line">
+              {poll.courseId && state.courses.some((c) => c.id === poll.courseId) && (
+                <>
+                  <TagBadge state={state} courseId={poll.courseId} />
+                  <span aria-hidden>·</span>
+                </>
+              )}
+              <span>{`${authorName} · ${shortDateTime(poll.createdAtMillis)}`}</span>
+              {poll.shared && (
+                <>
+                  <span aria-hidden>·</span>
+                  <SharedClassesHint linkedList={linkedList} currentClassId={state.classId} />
+                </>
+              )}
+            </div>
           </div>
           <MoreMenu
             label={`More for "${poll.question}"`}

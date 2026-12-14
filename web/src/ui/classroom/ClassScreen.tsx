@@ -23,7 +23,7 @@ import { Ledger } from '../../domain/ledger';
 import { LedgerView, type LedgerEntry } from '../../domain/ledgerView';
 import { formatMoney } from '../../domain/money';
 import { ScheduleLogic } from '../../domain/scheduleLogic';
-import { ScheduleView } from '../../domain/scheduleView';
+import { ScheduleView, type ScheduleFilter } from '../../domain/scheduleView';
 import { dayOf, monthLong, parseDay, weekday, weekdayLong, type DayKey } from '../../domain/dates';
 import { Avatar, ConfirmDialog, CourseDot, DetailLine, Dialog, Icon, Loading, RoleChip, TopBar, courseColorOf, hexColor, shortDateTime } from '../common';
 import { Icon as DesignIcon, SearchInput } from '../../design';
@@ -214,10 +214,11 @@ function ClassSidebarPortal({
               type="button"
               className={'side-item' + (active ? ' active' : '')}
               aria-current={active ? 'page' : undefined}
+              title={t.label}
               onClick={() => goTab(t.id)}
             >
-              <Icon name={t.icon} size={18} />
-              <span className="grow">{t.label}</span>
+              <Icon name={t.icon} size={20} />
+              <span className="side-item-label">{t.label}</span>
               {n > 0 && <span className="side-count">{countLabel(n)}</span>}
             </button>
           );
@@ -230,42 +231,46 @@ function ClassSidebarPortal({
             <button
               type="button"
               className={'side-item' + (pathname.startsWith(`${base}/courses`) ? ' active' : '')}
+              title={`Courses (${state.courses.length})`}
               onClick={() => navigate(`${base}/courses`)}
             >
-              <Icon name="ic_sched_book" size={18} />
-              <span className="grow">Courses</span>
-              <span className="tiny muted">{state.courses.length}</span>
+              <Icon name="ic_sched_book" size={20} />
+              <span className="side-item-label">Courses</span>
+              <span className="side-item-meta tiny muted">{state.courses.length}</span>
             </button>
           )}
           {canRoles && (
             <button
               type="button"
               className={'side-item' + (pathname.startsWith(`${base}/roles`) ? ' active' : '')}
+              title={`Roles (${state.roles.length})`}
               onClick={() => navigate(`${base}/roles`)}
             >
-              <Icon name="ic_tab_members" size={18} />
-              <span className="grow">Roles</span>
-              <span className="tiny muted">{state.roles.length}</span>
+              <Icon name="ic_tab_members" size={20} />
+              <span className="side-item-label">Roles</span>
+              <span className="side-item-meta tiny muted">{state.roles.length}</span>
             </button>
           )}
           {canSettings && (
             <button
               type="button"
               className={'side-item' + (pathname.startsWith(`${base}/settings`) ? ' active' : '')}
+              title="Class settings"
               onClick={() => navigate(`${base}/settings`)}
             >
-              <Icon name="ic_my_settings" size={18} />
-              <span className="grow">Class settings</span>
+              <Icon name="ic_my_settings" size={20} />
+              <span className="side-item-label">Settings</span>
             </button>
           )}
           {canSettings && (
             <button
               type="button"
               className={'side-item' + (pathname.startsWith(`${base}/history`) ? ' active' : '')}
+              title="History log"
               onClick={() => navigate(`${base}/history`)}
             >
-              <Icon name="ic_sched_clock" size={18} />
-              <span className="grow">History log</span>
+              <Icon name="ic_sched_clock" size={20} />
+              <span className="side-item-label">History</span>
             </button>
           )}
         </nav>
@@ -389,6 +394,70 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
     return mark;
   }, [tab, hasMe, state.myUid, state.classId]);
 
+  const focusParam = params.get('focus') ?? '';
+  useEffect(() => {
+    if (!focusParam) return;
+    let done = false;
+    let clearHighlightTimer: number | null = null;
+    const selector = `[data-focus-id="${CSS.escape(focusParam)}"]`;
+
+    const trigger = (el: HTMLElement) => {
+      done = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!focusParam.startsWith('meeting:')) {
+        el.classList.remove('ch-focus-highlight');
+        // Force reflow so rapid consecutive clicks replay the animation.
+        void el.offsetWidth;
+        el.classList.add('ch-focus-highlight');
+        clearHighlightTimer = window.setTimeout(() => {
+          el.classList.remove('ch-focus-highlight');
+        }, 2200);
+      }
+      setParams(
+        (prev) => {
+          if (!prev.has('focus')) return prev;
+          const next = new URLSearchParams(prev);
+          next.delete('focus');
+          return next;
+        },
+        { replace: true },
+      );
+    };
+
+    const tryFind = () => {
+      if (done) return true;
+      const el = document.querySelector<HTMLElement>(selector);
+      if (el) {
+        window.requestAnimationFrame(() => trigger(el));
+        return true;
+      }
+      return false;
+    };
+
+    let obs: MutationObserver | null = null;
+    let giveUpTimer: number | null = null;
+    if (!tryFind()) {
+      obs = new MutationObserver(() => {
+        if (tryFind() && obs) {
+          obs.disconnect();
+          obs = null;
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      giveUpTimer = window.setTimeout(() => {
+        obs?.disconnect();
+        obs = null;
+      }, 2500);
+    }
+
+    return () => {
+      done = true;
+      obs?.disconnect();
+      if (giveUpTimer !== null) window.clearTimeout(giveUpTimer);
+      if (clearHighlightTimer !== null) window.clearTimeout(clearHighlightTimer);
+    };
+  }, [focusParam, tab, setParams]);
+
   const activeTabMeta = tabs.find((t) => t.id === tab);
   return (
     <>
@@ -444,13 +513,32 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
             myVotedPollIds={myVotedPollIds}
             localPollVotesReady={localPollVotesReady}
             sharedVotesLoaded={sharedPolls.votesLoaded}
-            onSeeLedger={() => setTab('LEDGER')}
+            onSeeLedger={(focusKey, mineOnly) => {
+              const p: Record<string, string> = { tab: 'LEDGER' };
+              if (focusKey) p.focus = `tx:${focusKey}`;
+              if (mineOnly) p.mine = '1';
+              setParams(p, { replace: true });
+            }}
             onSeeLedgerSettings={() => setParams({ tab: 'LEDGER', view: 'statement' }, { replace: true })}
             onSeeSchedule={() => setTab('SCHEDULE')}
-            onSeeTimetable={() => setParams({ tab: 'SCHEDULE', view: 'timetable' }, { replace: true })}
+            onSeeOverdue={() => setParams({ tab: 'SCHEDULE', filter: 'OVERDUE' }, { replace: true })}
+            onSeeTimetable={(meetingId, dateKey) => {
+              const p: Record<string, string> = { tab: 'SCHEDULE', view: 'timetable' };
+              if (dateKey) p.day = dateKey;
+              if (meetingId) p.focus = `meeting:${meetingId}`;
+              setParams(p, { replace: true });
+            }}
             onSeeCourseContents={(courseId) => setParams({ tab: 'CONTENTS', course: courseId }, { replace: true })}
-            onSeeNews={() => setTab('NEWS')}
-            onSeePolls={() => setParams({ tab: 'NEWS', polls: '1' }, { replace: true })}
+            onSeeNews={(postId) => {
+              const p: Record<string, string> = { tab: 'NEWS' };
+              if (postId) p.focus = `post:${postId}`;
+              setParams(p, { replace: true });
+            }}
+            onSeePolls={(pollId) => {
+              const p: Record<string, string> = { tab: 'NEWS', polls: '1' };
+              if (pollId) p.focus = `poll:${pollId}`;
+              setParams(p, { replace: true });
+            }}
             onToggleDone={onToggleDone}
           />
         ) : tab === 'NEWS' ? (
@@ -505,6 +593,7 @@ function ClassScreen({ onCountsChange }: { onCountsChange?: (c: Partial<Record<C
               <ScheduleTab
                 state={state}
                 selectedDay={scheduleDay}
+                initialFilter={(params.get('filter') as ScheduleFilter | null) ?? undefined}
                 onSelectDay={setScheduleDay}
                 onAdd={() => navigate(`${base}/schedule/new` + (scheduleDay ? `?day=${scheduleDay}` : ''))}
                 onEdit={(id) => navigate(`${base}/schedule/${id}`)}
@@ -567,6 +656,7 @@ function HomeTab({
   onSeeLedger,
   onSeeLedgerSettings,
   onSeeSchedule,
+  onSeeOverdue,
   onSeeTimetable,
   onSeeCourseContents,
   onSeeNews,
@@ -579,13 +669,14 @@ function HomeTab({
   myVotedPollIds: ReadonlySet<string>;
   localPollVotesReady: boolean;
   sharedVotesLoaded: ReadonlySet<string>;
-  onSeeLedger: () => void;
+  onSeeLedger: (focusKey?: string, mineOnly?: boolean) => void;
   onSeeLedgerSettings: () => void;
   onSeeSchedule: () => void;
-  onSeeTimetable: () => void;
+  onSeeOverdue: () => void;
+  onSeeTimetable: (meetingId?: string, dateKey?: string) => void;
   onSeeCourseContents: (courseId: string) => void;
-  onSeeNews: () => void;
-  onSeePolls: () => void;
+  onSeeNews: (postId?: string) => void;
+  onSeePolls: (pollId?: string) => void;
   onToggleDone: (item: ScheduleItem, done: boolean) => void;
 }) {
   const { actions } = useClass();
@@ -618,9 +709,9 @@ function HomeTab({
     const id = window.setInterval(() => setNow(Date.now()), interval);
     return () => window.clearInterval(id);
   }, [activeTestLive]);
-  const todoItems = [...overdueItems, ...upcomingItems];
+  const todoItems = upcomingItems;
   const doneItems = ScheduleView.filter(mySchedule, 'DONE', now, state.myDone);
-  const shownWork = (workTab === 'todo' ? todoItems : doneItems).slice(0, 6);
+  const shownWork = (workTab === 'todo' ? todoItems : doneItems).slice(0, 4);
   const moreWorkCount = (workTab === 'todo' ? todoItems.length : doneItems.length) - shownWork.length;
 
   const ledgerOfficer = state.can('RECORDS_MANAGE');
@@ -635,7 +726,8 @@ function HomeTab({
   const fundAvailable = Ledger.availableCash(state.records);
   const fundNet = Ledger.netCollected(state.records);
   const fundCharged = Ledger.total(state.records, 'CHARGE');
-  const recent = LedgerView.entries(state.records).slice(0, 3);
+  const liveRecords = useMemo(() => Ledger.live(state.records), [state.records]);
+  const recent = (ledgerOfficer ? LedgerView.entries(liveRecords) : LedgerView.filter(liveRecords, 'MINE', state.myUid)).slice(0, 3);
   const defaultRoleName = state.roles.find((r) => r.id === room.defaultRoleId)?.name ?? 'Member';
   const visiblePosts = useMemo(
     () =>
@@ -685,12 +777,11 @@ function HomeTab({
         avatar: solo
           ? { photo: state.avatars.get(solo.memberId), name: solo.memberName || 'Student', color: roleColorOf(solo.memberId) }
           : null,
-        icon: 'charge' as const,
       };
     }
     const r = entry.record;
     const course = courseOf(r.courseId);
-    const own = r.memberId === state.myUid && !state.seeAll;
+    const own = !ledgerOfficer || (r.memberId === state.myUid && !state.seeAll);
     const note = r.note.trim();
     let title = note || r.memberName || 'Record';
     let kind = 'Record';
@@ -710,17 +801,17 @@ function HomeTab({
       title = own ? note || 'Opening balance' : r.memberName;
       kind = 'Opening balance';
     }
-    const hasStudent = r.type !== 'EXPENSE' && !!r.memberId;
+    const hasStudent = ledgerOfficer && r.type !== 'EXPENSE' && !!r.memberId;
+    const repeatKind = title.trim().toLowerCase() === kind.trim().toLowerCase();
     return {
       title,
-      sub: `${dateLabel} · ${voided ? 'Voided' : kind}`,
+      sub: repeatKind ? dateLabel : `${dateLabel} · ${kind}`,
       courseColor: courseColorOf(course),
       amount,
       voided,
       avatar: hasStudent
         ? { photo: state.avatars.get(r.memberId), name: r.memberName || 'Student', color: roleColorOf(r.memberId) }
         : null,
-      icon: (r.type === 'EXPENSE' ? 'payout' : 'charge') as 'payout' | 'charge',
     };
   };
 
@@ -932,7 +1023,9 @@ function HomeTab({
                     <h2>Coming up</h2>
                     {todoItems.length > 0 && <span className="home-count-pill">{todoItems.length}</span>}
                     {overdueItems.length > 0 && (
-                      <span className="home-overdue-pill">{overdueItems.length} overdue</span>
+                      <button type="button" className="home-overdue-pill clickable" onClick={onSeeOverdue}>
+                        {overdueItems.length} overdue ›
+                      </button>
                     )}
                   </div>
                   <div className="home-sec-controls">
@@ -966,7 +1059,13 @@ function HomeTab({
                   {shownWork.length === 0 ? (
                     <div className="empty-quiet home-work-empty">
                       <span className="empty-check" aria-hidden>✓</span>
-                      <span>{workTab === 'todo' ? 'Nothing due soon. You are all caught up.' : 'No completed items yet.'}</span>
+                      <span>
+                        {workTab === 'todo'
+                          ? overdueItems.length > 0
+                            ? 'Nothing upcoming. Review overdue items in Schedule.'
+                            : 'Nothing due soon. You are all caught up.'
+                          : 'No completed items yet.'}
+                      </span>
                     </div>
                   ) : (
                     shownWork.map((item) => {
@@ -1042,14 +1141,12 @@ function HomeTab({
                                 </span>
                               ) : null}
                             </div>
-                            <div className="home-work-sub">
-                              {courseDoc && (
+                            {courseDoc && (
+                              <div className="home-work-sub">
                                 <span className="home-course-sq" style={{ background: courseColorOf(courseDoc) }} aria-hidden />
-                              )}
-                              <span>
-                                {[courseDoc?.name, kindLabel(item.kind)].filter(Boolean).join(' · ')}
-                              </span>
-                            </div>
+                                <span>{courseDoc.name}</span>
+                              </div>
+                            )}
                           </div>
 
                           <div className="home-work-due">
@@ -1077,8 +1174,8 @@ function HomeTab({
                               </>
                             ) : (
                               <>
-                                <span className="home-due-normal">{longDay(dueDay)}</span>
-                                <span className="home-due-sub">{label}</span>
+                                <span className="home-due-normal">{label}</span>
+                                <span className="home-due-sub">{longDay(dueDay)}</span>
                               </>
                             )}
                           </div>
@@ -1101,7 +1198,7 @@ function HomeTab({
                   <div className="home-sec-title-wrap">
                     <h2>Class news</h2>
                   </div>
-                  <button type="button" className="btn text small" onClick={onSeeNews}>
+                  <button type="button" className="btn text small" onClick={() => onSeeNews()}>
                     News ›
                   </button>
                 </div>
@@ -1109,18 +1206,12 @@ function HomeTab({
                   {[firstPost, secondPost].filter((p): p is NonNullable<typeof firstPost> => p !== null).map((post) => {
                     const postCourse = post.courseId ? state.courses.find((c) => c.id === post.courseId) : undefined;
                     return (
-                      <button key={post.id} type="button" className="home-news-strip" onClick={onSeeNews}>
-                        <span className="home-news-icon" aria-hidden>
-                          <DesignIcon name="news" size={18} />
-                        </span>
+                      <button key={post.id} type="button" className="home-news-strip" onClick={() => onSeeNews(post.id)}>
                         <span className="home-news-copy">
                           <span className="home-news-title-row">
                             <span className="home-news-title">{post.title}</span>
                             {post.pinned && <span className="pill home-news-pin">Pinned</span>}
                           </span>
-                          {post.body.trim() && (
-                            <span className="small muted clamp-2 home-news-excerpt">{post.body.trim()}</span>
-                          )}
                           <span className="home-news-meta">
                             {postCourse && (
                               <>
@@ -1142,10 +1233,7 @@ function HomeTab({
                   {unvotedPoll && (() => {
                     const pollCourse = unvotedPoll.courseId ? state.courses.find((c) => c.id === unvotedPoll.courseId) : undefined;
                     return (
-                      <button type="button" className="home-news-strip home-poll-strip" onClick={onSeePolls}>
-                        <span className="home-news-icon home-poll-icon" aria-hidden>
-                          <DesignIcon name="list" size={18} />
-                        </span>
+                      <button type="button" className="home-news-strip home-poll-strip" onClick={() => onSeePolls(unvotedPoll.id)}>
                         <span className="home-news-copy">
                           <span className="home-news-title-row">
                             <span className="home-news-title">{unvotedPoll.question}</span>
@@ -1184,7 +1272,7 @@ function HomeTab({
               <section className="home-section home-balance-section">
                 <div className="home-sec-head">
                   <h2>Your balance</h2>
-                  <button type="button" className="btn text small" onClick={onSeeLedger}>
+                  <button type="button" className="btn text small" onClick={() => onSeeLedger()}>
                     Ledger ›
                   </button>
                 </div>
@@ -1207,7 +1295,7 @@ function HomeTab({
                     </p>
                     {myBal < 0 && room.paymentInfo.trim() && (
                       <p className="home-pay-inline">
-                        <b>How to pay:</b> {room.paymentInfo.trim()}
+                        <span className="home-pay-label">How to pay:</span> {room.paymentInfo.trim()}
                       </p>
                     )}
                     <button
@@ -1267,31 +1355,22 @@ function HomeTab({
                     )}
                   </div>
 
-                  {(ledgerOfficer || (!state.isIrregular && state.summary)) && (
+                  {ledgerOfficer && (
                     <div className="home-balance-fund">
                       <div className="home-fund-row">
-                        <span className="muted semibold small">Class fund</span>
-                        <span className="bold money">
-                          {formatMoney(ledgerOfficer ? fundCash : state.summary!.cashOnHandCentavos)}
+                        <span className="muted small">Class fund</span>
+                        <span className="home-fund-amt money">
+                          {formatMoney(fundCash)}
                         </span>
                       </div>
-                      {ledgerOfficer ? (
-                        <div className="home-fund-sub">
-                          <span className={fundDiff === 0 ? 'income' : 'error-text'}>
-                            {fundDiff === 0 ? '✓ Books balanced' : `⚠ Off by ${formatMoney(Math.abs(fundDiff))}`}
-                          </span>
-                          {fundWaiting > 0 && (
-                            <span className="muted money">{formatMoney(fundWaiting)} to pay out</span>
-                          )}
-                        </div>
-                      ) : (
-                        state.summary && state.summary.waitingPayoutCentavos > 0 && (
-                          <div className="home-fund-sub muted">
-                            <span>Waiting to be paid out</span>
-                            <span className="money">{formatMoney(state.summary.waitingPayoutCentavos)}</span>
-                          </div>
-                        )
-                      )}
+                      <div className="home-fund-sub">
+                        <span className={fundDiff === 0 ? 'income' : 'error-text'}>
+                          {fundDiff === 0 ? '✓ Books balanced' : `⚠ Off by ${formatMoney(Math.abs(fundDiff))}`}
+                        </span>
+                        {fundWaiting > 0 && (
+                          <span className="muted money">{formatMoney(fundWaiting)} to pay out</span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1304,26 +1383,25 @@ function HomeTab({
         {room.ledgerEnabled && (
           <section className="home-section">
             <div className="home-sec-head">
-              <h2>Recent transactions</h2>
+              <h2>{ledgerOfficer ? 'Recent transactions' : 'My recent transactions'}</h2>
             </div>
             {recent.length === 0 ? (
-              <div className="home-tx-empty muted small">No transactions yet.</div>
+              <div className="home-tx-empty muted small">
+                {ledgerOfficer ? 'No transactions yet.' : 'No transactions for you yet.'}
+              </div>
             ) : (
               <div className="home-tx-strip">
                 {recent.map((entry) => {
                   const tx = txMeta(entry);
                   return (
-                    <button key={entry.key} type="button" className="home-tx-cell" onClick={onSeeLedger}>
-                      {tx.avatar ? (
-                        <Avatar photo={tx.avatar.photo} name={tx.avatar.name} color={tx.avatar.color} size={34} />
-                      ) : (
-                        <span
-                          className={'home-tx-ico ' + tx.icon}
-                          style={tx.courseColor ? ({ '--tx-ico-color': tx.courseColor } as CSSProperties) : undefined}
-                          aria-hidden
-                        >
-                          <DesignIcon name={tx.icon} size={16} />
-                        </span>
+                    <button
+                      key={entry.key}
+                      type="button"
+                      className="home-tx-cell"
+                      onClick={() => onSeeLedger(entry.key, !ledgerOfficer)}
+                    >
+                      {tx.avatar && (
+                        <Avatar photo={tx.avatar.photo} name={tx.avatar.name} color={tx.avatar.color} size={32} />
                       )}
                       <span className="home-tx-info">
                         <span className={'home-tx-title ellipsis' + (tx.voided ? ' struck muted' : '')}>
@@ -1354,7 +1432,7 @@ function HomeTab({
         {state.can('MEMBERS_MANAGE') && (
           <section className="card home-invite-bar" aria-label="Invite students">
             <div className="home-invite-copy">
-              <span className="semibold">Invite students</span>
+              <span className="home-invite-title">Invite students</span>
               <span className="small muted">Students join as {defaultRoleName}.</span>
             </div>
             <div className="invite-code home-invite-code">{room.inviteCode}</div>
@@ -1758,7 +1836,7 @@ function MembersList({
         </div>
       )}
       <div className={'card flush' + (spinning ? ' roulette-card-active' : '')}>
-        <div className="members-card-head small semibold muted">
+        <div className="members-card-head small muted">
           <span>
             {isFiltered
               ? `${shown.length} of ${totalCount} member${s(totalCount)}`
@@ -1963,18 +2041,25 @@ function MembersList({
                 const colors =
                   pal === 'kawaii-pink'
                     ? ['#ec4899', '#f472b6', '#db2777', '#a855f7', '#fb7185']
-                    : pal === 'goth'
-                      ? ['#e11d48', '#c9b8d9', '#9f1239', '#d4a359', '#ede6e8']
-                      : pal === 'synthwave'
-                        ? ['#ff7edb', '#36f9f6', '#fede5d', '#c92fa5', '#36f9f6']
-                        : pal === 'minecraft'
-                          ? ['#59b848', '#bef264', '#72cf5f', '#eab308', '#367c2b']
-                          : pal === 'spotify'
-                            ? ['#1ed760', '#4ade80', '#86efac', '#ffffff', '#16a34a']
-                            : pal === 'claude-code'
-                              ? ['#d97757', '#f0b89c', '#f3ede4', '#8eb093', '#bf5736']
-                              : [hexColor(chip.color, '#0F766E'), '#38bdf8', '#f59e0b', '#ec4899', '#4ade80'];
-                const shape = pal === 'minecraft' ? ' pixel' : pal === 'kawaii-pink' ? ' hearts' : '';
+                    : pal === 'calico-cat'
+                      ? ['#e87a2e', '#b84d18', '#4a3225', '#f48fa8', '#fde68a']
+                      : pal === 'goth'
+                        ? ['#e11d48', '#c9b8d9', '#9f1239', '#d4a359', '#ede6e8']
+                        : pal === 'synthwave'
+                          ? ['#ff7edb', '#36f9f6', '#fede5d', '#c92fa5', '#36f9f6']
+                          : pal === 'minecraft'
+                            ? ['#59b848', '#bef264', '#72cf5f', '#eab308', '#367c2b']
+                            : pal === 'spotify'
+                              ? ['#1ed760', '#4ade80', '#86efac', '#ffffff', '#16a34a']
+                              : pal === 'claude-code'
+                                ? ['#d97757', '#f0b89c', '#f3ede4', '#8eb093', '#bf5736']
+                                : [hexColor(chip.color, '#0F766E'), '#38bdf8', '#f59e0b', '#ec4899', '#4ade80'];
+                const shape =
+                  pal === 'minecraft' || pal === 'calico-cat'
+                    ? ' pixel'
+                    : pal === 'kawaii-pink'
+                      ? ' hearts'
+                      : '';
                 const pieces = [
                   [-92, -46, -140, 0],
                   [-68, -74, 120, 40],
