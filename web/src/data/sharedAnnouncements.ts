@@ -37,7 +37,7 @@ import {
 import { commitLogged, logToBatch, type LogNote } from './history';
 import { fromDoc } from './live';
 import { queueNotice } from './notify';
-import type { PartnerClass } from './partners';
+import { fetchPartnerEligibleCount, type PartnerClass } from './partners';
 import { explainRefusal } from './paths';
 
 export const sharedAnnouncementsCol = (db: Firestore) => collection(db, 'sharedAnnouncements');
@@ -110,13 +110,18 @@ export async function createSharedAnnouncement(
       ...(input.hostAccentColor ? { accentColor: input.hostAccentColor } : {}),
     },
   };
-  for (const p of partners) {
+  const partnerCounts = await Promise.all(
+    partners.map((p) => fetchPartnerEligibleCount(db, p.partnerClassId, courseName).catch(() => undefined)),
+  );
+  partners.forEach((p, idx) => {
+    const count = partnerCounts[idx];
     linkedClasses[p.partnerClassId] = {
       name: p.name,
       tag: p.tag,
+      ...(typeof count === 'number' ? { eligibleCount: Math.max(0, Math.trunc(count)) } : {}),
       ...(p.accentColor ? { accentColor: p.accentColor } : {}),
     };
-  }
+  });
 
   const sharedDoc = {
     title,

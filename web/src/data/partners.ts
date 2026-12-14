@@ -11,11 +11,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   setDoc,
   updateDoc,
   type Firestore,
 } from 'firebase/firestore';
+import { matchCourseByName } from '../domain/courseMatch';
 import { nowMillis } from './dataEnv';
 import { fromDoc, useQueryList } from './live';
 import { newMember, newRole, type Course, type Member, type Role } from './models';
@@ -210,4 +212,40 @@ export function usePartnerRosters(
   }, [db, key, enabled]);
 
   return state;
+}
+
+const partnerSnapshotCache = new Map<string, Promise<{ members: Member[]; courses: Course[] } | null>>();
+
+/**
+ * One-shot, session-cached fetch of a partner class's eligible member count for an optional
+ * course name. Returns undefined if the partner class cannot be read.
+ */
+export async function fetchPartnerEligibleCount(
+  db: Firestore,
+  partnerClassId: string,
+  courseName?: string,
+): Promise<number | undefined> {
+  if (!partnerClassId) return undefined;
+  let pending = partnerSnapshotCache.get(partnerClassId);
+  if (!pending) {
+    pending = Promise.all([
+      getDocs(collection(db, 'classes', partnerClassId, 'members')),
+      getDocs(collection(db, 'classes', partnerClassId, 'courses')),
+    ])
+      .then(([mSnap, cSnap]) => ({
+        members: mSnap.docs.map((d) => fromDoc(newMember({}), d)),
+        courses: cSnap.docs.map((d) => fromDoc<Course>({ id: '', name: '', color: '' }, d)),
+      }))
+      .catch(() => {
+        partnerSnapshotCache.delete(partnerClassId);
+        return null;
+      });
+    partnerSnapshotCache.set(partnerClassId, pending);
+  }
+  const snap = await pending;
+  if (!snap) return undefined;
+  const matchedCourseId = courseName ? matchCourseByName(courseName, snap.courses) : '';
+  return matchedCourseId
+    ? snap.members.filter((m) => !m.excludedCourseIds.includes(matchedCourseId)).length
+    : snap.members.filter((m) => !m.irregular).length;
 }

@@ -86,7 +86,7 @@ import { useClass, type ClassState } from '../classroom/ClassContext';
 import { useSearchParams } from 'react-router-dom';
 import { useForum, useForumAnswersSince, useForumAuthors } from '../../data/forum';
 import { useMyBallots, usePolls, usePollVotes, useSharedPolls } from '../../data/polls';
-import { usePartnerClasses } from '../../data/partners';
+import { fetchPartnerEligibleCount, usePartnerClasses } from '../../data/partners';
 import { useAvatars } from '../../data/photoRepo';
 import {
   addSharedComment,
@@ -678,6 +678,54 @@ export function NewsTab({ state }: { state: ClassState }) {
     }
   }, [manage, state.classId, state.myUid, state.members, sharedAnnouncements.posts]);
 
+  // Resolve missing partner eligibleCounts so shared announcements show "Seen by X of Y" immediately
+  // (first reusing known counts from other shared posts for the same partner + course with 0 extra reads,
+  // then falling back to a single session-cached partner snapshot lookup if still unknown).
+  const hostCourseNameOf = (p: Announcement) => {
+    const hostLink = p.hostClassId ? p.linkedClasses?.[p.hostClassId] : undefined;
+    return (hostLink?.courseName || state.courses.find((c) => c.id === p.courseId)?.name || '').trim();
+  };
+  const hostCourseKeyOf = (p: Announcement) =>
+    hostCourseNameOf(p).toLowerCase().replace(/\s+/g, ' ');
+
+  const knownPartnerEligible = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of sharedAnnouncements.posts) {
+      const courseKey = hostCourseKeyOf(p);
+      for (const cid of p.linkedClassIds ?? []) {
+        if (cid === state.classId) continue;
+        const count = p.linkedClasses?.[cid]?.eligibleCount;
+        if (typeof count === 'number') {
+          const k = `${cid}|${courseKey}`;
+          if (!map.has(k)) map.set(k, count);
+        }
+      }
+    }
+    return map;
+  }, [sharedAnnouncements.posts, state.classId, state.courses]);
+
+  const [fetchedPartnerEligible, setFetchedPartnerEligible] = useState<Record<string, number>>({});
+  const fetchedKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (inForum || inPolls) return;
+    for (const p of sharedAnnouncements.posts) {
+      const courseName = hostCourseNameOf(p);
+      const courseKey = courseName.toLowerCase().replace(/\s+/g, ' ');
+      for (const cid of p.linkedClassIds ?? []) {
+        if (cid === state.classId) continue;
+        if (typeof p.linkedClasses?.[cid]?.eligibleCount === 'number') continue;
+        const key = `${cid}|${courseKey}`;
+        if (knownPartnerEligible.has(key) || fetchedKeysRef.current.has(key)) continue;
+        fetchedKeysRef.current.add(key);
+        void fetchPartnerEligibleCount(db, cid, courseName).then((count) => {
+          if (typeof count === 'number') {
+            setFetchedPartnerEligible((prev) => (prev[key] === count ? prev : { ...prev, [key]: count }));
+          }
+        });
+      }
+    }
+  }, [inForum, inPolls, sharedAnnouncements.posts, state.classId, knownPartnerEligible]);
+
   const switcher = (
     <div className="ch-segmented ch-full news-switch" role="group" aria-label="News">
       <button type="button" className={!inForum && !inPolls ? 'ch-selected' : ''} aria-pressed={!inForum && !inPolls} onClick={showAnnouncements}>
@@ -761,10 +809,16 @@ export function NewsTab({ state }: { state: ClassState }) {
     const ownSeenIds = new Set<string>(ownLocalSeenIds);
     for (const v of allViewers) if (ownEligibleMap.has(v.uid)) ownSeenIds.add(v.uid);
     const linkedIds = p.linkedClassIds ?? [state.classId];
+    const courseKey = hostCourseKeyOf(p);
     const perClass = linkedIds.map((cid, idx) => {
       const link = p.linkedClasses?.[cid];
       const count = cid === state.classId ? ownSeenIds.size : allViewers.filter((v) => v.classId === cid).length;
-      const eligible = cid === state.classId ? ownEligible.length : link?.eligibleCount;
+      const partnerKey = `${cid}|${courseKey}`;
+      const rawEligible =
+        cid === state.classId
+          ? ownEligible.length
+          : (link?.eligibleCount ?? knownPartnerEligible.get(partnerKey) ?? fetchedPartnerEligible[partnerKey]);
+      const eligible = typeof rawEligible === 'number' ? Math.max(rawEligible, count) : undefined;
       return {
         classId: cid,
         name: link?.name ?? cid,
@@ -840,7 +894,7 @@ export function NewsTab({ state }: { state: ClassState }) {
                     fallback={authorFallback}
                     when={p.createdAtMillis}
                     edited={!!p.editedAtMillis}
-                    size={36}
+                    size={32}
                     photoOverride={sharedAuthorAvatars.get(p.createdByUid)}
                     classTag={showHostTag ? hostLink?.tag : undefined}
                     classTint={showHostTag && p.hostClassId ? classTintStyle(state, p.hostClassId, hostLink?.accentColor) : undefined}
