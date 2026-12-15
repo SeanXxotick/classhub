@@ -91,39 +91,24 @@ export function Icon({ name, size = 24, ...rest }: IconProps) {
   );
 }
 
-/** The ClassHub app icon (the four-tile logo, the same drawing as the Android launcher icon and web/public/icon.svg). */
+/** The ClassHub app icon (flat geometric four-tile hub mark, matching web/public/icon.svg). */
 export function Logo({ size = 34 }: { size?: number }) {
   // Each logo needs its own ids: a gradient defined inside a hidden copy (the sidebar on phones) would not paint the others.
   const id = 'logo' + useId().replace(/[^a-zA-Z0-9]/g, '');
-  const tile = (x: number, y: number) => <rect x={x} y={y} width="20" height="20" rx="5.5" />;
   return (
-    <svg viewBox="18 18 72 72" width={size} height={size} aria-hidden="true" focusable="false" style={{ flex: 'none' }}>
+    <svg viewBox="0 0 64 64" width={size} height={size} fill="none" aria-hidden="true" focusable="false" style={{ flex: 'none' }}>
       <defs>
-        <clipPath id={`${id}c`}>
-          <rect x="18" y="18" width="72" height="72" rx="17.3" />
-        </clipPath>
-        <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90">
-          <stop offset="0" stopColor="#15a897" />
-          <stop offset="1" stopColor="#0e796f" />
+        <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="6" y1="6" x2="58" y2="58">
+          <stop offset="0" stopColor="#138f83" />
+          <stop offset="1" stopColor="#0c5e57" />
         </linearGradient>
-        <filter id={`${id}s`} x="-50%" y="-50%" width="200%" height="200%">
-          <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#002824" floodOpacity="0.4" />
-        </filter>
-        <filter id={`${id}b`} x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="4" />
-        </filter>
       </defs>
-      <g clipPath={`url(#${id}c)`}>
-        <rect x="18" y="18" width="72" height="72" fill={`url(#${id}g)`} />
-        <ellipse cx="43.2" cy="-17.8" rx="75.6" ry="63.2" fill="#fff" fillOpacity="0.13" />
-        <g fill="#fff" filter={`url(#${id}s)`}>
-          {tile(31.5, 31.5)}
-          {tile(56.5, 31.5)}
-          {tile(31.5, 56.5)}
-        </g>
-        <circle cx="68" cy="68" r="13" fill="#fde68a" fillOpacity="0.43" filter={`url(#${id}b)`} />
-        <circle cx="68" cy="68" r="10" fill="#fcd34d" filter={`url(#${id}s)`} />
-      </g>
+      <rect width="64" height="64" rx="16" fill={`url(#${id}g)`} />
+      <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1.5" />
+      <rect x="14" y="14" width="16" height="16" rx="4.5" fill="#ffffff" />
+      <rect x="34" y="14" width="16" height="16" rx="4.5" fill="#ffffff" fillOpacity="0.82" />
+      <rect x="14" y="34" width="16" height="16" rx="4.5" fill="#ffffff" fillOpacity="0.82" />
+      <circle cx="42" cy="42" r="8" fill="#6ee7d8" />
     </svg>
   );
 }

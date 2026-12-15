@@ -8,7 +8,7 @@
  * - The icons and the manifest (same name after a change): network first, so a new icon shows at once.
  * Bump VERSION to drop old caches.
  */
-const VERSION = 'classhub-shell-v3';
+const VERSION = 'classhub-shell-v4';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'];
 const NAV_WAIT_MS = 3000;
 
