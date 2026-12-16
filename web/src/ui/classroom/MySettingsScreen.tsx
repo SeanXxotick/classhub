@@ -1,8 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../data/firebase';
 import { friendlyMessage } from '../../data/errors';
 import { useSeen } from '../../data/features';
+import {
+  cancelClassFileSync,
+  clearClassFileCache,
+  collectEligibleClassFiles,
+  filesEnabled,
+  getClassSyncStatus,
+  keptKeysForClass,
+  sizeText,
+  supportsWifiDetection,
+  syncClassFiles,
+  useFileCacheVersion,
+} from '../../data/files';
 import { setHideFromBoard } from '../../data/forum';
 import type { ClassRoom, Member } from '../../data/models';
 import { MemberRules } from '../../domain/classRules';
@@ -12,9 +24,13 @@ import { Card, FilterChips, ListRow, SegmentedControl, TypeIcon, type IconName }
 import { ACCENT_CHOICES, Avatar, ColorPicker, CourseDot, Dialog, RoleChip, Switch, courseColorOf, hexColor } from '../common';
 import {
   activeTheme,
+  autoCacheFiles,
+  autoCacheWifiOnly,
   ledgerStartsOnMine,
   myAccent,
   pinnedClasses,
+  setAutoCacheFiles,
+  setAutoCacheWifiOnly,
   setLedgerStartsOnMine,
   setMyAccent,
   setPinned,
@@ -39,14 +55,76 @@ export function MySettingsScreen() {
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [keptKeys, setKeptKeys] = useState<Set<string>>(() => new Set());
+  const [clearingCache, setClearingCache] = useState(false);
   useSettingsVersion();
+  const cacheVersion = useFileCacheVersion();
   const room = state.room;
   const base = `/class/${state.classId}`;
   const forumOn = room?.announcementsEnabled !== false;
   const seen = useSeen(db, state.classId, forumOn).data ?? [];
   const leftOut = seen.find((s) => s.id === state.myUid)?.hideFromBoard ?? false;
 
+  const eligibleFiles = useMemo(
+    () => (filesEnabled ? collectEligibleClassFiles(state.contents, state.schedule, state.takes) : []),
+    [state.contents, state.schedule, state.takes],
+  );
+
+  useEffect(() => {
+    if (!filesEnabled) return;
+    let alive = true;
+    void keptKeysForClass(state.classId).then((set) => {
+      if (alive) setKeptKeys(set);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state.classId, cacheVersion]);
+
   if (!room) return <SubPage title="My settings">{null}</SubPage>;
+
+  const autoSaveOn = autoCacheFiles(state.classId);
+  const wifiOnlyOn = autoCacheWifiOnly(state.classId);
+  const showWifiToggle = autoSaveOn && supportsWifiDetection();
+  const syncStatus = getClassSyncStatus(state.classId);
+  const keptFiles = eligibleFiles.filter((f) => keptKeys.has(f.key));
+  const keptBytes = keptFiles.reduce((sum, f) => sum + (f.sizeBytes || 0), 0);
+  const uncachedCount = eligibleFiles.length - keptFiles.length;
+
+  const saveAllNow = async () => {
+    const res = await syncClassFiles(state.classId, eligibleFiles, { manual: true });
+    if (res.skippedReason === 'offline') {
+      actions.showNotice('Connect to the internet first to save files offline.');
+    } else if (res.saved > 0) {
+      actions.showNotice(`Saved ${res.saved} file${res.saved === 1 ? '' : 's'} for offline.`);
+    } else if (res.failed > 0) {
+      actions.showNotice('Some files could not be saved right now. Try again later.');
+    } else {
+      actions.showNotice('All your class files are already saved offline.');
+    }
+  };
+
+  const clearOfflineFiles = async () => {
+    setClearingCache(true);
+    try {
+      cancelClassFileSync(state.classId);
+      const removed = await clearClassFileCache(state.classId);
+      actions.showNotice(removed > 0 ? `Cleared ${removed} offline file${removed === 1 ? '' : 's'}.` : 'No offline files to clear.');
+    } finally {
+      setClearingCache(false);
+    }
+  };
+
+  const pauseLabel =
+    syncStatus.pausedReason === 'cellular'
+      ? 'Waiting for Wi-Fi'
+      : syncStatus.pausedReason === 'save-data'
+        ? 'Paused (Data Saver is on)'
+        : syncStatus.pausedReason === 'slow'
+          ? 'Paused on slow connection'
+          : syncStatus.pausedReason === 'offline'
+            ? 'Offline'
+            : '';
 
   const tabs = CLASS_TABS.filter((t) => tabShownIn(t.id, room));
   const current = tabs.find((t) => t.id === startTab(state.classId))?.id ?? 'HOME';
@@ -167,6 +245,52 @@ export function MySettingsScreen() {
           )}
         </div>
 
+        {filesEnabled && (
+          <div className="card flush">
+            <div className="members-card-head small semibold muted">Offline files</div>
+            <div style={{ padding: '4px 16px 14px' }} className="stack">
+              <Switch
+                label="Auto-save new files for offline"
+                sub="Download uploaded Contents and Schedule files in the background on this device so they open without signal."
+                checked={autoSaveOn}
+                onChange={(on) => {
+                  setAutoCacheFiles(state.classId, on);
+                  if (!on) cancelClassFileSync(state.classId);
+                }}
+              />
+              {showWifiToggle && (
+                <Switch
+                  label="Wi-Fi only"
+                  sub="Pause background downloads when using mobile data."
+                  checked={wifiOnlyOn}
+                  onChange={(on) => setAutoCacheWifiOnly(state.classId, on)}
+                />
+              )}
+              <div className="row wrap" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingTop: 4 }}>
+                <span className="small muted">
+                  {syncStatus.running
+                    ? `Saving files for offline (${syncStatus.done} of ${syncStatus.total})…`
+                    : eligibleFiles.length === 0
+                      ? 'No uploaded files in your courses yet.'
+                      : `${keptFiles.length} of ${eligibleFiles.length} saved offline${keptBytes > 0 ? ` · ${sizeText(keptBytes)}` : ''}${autoSaveOn && uncachedCount > 0 && pauseLabel ? ` · ${pauseLabel}` : ''}`}
+                </span>
+                <div className="row" style={{ gap: 8 }}>
+                  {uncachedCount > 0 && !syncStatus.running && (
+                    <button type="button" className="btn outline small" onClick={() => void saveAllNow()}>
+                      Save all now
+                    </button>
+                  )}
+                  {keptFiles.length > 0 && !syncStatus.running && (
+                    <button type="button" className="btn text small" disabled={clearingCache} onClick={() => void clearOfflineFiles()}>
+                      Clear cache
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="card flush">
           <div className="members-card-head small semibold muted">Preferences</div>
           <div style={{ padding: '4px 16px' }}>
@@ -216,6 +340,8 @@ export function MySettingsScreen() {
             actions.leaveClass(newMayorUid, () => {
               setPinned(state.classId, false);
               setMyAccent(state.classId, null);
+              setAutoCacheFiles(state.classId, false);
+              void clearClassFileCache(state.classId);
               actions.showNotice(`You left ${room.name}.`);
               navigate('/', { replace: true });
             });

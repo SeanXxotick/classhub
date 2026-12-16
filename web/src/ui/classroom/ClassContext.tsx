@@ -12,7 +12,13 @@ import * as openings from '../../data/openingBalances';
 import { useCharges, useFundSummary, useJoinRequests, useLedgerUpkeep, usePendingOpeningBalances, useVisibleRecords } from '../../data/hooks';
 import * as dataRepo from '../../data/classDataRepo';
 import * as contentSubs from '../../data/contentSubmissions';
-import { deleteFile } from '../../data/files';
+import {
+  cancelClassFileSync,
+  collectEligibleClassFiles,
+  deleteFile,
+  filesEnabled,
+  syncClassFiles,
+} from '../../data/files';
 import { tapHaptic } from '../../data/native';
 import { queueNotice } from '../../data/notify';
 import { syncPartnerIds, usePartnerClasses } from '../../data/partners';
@@ -54,7 +60,7 @@ import { ContentRules } from '../../domain/contentRules';
 import { ContentIcons, ScheduleIcons } from '../../domain/iconStyles';
 import { useNotice } from '../common';
 import { celebrateCreate, type CreateFxKind } from '../motionFx';
-import { useSettingsVersion, viewAsMember } from '../settings';
+import { autoCacheFiles, autoCacheWifiOnly, useSettingsVersion, viewAsMember } from '../settings';
 
 /** Everything the class screens show, kept live from Firestore (the Android ClassUiState). */
 export interface ClassState {
@@ -782,6 +788,44 @@ export function ClassProvider({ classId, uid, children }: { classId: string; uid
       },
     };
   }, [busy, classId, uid, notice, runAction]);
+
+  // Gently pre-cache uploaded Contents and Schedule files in the background when opted in on this device.
+  const autoCacheOn = autoCacheFiles(classId);
+  const wifiOnly = autoCacheWifiOnly(classId);
+  const eligibleFilesForCache = useMemo(
+    () => (filesEnabled && autoCacheOn && !state.loading && state.me ? collectEligibleClassFiles(state.contents, state.schedule, state.takes) : []),
+    [autoCacheOn, state.loading, state.me, state.contents, state.schedule, state.takes],
+  );
+  const eligibleCacheSignature = useMemo(
+    () => eligibleFilesForCache.map((f) => f.key).join(','),
+    [eligibleFilesForCache],
+  );
+
+  useEffect(() => {
+    if (!filesEnabled || !autoCacheOn) {
+      cancelClassFileSync(classId);
+      return;
+    }
+    if (state.loading || !state.me || eligibleFilesForCache.length === 0) return;
+
+    const trigger = () => {
+      void syncClassFiles(classId, eligibleFilesForCache, { wifiOnly });
+    };
+    const tid = window.setTimeout(trigger, 1200);
+
+    const conn = (navigator as unknown as { connection?: EventTarget }).connection;
+    window.addEventListener('online', trigger);
+    conn?.addEventListener?.('change', trigger);
+    return () => {
+      window.clearTimeout(tid);
+      window.removeEventListener('online', trigger);
+      conn?.removeEventListener?.('change', trigger);
+    };
+    // eligibleCacheSignature tracks file list membership cleanly without restarting on unrelated renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId, autoCacheOn, wifiOnly, state.loading, state.me?.id, eligibleCacheSignature]);
+
+  useEffect(() => () => cancelClassFileSync(classId), [classId]);
 
   const value = useMemo(() => ({ state, actions }), [state, actions]);
   return <ClassContext.Provider value={value}>{children}</ClassContext.Provider>;

@@ -155,6 +155,26 @@ export function setLedgerStartsOnMine(classId: string, mine: boolean) {
 }
 
 const previewKey = (classId: string) => `classhub.previewMember.${classId}`;
+const autoCacheKey = (classId: string) => `classhub.autoCache.${classId}`;
+const autoCacheWifiKey = (classId: string) => `classhub.autoCacheWifi.${classId}`;
+
+/** Whether uploaded class files are automatically cached for offline viewing on this device (defaults to false). */
+export function autoCacheFiles(classId: string): boolean {
+  return get(autoCacheKey(classId)) === '1';
+}
+
+export function setAutoCacheFiles(classId: string, on: boolean) {
+  write(autoCacheKey(classId), on ? '1' : null);
+}
+
+/** Whether background auto-caching should wait for Wi-Fi on cellular connections (defaults to true). */
+export function autoCacheWifiOnly(classId: string): boolean {
+  return get(autoCacheWifiKey(classId)) !== '0';
+}
+
+export function setAutoCacheWifiOnly(classId: string, wifiOnly: boolean) {
+  write(autoCacheWifiKey(classId), wifiOnly ? null : '0');
+}
 
 /** Officer-only client-side preview: hides officer controls for this session without changing any role. */
 export function viewAsMember(classId: string): boolean {

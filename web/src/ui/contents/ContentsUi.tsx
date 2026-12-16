@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, type Usage } from '../../data/files';
+import {
+  checkFile,
+  classUsage,
+  deleteFile,
+  FILE_ACCEPT,
+  filesEnabled,
+  getClassSyncStatus,
+  keptKeysForClass,
+  sizeText,
+  uploadFile,
+  useFileCacheVersion,
+  type Usage,
+} from '../../data/files';
 import { CONTENT_KINDS, newContentItem, type ClassRoom, type ContentFile, type ContentItem, type ContentKind, type ContentSubmission, type Course } from '../../data/models';
 import { CONTENT_SORTS, ContentRules, type ContentFormat, type ContentSort } from '../../domain/contentRules';
 import { ContentIcons, IconLibrary } from '../../domain/iconStyles';
@@ -226,6 +238,7 @@ function ContentRow({
   state,
   showCourse,
   showIcons,
+  savedOffline,
   onRename,
   onEdit,
   onNotice,
@@ -234,6 +247,7 @@ function ContentRow({
   state: ClassState;
   showCourse: boolean;
   showIcons: boolean;
+  savedOffline: boolean;
   onRename: ((item: ContentItem) => void) | null;
   onEdit: ((id: string) => void) | null;
   onNotice: (message: string) => void;
@@ -248,6 +262,7 @@ function ContentRow({
     state.takes(item.courseId) ? '' : 'Not your course',
     format.label,
     source,
+    savedOffline ? 'Saved offline' : '',
     sharedBy ? `Shared by ${sharedBy}` : '',
     item.note,
   ]
@@ -325,7 +340,20 @@ export function ContentsTab({
   onNotice: (message: string) => void;
 }) {
   useSettingsVersion();
+  const cacheVersion = useFileCacheVersion();
   const { actions } = useClass();
+  const [keptKeys, setKeptKeys] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (!filesEnabled) return;
+    let alive = true;
+    void keptKeysForClass(state.classId).then((set) => {
+      if (alive) setKeptKeys(set);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state.classId, cacheVersion]);
+  const syncStatus = getClassSyncStatus(state.classId);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCourse = searchParams.get('course');
   const [query, setQuery] = useState('');
@@ -398,7 +426,17 @@ export function ContentsTab({
         </div>
         <div className="content-rows">
           {(folded ? items.slice(0, FOLDED_ROWS) : items).map((item) => (
-            <ContentRow key={item.id} item={item} state={state} showCourse={mixed} showIcons={showIcons} onRename={canManage ? setRenaming : null} onEdit={canManage ? onEdit : null} onNotice={onNotice} />
+            <ContentRow
+              key={item.id}
+              item={item}
+              state={state}
+              showCourse={mixed}
+              showIcons={showIcons}
+              savedOffline={!!item.file && keptKeys.has(item.file.key)}
+              onRename={canManage ? setRenaming : null}
+              onEdit={canManage ? onEdit : null}
+              onNotice={onNotice}
+            />
           ))}
         </div>
         {foldable && (
@@ -412,6 +450,11 @@ export function ContentsTab({
 
   return (
     <div className="stack">
+      {syncStatus.running && (
+        <div className="small muted" role="status" style={{ padding: '0 2px' }}>
+          {`Saving files for offline (${syncStatus.done} of ${syncStatus.total})…`}
+        </div>
+      )}
       <div className="contents-bar">
         <div className="contents-bar-filters">
           <SearchInput aria-label="Search contents" placeholder="Search contents" value={query} onChange={(e) => setQuery(e.target.value)} />
