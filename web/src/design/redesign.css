@@ -4123,6 +4123,15 @@ button.list-row:hover {
 .content-row:hover {
   background: color-mix(in srgb, var(--on-surface) 3%, transparent);
 }
+.content-offline-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--muted);
+  opacity: 0.72;
+  margin-right: 4px;
+}
 .content-card .show-all {
   font-weight: 500;
 }

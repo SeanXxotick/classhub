@@ -262,7 +262,6 @@ function ContentRow({
     state.takes(item.courseId) ? '' : 'Not your course',
     format.label,
     source,
-    savedOffline ? 'Saved offline' : '',
     sharedBy ? `Shared by ${sharedBy}` : '',
     item.note,
   ]
@@ -282,6 +281,14 @@ function ContentRow({
           {subtitle}
         </span>
       </span>
+      {savedOffline && (
+        <span className="content-offline-mark" title="Saved offline" aria-label="Saved offline">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden>
+            <circle cx="10" cy="10" r="8.25" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M10 6.2v6.6M7.2 10.3L10 13.1l2.8-2.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      )}
     </>
   );
   if (item.file) {
