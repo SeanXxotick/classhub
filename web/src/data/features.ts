@@ -533,6 +533,26 @@ export function clockText(minutes: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/**
+ * The mark that cancels `meeting` on `dateKey` (YYYY-MM-DD), if any.
+ * One-time meetings (preponed, make-up, or special sessions) are scheduled for a specific date
+ * intentionally and are never cancelled by "No classes" marks or break weeks.
+ */
+export function meetingCancelledBy(
+  meeting: Pick<Meeting, 'courseId' | 'dateKey'>,
+  dateKey: string,
+  marks: readonly NoClassMark[],
+  skippedWeeks?: readonly string[] | null,
+): NoClassMark | null {
+  if (!dateKey || isOneTimeMeeting(meeting)) return null;
+  const mark = marks.find((k) => k.dateKey === dateKey && (!k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId)));
+  if (mark) return mark;
+  if (isSkippedWeekDate(dateKey, skippedWeeks)) {
+    return { id: 'break', dateKey, courseId: '', reason: 'Break week', createdByUid: '' };
+  }
+  return null;
+}
+
 /** A day's meetings in time order, each with the mark that cancels it (including skipped break weeks for regular classes). */
 export function meetingsOn(
   meetings: Meeting[],
@@ -542,16 +562,12 @@ export function meetingsOn(
 ): { meeting: Meeting; cancelled: NoClassMark | null }[] {
   const { dateKey, dayOfWeek } = manilaDay(millis);
   const today = marks.filter((k) => k.dateKey === dateKey);
-  const onBreak = isSkippedWeekDate(dateKey, skippedWeeks);
-  const breakMark: NoClassMark | null = onBreak ? { id: 'break', dateKey, courseId: '', reason: 'Break week', createdByUid: '' } : null;
   return meetings
     .filter((m) => meetingOccursOn(m, dateKey, dayOfWeek))
     .sort((a, b) => a.startMinutes - b.startMinutes)
     .map((meeting) => ({
       meeting,
-      cancelled:
-        today.find((k) => !k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId)) ??
-        (!isOneTimeMeeting(meeting) ? breakMark : null),
+      cancelled: meetingCancelledBy(meeting, dateKey, today, skippedWeeks),
     }));
 }
 

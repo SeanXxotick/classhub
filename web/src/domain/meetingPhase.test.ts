@@ -58,5 +58,10 @@ describe('overlappingMeetings', () => {
     expect(
       overlappingMeetings({ oneTime: true, dayOfWeek: 1, dateKey: '2026-12-21', startMinutes: 690, endMinutes: 780 }, meetings, [], ['2026-12-21']),
     ).toEqual([]);
+    // Another one-time meeting of the same course on that date is NOT cancelled by a No classes mark, so it still collides.
+    const withOneTime = [meetings[0], { id: 'oPre', courseId: 'math', dayOfWeek: 1, dateKey: '2026-12-14', startMinutes: 690, endMinutes: 780 }];
+    expect(
+      overlappingMeetings({ id: 'oNew', oneTime: true, dayOfWeek: 1, dateKey: '2026-12-14', startMinutes: 700, endMinutes: 760 }, withOneTime, noClass).map((x) => x.id),
+    ).toEqual(['oPre']);
   });
 });

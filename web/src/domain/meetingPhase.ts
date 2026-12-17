@@ -66,7 +66,7 @@ export function overlappingMeetings<T extends MeetingSlot>(
       const occurs = xDate ? xDate === dateKey : x.dayOfWeek === dow;
       if (!occurs) return false;
       if (onBreak && !xDate) return false;
-      const cancelled = noClass.some((k) => k.dateKey === dateKey && (!k.courseId || (!!x.courseId && k.courseId === x.courseId)));
+      const cancelled = !xDate && noClass.some((k) => k.dateKey === dateKey && (!k.courseId || (!!x.courseId && k.courseId === x.courseId)));
       return !cancelled;
     }
     return !xDate && x.dayOfWeek === dow;

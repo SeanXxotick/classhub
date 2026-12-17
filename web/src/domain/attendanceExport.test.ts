@@ -185,4 +185,24 @@ describe('untakenMeetings', () => {
     // 2026-07-11 should NOT appear as an NC column because OR only met on 2026-07-04, not every Saturday.
     expect(sheets[0].rows[0]).toEqual(['Name', 'Summary', '07/01/26']);
   });
+
+  it('keeps a preponed one-time meeting active for attendance when the regular slot is marked No classes', () => {
+    const preponedMeetings = [
+      { id: 'raReg', courseId: 'ra', dayOfWeek: 4, endMinutes: 1200 },
+      { id: 'raPre', courseId: 'ra', dayOfWeek: 4, endMinutes: 900, dateKey: '2026-12-17', takeAttendance: true },
+    ];
+    const noClass = [{ dateKey: '2026-12-17', courseId: 'ra' }];
+    // Regular 5-8 PM slot is cancelled, so only the preponed one-time session counts as untaken.
+    const missing = untakenMeetings(preponedMeetings, [{ dateKey: '2026-12-10', meetingId: 'raReg' }], noClass, '2026-12-17', 24 * 60);
+    expect(missing).toEqual([{ dateKey: '2026-12-17', meetingId: 'raPre', courseId: 'ra' }]);
+
+    // Once attendance is taken for the preponed one-time session, Excel header does not tag it "(NC)".
+    const exported = attendanceExportSheets(
+      [{ id: 'ra', name: 'Real Analysis' }],
+      students,
+      [{ courseId: 'ra', dateKey: '2026-12-17', absent: [], late: [] }],
+      { meetings: preponedMeetings, noClass, todayKey: '2026-12-17' },
+    );
+    expect(exported[0].rows[0]).toEqual(['Name', 'Summary', '12/17/26']);
+  });
 });

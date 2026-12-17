@@ -65,17 +65,17 @@ const shortDate = (dateKey: string) => `${dateKey.slice(5, 7)}/${dateKey.slice(8
 const weekdayOf = (dateKey: string) => new Date(Date.UTC(+dateKey.slice(0, 4), +dateKey.slice(5, 7) - 1, +dateKey.slice(8, 10))).getUTCDay();
 
 /**
- * The days up to today on which this course was cancelled: a mark for the course itself, or a whole-day mark
- * on a weekday the course meets (or on a one-time meeting's exact date). Days when attendance was still taken
- * are left out, so what was recorded shows.
+ * The days up to today on which this course's regular weekly class was cancelled: a mark for the course itself,
+ * or a whole-day mark on a weekday the course meets regularly. Days when attendance was taken (or a one-time
+ * make-up/preponed session ran for this course) are left out, so what was recorded shows cleanly.
  */
 export function cancelledDays(courseId: string, takenKeys: Set<string>, c: ExportCancellations): string[] {
   const courseMeetings = c.meetings.filter((m) => m.courseId === courseId);
   const meetsOn = new Set(courseMeetings.filter((m) => !m.dateKey).map((m) => m.dayOfWeek));
   const oneTimeDates = new Set(courseMeetings.filter((m) => m.dateKey).map((m) => m.dateKey!));
   const days = c.noClass
-    .filter((k) => k.dateKey <= c.todayKey && !takenKeys.has(k.dateKey))
-    .filter((k) => k.courseId === courseId || (!k.courseId && (meetsOn.has(weekdayOf(k.dateKey)) || oneTimeDates.has(k.dateKey))))
+    .filter((k) => k.dateKey <= c.todayKey && !takenKeys.has(k.dateKey) && !oneTimeDates.has(k.dateKey))
+    .filter((k) => k.courseId === courseId || (!k.courseId && meetsOn.has(weekdayOf(k.dateKey))))
     .map((k) => k.dateKey);
   return [...new Set(days)];
 }
@@ -166,7 +166,8 @@ export function untakenMeetings(
 ): Untaken[] {
   if (sheets.length === 0) return [];
   const taken = new Set(sheets.map((s) => `${s.dateKey}|${s.meetingId}`));
-  const off = (day: string, courseId: string) => noClass.some((k) => k.dateKey === day && (!k.courseId || (!!courseId && k.courseId === courseId)));
+  const off = (day: string, m: UntakenMeeting) =>
+    !m.dateKey && noClass.some((k) => k.dateKey === day && (!k.courseId || (!!m.courseId && k.courseId === m.courseId)));
   const out: Untaken[] = [];
   let day = sheets.reduce((min, s) => (s.dateKey < min ? s.dateKey : min), sheets[0].dateKey);
   for (; day <= todayKey; day = addDay(day, 1)) {
@@ -174,7 +175,7 @@ export function untakenMeetings(
       if (m.dateKey && m.takeAttendance === false) continue;
       if (m.dateKey ? m.dateKey !== day : m.dayOfWeek !== weekdayOf(day)) continue;
       if (day === todayKey && m.endMinutes > nowMinutes) continue;
-      if (taken.has(`${day}|${m.id}`) || off(day, m.courseId)) continue;
+      if (taken.has(`${day}|${m.id}`) || off(day, m)) continue;
       out.push({ dateKey: day, meetingId: m.id, courseId: m.courseId || `event_${m.id}` });
     }
   }

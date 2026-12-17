@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { checkFile, classUsage, deleteFile, FILE_ACCEPT, filesEnabled, sizeText, uploadFile, viewOf, type Usage } from '../../data/files';
 import { db } from '../../data/firebase';
-import { isOneTimeMeeting, meetingOccursOn, useMeetings, useNoClass } from '../../data/features';
+import { isOneTimeMeeting, meetingCancelledBy, meetingOccursOn, useMeetings, useNoClass } from '../../data/features';
 import { newScheduleItem, SCHEDULE_KINDS, type ContentFile, type ContentItem, type ScheduleItem, type ScheduleKind, type StudentProgress } from '../../data/models';
 import { Icon as DesignIcon, type IconName } from '../../design/Icon';
 import { ContentRules } from '../../domain/contentRules';
@@ -301,17 +301,16 @@ export function ScheduleTab({
       else byDate.set(k, [mark]);
     }
     for (const [k, marks] of byDate) {
+      const dow = weekday(k);
+      const scheduled = liveMeetings.filter((m) => meetingOccursOn(m, k, dow));
+      const hasActiveOneTime = scheduled.some((m) => isOneTimeMeeting(m));
       const whole = marks.find((m) => !m.courseId);
-      if (whole) {
+      if (whole && !hasActiveOneTime) {
         map.set(k, whole.reason.trim() || 'Whole day');
         continue;
       }
-      const dow = weekday(k);
-      const scheduled = liveMeetings.filter((m) => meetingOccursOn(m, k, dow));
       if (scheduled.length > 0) {
-        const allCancelled = scheduled.every((m) =>
-          marks.some((mk) => !mk.courseId || (!!m.courseId && mk.courseId === m.courseId)),
-        );
+        const allCancelled = scheduled.every((m) => !!meetingCancelledBy(m, k, marks));
         if (allCancelled) {
           const reasons = [...new Set(marks.map((m) => m.reason.trim()).filter(Boolean))];
           map.set(k, reasons.join(', ') || 'All classes cancelled');

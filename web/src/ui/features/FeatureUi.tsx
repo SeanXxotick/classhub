@@ -25,6 +25,7 @@ import {
   isOneTimeMeeting,
   manilaDay,
   markSeen,
+  meetingCancelledBy,
   meetingOccursOn,
   meetingTracksAttendance,
   meetingsOn,
@@ -2085,11 +2086,7 @@ const DAY_MS = 86_400_000;
 
 /** The mark that cancels this meeting on a specific calendar date (YYYY-MM-DD), if any. */
 function cancelledOnDate(meeting: Meeting, dateKey: string, marks: NoClassMark[], skippedWeeks?: readonly string[] | null): NoClassMark | null {
-  if (!dateKey) return null;
-  if (!isOneTimeMeeting(meeting) && isSkippedWeekDate(dateKey, skippedWeeks)) {
-    return { id: 'break', dateKey, courseId: '', reason: 'Break week', createdByUid: '' };
-  }
-  return marks.find((k) => k.dateKey === dateKey && (!k.courseId || (!!meeting.courseId && k.courseId === meeting.courseId))) ?? null;
+  return meetingCancelledBy(meeting, dateKey, marks, skippedWeeks);
 }
 
 /** The selected week as a grid: a column per day that has meetings, time down the side, a block per meeting in its course colour. */
@@ -2844,7 +2841,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
             <div className="tt-day-group">
               <div className="tt-day-head">Upcoming one-time meetings</div>
               {laterOneTime.map((m) => {
-                const cancelled = marks.find((k) => k.dateKey === m.dateKey && (!k.courseId || (!!m.courseId && k.courseId === m.courseId))) ?? null;
+                const cancelled = meetingCancelledBy(m, m.dateKey ?? '', marks, state.room?.skippedWeeks);
                 const color = courseColor(m.courseId);
                 const meta = [
                   niceDate(m.dateKey!),
@@ -3594,10 +3591,10 @@ function NoClassDialog({ state, meetings, onClose }: { state: ClassState; meetin
 
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id));
-  // General non-course one-time meetings are edited or deleted directly instead of using a whole-day No classes mark.
+  // One-time meetings are edited or deleted directly; "No classes" only applies to regular weekly classes.
   const meetingsOnDay = (day: string) =>
     meetings
-      .filter((m) => !!m.courseId && meetingOccursOn(m, day, weekdayOf(day)))
+      .filter((m) => !isOneTimeMeeting(m) && !!m.courseId && meetingOccursOn(m, day, weekdayOf(day)))
       .sort((a, b) => a.startMinutes - b.startMinutes);
   const isBreakDay = (day: string) => isSkippedWeekDate(day, skippedWeeks);
   const hasExplicitNoClass = (day: string, courseId: string) => marks.some((k) => k.dateKey === day && (!k.courseId || k.courseId === courseId));
@@ -3915,10 +3912,7 @@ function AttendanceDialog({
   const courseColor = (id: string) => courseColorOf(state.courses.find((c) => c.id === id));
   const sheetFor = (day: string, meetingId: string) => sheets?.find((x) => x.id === sheetId(day, meetingId));
   const cancelledOn = (day: string, m: Meeting): NoClassMark | undefined =>
-    noClass.find((x) => x.dateKey === day && (!x.courseId || (!!m.courseId && x.courseId === m.courseId))) ??
-    (isSkippedWeekDate(day, state.room?.skippedWeeks) && !isOneTimeMeeting(m)
-      ? { id: 'break', dateKey: day, courseId: '', reason: 'Break week', createdByUid: '' }
-      : undefined);
+    meetingCancelledBy(m, day, noClass, state.room?.skippedWeeks) ?? undefined;
   const meetingsOnDay = (day: string) =>
     meetings
       .filter((m) => meetingOccursOn(m, day, weekdayOf(day)) && meetingTracksAttendance(m))
