@@ -50,7 +50,7 @@ describe('attendanceExportSheets', () => {
     expect(table(out[0].rows)[1]).toEqual(['Lim, Ana', 0, 0]);
   });
 
-  it('marks excused days E, which do not count as attended, and reads sheets saved before Excused existed', () => {
+  it('marks excused days E, counts them as +1 in Summary, and reads sheets saved before Excused existed', () => {
     const out = attendanceExportSheets(courses, students, [
       { ...sheet('or', '2026-07-01', [], []), excused: ['ana'] },
       sheet('or', '2026-07-08', [], ['ana']),
@@ -58,7 +58,7 @@ describe('attendanceExportSheets', () => {
     ]);
     expect(table(out[0].rows)).toEqual([
       ['Name', 'Summary', '07/01/26', '07/08/26', '07/15/26'],
-      ['Lim, Ana', 2, 'E', 'L', 1],
+      ['Lim, Ana', 3, 'E', 'L', 1],
       ['Garcia, Paolo', 2, 1, 1, 0],
     ]);
   });

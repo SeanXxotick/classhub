@@ -1,7 +1,7 @@
 /**
  * The class attendance export: a sheet per course, a line per student and a column per day attendance was
- * taken. A cell is 1 for present, 0 for absent, L for late and E for excused; Summary counts the days attended
- * (present or late). A meeting cancelled with a "No classes" mark gets its own column of NC, which never counts.
+ * taken. A cell is 1 for present, 0 for absent, L for late and E for excused; Summary counts present, late,
+ * and excused days. A meeting cancelled with a "No classes" mark gets its own column of NC, which never counts.
  * When attendance was still taken on a cancelled day, the recorded marks show and the date says "(NC)".
  */
 
@@ -106,7 +106,7 @@ export function attendanceExportSheets(
       const marks = columns.map(({ sheet: s }) =>
         !s ? NO_CLASS_MARK : s.absent.includes(student.id) ? 0 : (s.excused ?? []).includes(student.id) ? EXCUSED_MARK : s.late.includes(student.id) ? LATE_MARK : 1,
       );
-      return [student.name, marks.filter((m) => m === 1 || m === LATE_MARK).length, ...marks];
+      return [student.name, marks.filter((m) => m === 1 || m === LATE_MARK || m === EXCUSED_MARK).length, ...marks];
     });
     const header = columns.map((c) => (c.sheet && markedNoClass.has(c.dateKey) ? `${shortDate(c.dateKey)} (NC)` : shortDate(c.dateKey)));
     return [{ name: course.name, rows: [['Name', 'Summary', ...header], ...rows, [], [LEGEND]] }];
@@ -124,7 +124,7 @@ export function attendanceExportSheets(
       const marks = taken.map((s) =>
         s.absent.includes(student.id) ? 0 : (s.excused ?? []).includes(student.id) ? EXCUSED_MARK : s.late.includes(student.id) ? LATE_MARK : 1,
       );
-      return [student.name, marks.filter((m) => m === 1 || m === LATE_MARK).length, ...marks];
+      return [student.name, marks.filter((m) => m === 1 || m === LATE_MARK || m === EXCUSED_MARK).length, ...marks];
     });
     const header = taken.map((s) => shortDate(s.dateKey));
     return [{ name: sheetName, rows: [['Name', 'Summary', ...header], ...rows, [], [LEGEND]] }];

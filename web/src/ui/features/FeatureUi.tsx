@@ -2499,6 +2499,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const [taking, setTaking] = useState(false);
   const [fullWeek, setFullWeek] = useState(() => (typeof window !== 'undefined' ? window.matchMedia('(min-width: 900px)').matches : false));
   const [moreDays, setMoreDays] = useState(false);
+  const [showPastOneTime, setShowPastOneTime] = useState(false);
   const [viewing, setViewing] = useState<{ meeting: Meeting; cancelled: NoClassMark | null } | null>(null);
   const courseName = (id: string) => state.courses.find((c) => c.id === id)?.name ?? 'Course';
   const meetingTitle = (m: Meeting) =>
@@ -2526,6 +2527,9 @@ export function TimetableCard({ state }: { state: ClassState }) {
   const laterOneTime = meetings
     .filter((m) => isOneTimeMeeting(m) && (m.dateKey ?? '') > lastSoonKey)
     .sort((a, b) => (a.dateKey! < b.dateKey! ? -1 : a.dateKey! > b.dateKey! ? 1 : a.startMinutes - b.startMinutes));
+  const pastOneTime = meetings
+    .filter((m) => isOneTimeMeeting(m) && (m.dateKey ?? '') < todayKey)
+    .sort((a, b) => (b.dateKey! < a.dateKey! ? -1 : b.dateKey! > a.dateKey! ? 1 : b.startMinutes - a.startMinutes));
   const coming = marks
     .filter((k) => k.dateKey >= todayKey && (seesAll || !k.courseId || state.takes(k.courseId)))
     .sort((a, b) => (a.dateKey < b.dateKey ? -1 : 1));
@@ -2886,6 +2890,55 @@ export function TimetableCard({ state }: { state: ClassState }) {
                   </div>
                 );
               })}
+            </div>
+          )}
+          {!fullWeek && pastOneTime.length > 0 && (
+            <div className="tt-day-group">
+              <button
+                type="button"
+                className="btn text small"
+                style={{ alignSelf: 'flex-start', paddingLeft: 2 }}
+                aria-expanded={showPastOneTime}
+                onClick={() => setShowPastOneTime((v) => !v)}
+              >
+                {`${showPastOneTime ? 'Hide' : 'Show'} past one-time meetings (${pastOneTime.length})`}
+              </button>
+              {showPastOneTime &&
+                pastOneTime.map((m) => {
+                  const color = courseColor(m.courseId);
+                  const meta = [
+                    niceDate(m.dateKey!),
+                    `${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                    m.room,
+                    !meetingTracksAttendance(m) ? 'Attendance off' : '',
+                    !state.takes(m.courseId) ? 'Not your course' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const rowBody = (
+                    <>
+                      <span className="tt-list-main">
+                        <span className="tt-list-title-row">
+                          {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                          <span className="tt-list-title">{meetingTitle(m)}</span>
+                        </span>
+                        <span className="tt-list-meta">{meta}</span>
+                      </span>
+                      {manage && <span className="home-news-chev" aria-hidden>›</span>}
+                    </>
+                  );
+                  return (
+                    <div key={m.id} data-focus-id={`meeting:${m.id}`}>
+                      {manage ? (
+                        <button type="button" className="tt-list-row clickable" onClick={() => setEditing(m)}>
+                          {rowBody}
+                        </button>
+                      ) : (
+                        <div className="tt-list-row">{rowBody}</div>
+                      )}
+                    </div>
+                  );
+                })}
             </div>
           )}
           {fullWeek && (
@@ -3317,6 +3370,12 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
   const run = useRun();
   const todayKey = manilaDay(Date.now()).dateKey;
   const isEditing = !!meeting.id;
+  const canManageAttendance = state.can('ATTENDANCE_MANAGE');
+  const existingSheets = useAttendance(db, state.classId, isEditing && isOneTimeMeeting(meeting) && canManageAttendance).data ?? [];
+  const existingSheet =
+    isEditing && isOneTimeMeeting(meeting) && meeting.dateKey
+      ? existingSheets.find((s) => s.id === sheetId(meeting.dateKey!, meeting.id))
+      : undefined;
   // A course usually has one professor: the name already saved on another meeting of the course is filled in.
   const knownInstructor = (courseId: string) =>
     courseId ? meetings.find((x) => x.courseId === courseId && x.id !== meeting.id && x.instructor)?.instructor ?? '' : '';
@@ -3370,10 +3429,11 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
             body: `${niceDate(toSave.dateKey!)} · ${clockText(toSave.startMinutes)} to ${clockText(toSave.endMinutes)}${toSave.room.trim() ? ` · ${toSave.room.trim()}` : ''}`,
           }
         : undefined;
+    const willDropSheet = oneTime && isEditing && !m.takeAttendance && !!existingSheet;
     run(
-      'Meeting saved.',
-      () =>
-        saveMeeting(
+      willDropSheet ? 'Meeting saved and attendance removed.' : 'Meeting saved.',
+      async () => {
+        await saveMeeting(
           db,
           state.classId,
           toSave,
@@ -3383,7 +3443,27 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
             text: formatMeetingLog(meeting.id ? 'edited' : 'added', meeting.id ? meeting : null, toSave, courseNameOf),
           },
           notify,
-        ),
+        );
+        if (willDropSheet && existingSheet) {
+          const remainingDates = existingSheets
+            .filter((s) => s.courseId === existingSheet.courseId && s.id !== existingSheet.id)
+            .map((s) => s.dateKey)
+            .sort();
+          const takerName = state.members.find((x) => x.id === existingSheet.takenByUid)?.name ?? 'a former member';
+          await removeAttendance(
+            db,
+            state.classId,
+            existingSheet,
+            {
+              actorUid: state.myUid,
+              kind: 'ATTENDANCE_REMOVED',
+              text: `Removed attendance: ${labelOf(toSave, true)} · ${niceDate(existingSheet.dateKey)}, ${clockText(toSave.startMinutes)} · originally by ${takerName}`,
+            },
+            remainingDates[0] ?? '',
+            remainingDates.length,
+          );
+        }
+      },
       () => {
         if (!meeting.id) celebrateCreate('meeting', 'Meeting scheduled');
         onClose();
@@ -3539,6 +3619,11 @@ function MeetingDialog({ state, meeting, meetings, noClass, onClose }: { state: 
                 : 'Creates a separate attendance sheet for this event.'
             }
           />
+        )}
+        {oneTime && isEditing && !m.takeAttendance && existingSheet && (
+          <Notice tone="warning">
+            Attendance was already taken for this meeting. Saving with Take attendance off will also remove that saved attendance sheet.
+          </Notice>
         )}
         {oneTime && !meeting.id && (
           <Switch
@@ -3915,7 +4000,7 @@ function AttendanceDialog({
     meetingCancelledBy(m, day, noClass, state.room?.skippedWeeks) ?? undefined;
   const meetingsOnDay = (day: string) =>
     meetings
-      .filter((m) => meetingOccursOn(m, day, weekdayOf(day)) && meetingTracksAttendance(m))
+      .filter((m) => meetingOccursOn(m, day, weekdayOf(day)) && (meetingTracksAttendance(m) || !!sheetFor(day, m.id)))
       .sort((a, b) => a.startMinutes - b.startMinutes);
   const meetingTitle = (m: Meeting) =>
     m.courseId ? (m.title?.trim() ? `${courseName(m.courseId)} · ${m.title.trim()}` : courseName(m.courseId)) : m.title?.trim() || 'One-time meeting';
