@@ -2892,55 +2892,6 @@ export function TimetableCard({ state }: { state: ClassState }) {
               })}
             </div>
           )}
-          {!fullWeek && pastOneTime.length > 0 && (
-            <div className="tt-day-group">
-              <button
-                type="button"
-                className="btn text small"
-                style={{ alignSelf: 'flex-start', paddingLeft: 2 }}
-                aria-expanded={showPastOneTime}
-                onClick={() => setShowPastOneTime((v) => !v)}
-              >
-                {`${showPastOneTime ? 'Hide' : 'Show'} past one-time meetings (${pastOneTime.length})`}
-              </button>
-              {showPastOneTime &&
-                pastOneTime.map((m) => {
-                  const color = courseColor(m.courseId);
-                  const meta = [
-                    niceDate(m.dateKey!),
-                    `${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
-                    m.room,
-                    !meetingTracksAttendance(m) ? 'Attendance off' : '',
-                    !state.takes(m.courseId) ? 'Not your course' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  const rowBody = (
-                    <>
-                      <span className="tt-list-main">
-                        <span className="tt-list-title-row">
-                          {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
-                          <span className="tt-list-title">{meetingTitle(m)}</span>
-                        </span>
-                        <span className="tt-list-meta">{meta}</span>
-                      </span>
-                      {manage && <span className="home-news-chev" aria-hidden>›</span>}
-                    </>
-                  );
-                  return (
-                    <div key={m.id} data-focus-id={`meeting:${m.id}`}>
-                      {manage ? (
-                        <button type="button" className="tt-list-row clickable" onClick={() => setEditing(m)}>
-                          {rowBody}
-                        </button>
-                      ) : (
-                        <div className="tt-list-row">{rowBody}</div>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          )}
           {fullWeek && (
             <>
               <div className="tt-week-bar">
@@ -3021,6 +2972,7 @@ export function TimetableCard({ state }: { state: ClassState }) {
           const affected = group.flatMap((k) =>
             meetings.filter(
               (m) =>
+                !isOneTimeMeeting(m) &&
                 meetingOccursOn(m, k.dateKey, weekdayOf(k.dateKey)) &&
                 (!k.courseId || (!!m.courseId && k.courseId === m.courseId)),
             ),
@@ -3095,6 +3047,60 @@ export function TimetableCard({ state }: { state: ClassState }) {
           </Card>
         );
       })()}
+      {pastOneTime.length > 0 && (
+        <div className="stack" style={{ gap: 8 }}>
+          <div>
+            <Button
+              size="small"
+              variant="text"
+              icon={showPastOneTime ? 'up' : 'down'}
+              onClick={() => setShowPastOneTime((v) => !v)}
+            >
+              {`${showPastOneTime ? 'Hide' : 'Show'} past one-time meetings (${pastOneTime.length})`}
+            </Button>
+          </div>
+          {showPastOneTime && (
+            <Card flush>
+              <div className="tt-day-head">Past one-time meetings</div>
+              {pastOneTime.map((m) => {
+                const color = courseColor(m.courseId);
+                const meta = [
+                  niceDate(m.dateKey!),
+                  `${clockText(m.startMinutes)} to ${clockText(m.endMinutes)}`,
+                  m.room,
+                  !meetingTracksAttendance(m) ? 'Attendance off' : '',
+                  !state.takes(m.courseId) ? 'Not your course' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                const rowBody = (
+                  <>
+                    <span className="tt-list-main">
+                      <span className="tt-list-title-row">
+                        {color && <span className="home-course-sq" style={{ background: color }} aria-hidden />}
+                        <span className="tt-list-title">{meetingTitle(m)}</span>
+                      </span>
+                      <span className="tt-list-meta">{meta}</span>
+                    </span>
+                    {manage && <span className="home-news-chev" aria-hidden>›</span>}
+                  </>
+                );
+                return (
+                  <div key={m.id} data-focus-id={`meeting:${m.id}`}>
+                    {manage ? (
+                      <button type="button" className="tt-list-row clickable" onClick={() => setEditing(m)}>
+                        {rowBody}
+                      </button>
+                    ) : (
+                      <div className="tt-list-row">{rowBody}</div>
+                    )}
+                  </div>
+                );
+              })}
+            </Card>
+          )}
+        </div>
+      )}
       {removing && (
         <ConfirmDialog
           title="Classes are back on?"
